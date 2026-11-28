@@ -3631,11 +3631,16 @@ function applySave(sv){
           if(st.pr){ p.prov=st.pr; p._courtId=id; } if(st.cd)p.courtDelayUntil=st.cd; if(st.ce)p.courtEnjoined=true; if(st.cc){ p.courtCost=st.cc; p.courtCostUntil=st.cu; }
           // a tier policy that was saved when it was still a law: its strength
           // becomes the matching rung, and a full-strength law the top one
-          if(p.mechanic==="tier"&&st.ti==null&&Array.isArray(p.tiers))
+          if(p.mechanic==="tier"&&st.ti==null&&st.v!=null&&Array.isArray(p.legacySlider))
+            p.tierIndex=1+p.legacySlider.filter(x=>st.v>=x).length;
+          else if(p.mechanic==="tier"&&st.ti==null&&Array.isArray(p.tiers))
             p.tierIndex=p.legacyTier!=null?p.legacyTier:Math.max(1,Math.round((st.nw!=null?st.nw:1)*(p.tiers.length-1)));
           // an unrepealable programme has no off switch: one saved switched off
           // comes back on at zero, which is the same thing
           if(p.mechanic==="intensity"&&p.noRepeal&&p.enabled===false){ p.enabled=true; p.intensity=0; } }
+      } else if(POLICIES[id]&&Array.isArray(POLICIES[id].legacySlider)&&st.ti==null){
+        // repealed when it was a slider: no new charters is what is left
+        POLICIES[id].tierIndex=0;
       } else if(POLICIES[id]&&!POLICIES[id].startActive){
         CATALOG[id]=POLICIES[id]; delete CATALOG[id].enacted; delete POLICIES[id];
         const p=CATALOG[id]; if(st.v!=null)p.value=st.v; if(st.ti!=null)p.tierIndex=st.ti; if(st.en!=null)p.enabled=st.en;
@@ -4243,7 +4248,7 @@ const INDICATORS={
     derive:()=>{
       let v=70;
       if(POLICIES.readingCurriculum)v-=policyLevel(POLICIES.readingCurriculum)*22;
-      if(POLICIES.charterSchools)v-=policyLevel(POLICIES.charterSchools)*10;
+      v-=charterLocalHit();
       if(POLICIES.schoolChoice)v-=8;
       v+=indPolicyBoost("localAutonomy")+sitIndicatorPush("localAutonomy")+execIndicatorPush("localAutonomy");
       return clamp(v,0,100);
@@ -4251,7 +4256,7 @@ const INDICATORS={
     drivers:()=>[
       {name:"⊕ baseline",v:70,base:true},
       ...(POLICIES.readingCurriculum?[{name:ico('book')+" Reading Mandate",v:-policyLevel(POLICIES.readingCurriculum)*22,link:"p_readingCurriculum"}]:[]),
-      ...(POLICIES.charterSchools?[{name:ico('cap')+" Charter Schools",v:-policyLevel(POLICIES.charterSchools)*10,link:"p_charterSchools"}]:[]),
+      ...(POLICIES.charterSchools?[{name:ico('cap')+" Charter Schools",v:-charterLocalHit(),link:"p_charterSchools"}]:[]),
       ...(POLICIES.schoolChoice?[{name:ico('ticket')+" School Choice",v:-8,link:"p_schoolChoice"}]:[]),
     ],
     /* WHAT TAKING CONTROL AWAY ACTUALLY DOES. Not in feedback, because
@@ -6524,15 +6529,40 @@ const POLICIES={
     blocEffect:{liberal:3, transitCommuters:2, wealthy:1, rural:-3, motorists:-2},
     real:{min:0,max:100,unit:"/100 effort",decimals:0,label:"incentive level"},
     ideology:{environment:-0.5,economic:-0.2,govSize:-0.3}},
-  charterSchools:{name:"Charter Schools Latitude", domain:"eduHealth", icon:"cap", enacted:true, mechanic:"slider",
-    desc:"Oregon has allowed public charter schools since 1999 (ORS 338), with explicit sponsorship rules and no hard statewide cap. The slider sets how much latitude you give them. Proponents cite competition and parental choice lifting outcomes; the teachers' unions fight expansion as draining district funds.",
-    value:0.35, costFull:0.1, capital:6, repealCost:8,
-    effects:{eduOutcomes:{b:1,c:6,i:5}, education:1},
-    blocEffect:{parents:4, businessClass:3, suburban:2, publicUnions:-7, liberal:-3, minorities:3},
-    // conservatives take no view until charters are given real room, then want more
-    blocRamp:{conservative:{from:0.7, max:4}},
-    real:{min:0,max:100,unit:"/100 looseness",decimals:0,label:"Charter Latitude"},
-    ideology:{economic:0.3,social:0.2,govSize:0.2}},
+  /* Staged by who may approve a charter, who may teach in one, and who may
+     hold one. The inherited stage is Oregon's law: a nonprofit charter,
+     approved by its district or by the State Board on appeal, with at least
+     half its teachers and administrators fully licensed (ORS 338.035,
+     338.075, 338.135). Its effects and reactions are what the old slider
+     gave at its inherited setting, so the opening state is unchanged. */
+  charterSchools:{name:"Charter Schools", domain:"eduHealth", icon:"cap", enacted:true, mechanic:"tier", noRepeal:true,
+    desc:"Oregon has allowed public charter schools since 1999 (ORS 338). Today a charter must be a nonprofit approved by its school district, or by the State Board of Education on appeal, and at least half its teachers and administrators must hold a full state license. Proponents cite competition and parental choice lifting outcomes; the teachers' unions fight expansion as draining district funds.\n\nEach stage opens the door wider. No New Charters lets the existing schools renew but opens none. District Approval Only drops the State Board appeal and holds every charter teacher to a full license. Open Authorizing lets a statewide commission approve schools without the district, and teachers need only register. For-Profit Operators lets private companies hold charters outright and run chains of schools, online ones included.",
+    tiers:["No New Charters","District Approval Only","District Approval with State Appeal","Open Authorizing","For-Profit Operators"],
+    tierIndex:2, capital:7,
+    legacySlider:[0.15,0.55,0.85],   // a save from the slider era: its setting becomes the nearest stage
+    costByTier:[0.01, 0.02, 0.035, 0.06, 0.08],
+    effects:{},
+    tierEffects:[
+      {eduOutcomes:1},
+      {eduOutcomes:2, education:0.2},
+      {eduOutcomes:3.1, education:0.35},
+      {eduOutcomes:5, education:0.6},
+      {eduOutcomes:5.5, education:0.4, inequality:1.5}
+    ],
+    tierBlocEffects:[
+      {publicUnions:3, liberal:1.5, socialist:1, parents:-2, businessClass:-2, minorities:-1.5, suburban:-1, libertarian:-1},
+      {publicUnions:1, parents:-0.5, businessClass:-0.5, minorities:-0.5},
+      {parents:1.4, businessClass:1, suburban:0.7, minorities:1, publicUnions:-2.5, liberal:-1},
+      {parents:3, businessClass:2.5, suburban:1.5, minorities:2, conservative:3, libertarian:2, publicUnions:-6, liberal:-2.5, socialist:-2},
+      {businessClass:3.5, conservative:4, libertarian:3, parents:1, suburban:0.5, minorities:-1, publicUnions:-9, liberal:-5, socialist:-5, collegeEducated:-1}
+    ],
+    tierIdeology:[
+      {economic:-0.3, govSize:-0.1},
+      {economic:-0.1},
+      {economic:0.1, social:0.07, govSize:0.07},
+      {economic:0.35, social:0.2, govSize:0.25},
+      {economic:0.6, social:0.2, govSize:0.4}
+    ]},
   academicTracking:{name:"Academic Tracking (Ability Grouping)", domain:"eduHealth", icon:"book", enacted:true, mechanic:"slider", noRepeal:true,
     desc:"How much Oregon schools sort students into tracks by measured ability: honors and AP, standard, remedial. The alternative is teaching everyone together. Districts, including Portland Public Schools with its math-sequencing reform, have spent a decade quietly detracking under equity pressure, while credentialed families fight to protect gifted and AP placements.\n\nMore tracking raises results at the top, and strong honors programs draw professional families. But research consistently finds it widens the gap: lower tracks get less-experienced teachers and lower expectations, and their students, disproportionately poor, fall further behind and are more likely to disengage.\n\nEvery school sorts students somehow, so this cannot be repealed, only dialed.",
     value:0.22, costFull:0.15, capital:6,
@@ -18514,10 +18544,10 @@ const PROMISES={
     check:()=>!!(POLICIES.deregulation&&POLICIES.deregulation.enacted) && INDICATORS.businessClimate.value>=56},
   schoolChoicePledge:{label:"School choice for every family", bloc:["conservative","rural","parents","moderate","minorities"],
     criteria:[
-      {label:"Charter schools expanded (latitude ≥ 60)", check:()=>policyLevel(POLICIES.charterSchools||{})>=0.6},
+      {label:"Charter schools opened to statewide authorizing or further", check:()=>((POLICIES.charterSchools||{}).tierIndex||0)>=3},
       {label:"School Choice Vouchers enacted and funded ≥ 50%", check:()=>!!(POLICIES.schoolChoice&&POLICIES.schoolChoice.enacted) && policyLevel(POLICIES.schoolChoice||{})>=0.5}
     ],
-    check:()=>policyLevel(POLICIES.charterSchools||{})>=0.6 && !!(POLICIES.schoolChoice&&POLICIES.schoolChoice.enacted) && policyLevel(POLICIES.schoolChoice||{})>=0.5},
+    check:()=>((POLICIES.charterSchools||{}).tierIndex||0)>=3 && !!(POLICIES.schoolChoice&&POLICIES.schoolChoice.enacted) && policyLevel(POLICIES.schoolChoice||{})>=0.5},
   realSentences:{label:"Real sentences for violent crime", bloc:["conservative","rural","retirees","suburban"],
     criteria:[
       {label:"Violent crime rate ≤ 34", check:()=>METRICS.violentCrime.value<=34},
@@ -19353,6 +19383,11 @@ const TUT_WEB=[
   {t:"#bnModeBar", title:"Two ways to see it", text:"Everything you run is linked to the statistics, crises and voter groups it moves. The Focus Chart shows one thing at a time: what pushes it, what it pushes and how strongly. The Issue Web draws the whole network at once."},
   {t:"#main .boardlegend", title:"Policies and statistics", text:"The squares are policies and agencies: your levers, which you set yourself. The circles are statistics: outcomes such as jobs, crime or housing, which you cannot set. You move them with your levers, over time. Voters react to both, to your laws for what they are and to the statistics for how life is going."},
   {t:"#main .boardgraph", title:"The web", text:"Arrows run from cause to effect: green helps, red hurts, and a thicker line is a stronger pull. Dashed red rings are crises, and the voter groups run down the left. Hover anything to light up its connections, and click it to open its page."}];
+/* What the charter law takes from district control, by stage: the further
+   approval moves from the district, the more it takes. */
+const CHARTER_LOCAL=[0,2,3.5,7,10];
+function charterLocalHit(){ const p=POLICIES.charterSchools; if(!p)return 0;
+  return p.mechanic==="tier"?(CHARTER_LOCAL[p.tierIndex]??3.5):policyLevel(p)*10; }
 /* THE TOURS: each page, each tab on it, and a crisis's own page. A page's
    first tour opens on its title with what the page is for. */
 const tutIntro=v=>({t:"#main .sectionhdr", title:TUT_PAGES[v].title, text:TUT_PAGES[v].text});
@@ -25761,7 +25796,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="9.10";
+const GAME_VERSION="9.11";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -25818,6 +25853,7 @@ const VERSION_HISTORY=[
   ["9.8","1 November 2026","Voters weigh the form an amendment takes: each wider restriction on the initiative is a harder sell, barring referendums costs more again, and legislative term limits poll by the cap chosen."],
   ["9.9","1 November 2026","Restrict Recall costs more capital, and the legislature votes on the form you choose: a higher threshold takes real whipping, and abolishing the recall is as hard a vote as repealing term limits."],
   ["9.10","1 November 2026","Restricting the initiative and legislative term limits take a little more whipping to refer, more for each stricter form and for barring referendums."],
+  ["9.11","28 November 2026","Charter Schools in five stages, from no new charters through Oregon's district approval with a State Board appeal, to open authorizing and for-profit operators, in place of the latitude slider."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
