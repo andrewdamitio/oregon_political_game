@@ -25796,7 +25796,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="9.11";
+const GAME_VERSION="9.12";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -25854,6 +25854,7 @@ const VERSION_HISTORY=[
   ["9.9","1 November 2026","Restrict Recall costs more capital, and the legislature votes on the form you choose: a higher threshold takes real whipping, and abolishing the recall is as hard a vote as repealing term limits."],
   ["9.10","1 November 2026","Restricting the initiative and legislative term limits take a little more whipping to refer, more for each stricter form and for barring referendums."],
   ["9.11","28 November 2026","Charter Schools in five stages, from no new charters through Oregon's district approval with a State Board appeal, to open authorizing and for-profit operators, in place of the latitude slider."],
+  ["9.12","28 November 2026","The expected effects of a law or agency change show what it does to Administrative Overhead."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -32260,8 +32261,26 @@ function blocRampMood(p,sid){
 }
 /* EXPECTED EFFECTS of a change on the floor: statistics and groups once it is
    in force, the law as proposed against the law as it was (null = nothing). */
+/* What a law or an agency adds to Administrative Overhead, by the gauge's own
+   arithmetic: five points per $1B a year of net cost after Government
+   Operations' efficiency, plus any overhead it adds or removes directly. */
+function overheadOf(kind,o){
+  if(!o)return 0;
+  if(kind==="agency")
+    return ((o.funding??0.5)-(o.fundingBase??0.5))*((o.costFull||0)-(o.costMin||0))*govOpsEffMult()*5
+      +((o.indicatorEffects&&o.indicatorEffects.adminOverhead)||0)*(o.funding??0.5);
+  if(kind!=="policy")return 0;
+  const id=String(o._id||"").split("#")[0], lvl=policyLevel(o);
+  let v=Math.max(0,policyNetCost(o))*(id==="govOps"?1:govOpsEffMult())*5;
+  if(o.indicatorEffects&&o.indicatorEffects.adminOverhead!==undefined)v+=o.indicatorEffects.adminOverhead*lvl;
+  if(o.mechanic==="tier"&&o.tierIndicatorEffects&&o.tierIndicatorEffects[o.tierIndex]&&o.tierIndicatorEffects[o.tierIndex].adminOverhead!==undefined)
+    v+=o.tierIndicatorEffects[o.tierIndex].adminOverhead;
+  return v;
+}
 function expectedFxHTML(kind,now,was){
   const dm={}, db={};
+  // administrative overhead: a gauge, not a statistic, so it is counted on its own
+  const ohNew=overheadOf(kind,now), ohOld=overheadOf(kind,was), ohD=ohNew-ohOld, ohShow=Math.abs(ohD)>=0.3;
   const fx=o=>{ if(!o)return {};
     if(kind==="landuse"){ const d={}; for(const k in (o.effects||{}))d[k]=o.effects[k][o.index]||0; return d; }
     if(kind==="agency"){ const d={}; for(const k in (o.effects||{}))d[k]=effExpr(o.effects[k],o.funding??0.5);
@@ -32274,13 +32293,14 @@ function expectedFxHTML(kind,now,was){
     const rn=r(now), rw=r(was), v=rn-rw; if(Math.abs(v)>=0.5){ db[sid]=v; ob[sid]=rw; nb[sid]=rn; } }
   const mk=Object.keys(dm).sort((x,y)=>Math.abs(dm[y])-Math.abs(dm[x])).slice(0,6);
   const bk=Object.keys(db).sort((x,y)=>Math.abs(db[y])-Math.abs(db[x])).slice(0,8);
-  if(!mk.length&&!bk.length)return `<div class="conc-h" style="margin-top:10px">${ico('chart-up')} Expected effects, once it is in force</div><div class="xfx-box"><div class="xfx-row" style="color:var(--muted-2);font-size:13px">No measurable effect on any statistic or voter group at this setting.</div></div>`;
+  if(!mk.length&&!bk.length&&!ohShow)return `<div class="conc-h" style="margin-top:10px">${ico('chart-up')} Expected effects, once it is in force</div><div class="xfx-box"><div class="xfx-row" style="color:var(--muted-2);font-size:13px">No measurable effect on any statistic or voter group at this setting.</div></div>`;
   // with a law already in force, each item reads "what it does now → what it would do";
   // the colour is whether the change is for the better
   const f1=v=>Math.abs(v)<0.05?"0":(v>0?"+":"−")+Math.abs(v).toFixed(1);
   const chip=(name,oldV,newV,good)=>`<span class="xfx ${good?"good":"bad"}">${name} ${was?`<i>${f1(oldV)}</i> → `:""}<b>${f1(newV)}</b></span>`;
   let h=`<div class="conc-h" style="margin-top:10px">${ico('chart-up')} Expected effects, once it is in force${was?`: <span style="font-weight:400">what it does now → at the level you propose</span>`:""}</div><div class="xfx-box">`;
   if(mk.length)h+=`<div class="xfx-row"><span class="xfx-k">Statistics</span>`+mk.map(k=>{ const m=METRICS[k], v=dm[k]; return chip(m.name,om[k],nmv[k],m.invert?v<0:v>0); }).join("")+`</div>`;
+  if(ohShow)h+=`<div class="xfx-row"><span class="xfx-k">Administration</span>`+chip(INDICATORS.adminOverhead.name,ohOld,ohNew,ohD<0)+`</div>`;
   if(bk.length)h+=`<div class="xfx-row"><span class="xfx-k">Voter groups</span>`+bk.map(sid=>chip(SIMULANTS[sid].name,ob[sid],nb[sid],db[sid]>0)).join("")+`</div>`;
   return h+`</div>`;
 }
