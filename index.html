@@ -15710,12 +15710,12 @@ function tickSituations(){
       if(s.clear&&s.clear()&&durationOk(sid))endSituation(sid,true); // resolved by policy success
     }
   }
-  // age active event situations; clear them probabilistically once past minTurns
+  // age active events; each ends when it has run its length
   for(const sid in GAME.activeSituations){
     const s=SITUATIONS[sid];
     if(!s||s.category!=="event")continue;
     GAME.situationAge[sid]=(GAME.situationAge[sid]||0)+1;
-    if(durationOk(sid)&&Math.random()<(s.endChance||0.65))endSituation(sid);
+    if(GAME.situationAge[sid]>=eventLength(s))endSituation(sid);
   }
   // the walkout clock: the floor reopens when the caucus comes home
   if((GAME.floorFreeze||0)>0){
@@ -15729,6 +15729,17 @@ function tickSituations(){
   }
   // roll for new random events (at most one new event per quarter)
   rollEvents();
+}
+/* HOW LONG AN EVENT LASTS, exactly. Events used to run a minimum and then end
+   on a roll each quarter (endChance, 65% by default); each now lasts the
+   length it most often ran under those odds, which is its minimum except
+   where the roll was slow (the federal timber decisions, 40%, ran five). */
+function eventLength(s){
+  if(!s)return 1;
+  if(s.fixedLen)return s.fixedLen;
+  const m=Math.max(1,s.minTurns||0), p=s.endChance||0.65; let k=0;
+  while(Math.pow(1-p,k+1)>0.5)k++;
+  return m+k;
 }
 function durationOk(sid){
   const s=SITUATIONS[sid]; if(!s||!s.minTurns)return true;
@@ -25838,7 +25849,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="9.21";
+const GAME_VERSION="9.22";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -25906,6 +25917,7 @@ const VERSION_HISTORY=[
   ["9.19","28 November 2026","The rest of the vote-screen headings in the same style, and a law's settings listed one line each."],
   ["9.20","28 November 2026","A law in stages has one Effects section: its bars, the settings table and the voter groups all measure the same way, in the simulation's own numbers."],
   ["9.21","28 November 2026","The expected effects of a change show only what the change moves, and by how much."],
+  ["9.22","28 November 2026","Events last a fixed number of quarters, the length each most often ran before, and their cards count down to the end."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -32334,9 +32346,7 @@ function eventOddsHTML(sid){
     +'. At most one new event starts in any quarter.</div>';
   if(e.hint)h+='<div class="fnote" style="margin:2px 0 0">'+e.hint+'</div>';
   h+='<div class="threshline" style="margin-top:6px;font-style:italic">'
-    +((s&&s.minTurns)
-      ?('Once it starts it runs at least '+s.minTurns+' quarter'+(s.minTurns===1?'':'s')+', then has a 55% chance each quarter of passing.')
-      :'It has a 55% chance each quarter of passing.')
+    +(s?('Once it starts it lasts '+eventLength(s)+' quarter'+(eventLength(s)===1?'':'s')+'.'):'')
     +((s&&s.cooldown)?(' After it ends, another cannot begin for '+s.cooldown+' quarters.'):'')+'</div>';
   return h+'</div>';
 }
@@ -34849,15 +34859,14 @@ function crisesInOrder(){
    bright spot or a windfall. */
 function sitTag(s){ return s.kind==="good"?(s.category==="event"?"Windfall":"Bright spot"):(s.category==="event"?"Event":"Crisis"); }
 /* A TIMED EVENT'S CLOCK. An event (a wildfire season, a recession, a
-   windfall) runs at least minTurns quarters, then ends with a 55% chance
-   each quarter after (updateSituations). The card shows that clock in
-   place of a measure, since nothing you do shortens it. */
+   windfall) lasts a fixed number of quarters (eventLength). The card shows
+   the countdown in place of a measure, since nothing you do shortens it. */
 function eventClockHTML(sid){
-  const s=SITUATIONS[sid]; if(!s||s.category!=="event"||!s.minTurns)return "";
-  const age=GAME.situationAge[sid]||0, min=s.minTurns, left=Math.max(0,min-age);
-  const pct=Math.round(clamp(age/min,0,1)*100);
-  const txt=left>0?`At least ${left} more quarter${left===1?"":"s"}`:"Past its minimum: about even odds it ends each quarter";
-  return `<div class="ev-clock"><div class="ev-clock-t"><span>${txt}</span><b>${Math.min(age,min)}/${min}q</b></div><div class="ev-clock-bar"><i style="width:${pct}%"></i></div></div>
+  const s=SITUATIONS[sid]; if(!s||s.category!=="event")return "";
+  const age=GAME.situationAge[sid]||0, len=eventLength(s), left=Math.max(1,len-age);
+  const pct=Math.round(clamp(age/len,0,1)*100);
+  const txt=left===1?"Ends after this quarter":`Ends in ${left} quarters`;
+  return `<div class="ev-clock"><div class="ev-clock-t"><span>${txt}</span><b>${Math.min(age,len)}/${len}q</b></div><div class="ev-clock-bar"><i style="width:${pct}%"></i></div></div>
     <div class="crisis-desc ev-desc">${descHTML(sitStory(s))}</div>`;
 }
 function crisisMovesHTML(sid){
