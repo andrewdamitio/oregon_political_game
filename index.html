@@ -1440,10 +1440,10 @@
   .share-pop .pick-h{font-family:var(--font-display);font-size:15px;letter-spacing:.04em;margin-top:2px}
   .share-pop .pick-h span{font-family:var(--font-body);font-size:12.5px;color:var(--muted-2);letter-spacing:0;margin-left:6px}
   .share-pop .pick-row{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:760px}
-  #shareCard button.pick{margin:0;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);font:inherit;font-size:12.5px;text-transform:none;letter-spacing:0;cursor:pointer;box-shadow:none}
-  #shareCard button.pick b{font-size:11px;margin-left:2px}
-  #shareCard button.pick.up b{color:var(--good)} #shareCard button.pick.down b{color:var(--bad)}
-  #shareCard button.pick.on{background:var(--chrome-bg);color:var(--chrome-fg);border-color:var(--chrome-bg)}
+  #legacyCard button.pick,#shareCard button.pick{margin:0;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);font:inherit;font-size:12.5px;text-transform:none;letter-spacing:0;cursor:pointer;box-shadow:none}
+  #legacyCard button.pick b,#shareCard button.pick b{font-size:11px;margin-left:2px}
+  #legacyCard button.pick.up b,#shareCard button.pick.up b{color:var(--good)} #legacyCard button.pick.down b,#shareCard button.pick.down b{color:var(--bad)}
+  #legacyCard button.pick.on,#shareCard button.pick.on{background:var(--chrome-bg);color:var(--chrome-fg);border-color:var(--chrome-bg)}
   .legacy-card .lg-cardwrap{width:100%;max-width:760px;aspect-ratio:1200/630;border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 10px 30px rgba(0,0,0,.18);overflow:hidden;background:var(--paper-2);display:flex;align-items:center;justify-content:center}
   .legacy-card .lg-cardimg{display:block;width:100%;height:auto}
   .legacy-card .lg-cardwait{color:var(--muted-2);font-size:14px}
@@ -22186,6 +22186,7 @@ function showLegacy(opts){
     <div class="eg-kicker">${status} · Term ${GAME.term} · Seed ${window.RUN_SEED||"—"}</div>
     ${started?`<div class="eg-section lg-share">
       <div class="lg-cardwrap" id="lgCardWrap"><div class="lg-cardwait">Drawing your card…</div></div>
+      ${pickerHTML()}
       ${shareButtonsHTML()}</div>
     <div class="eg-section"><h3 class="eg-h3">Approval since you took office</h3>${sparkline(app,{h:150,min:30,max:70,color:'var(--moss)',axis:true})}</div>
     ${recordSectionHTML({won:!ended, noUntouched:true})}
@@ -22199,7 +22200,7 @@ function showLegacy(opts){
   modal.onclick=e=>{ if(e.target===modal)close(); const d=e.target.closest&&e.target.closest("[data-detail]"); if(d){ close(); openDetail(d.dataset.detail); } };
   if(!started)return;
   // the share card, and what you can do with it
-  wireShareButtons(card, shareCardBlob(status), runSummaryText(card), "statecraft-oregon-"+(window.RUN_SEED||"record")+".png", recordPostText(ended));
+  wirePicker(card, RECORD_DEFAULT_PICKS, picks=>wireShareButtons(card, shareCardBlob(status,picks), runSummaryText(card), "statecraft-oregon-"+(window.RUN_SEED||"record")+".png", recordPostText(ended)));
 }/* THE SHARE CARD. A 1200 by 630 picture of the record, the size social sites
    preview: the masthead in the header's navy with its peaks, Oregon by
    county in your approval, the verdict, approval start to now, four
@@ -22208,7 +22209,7 @@ function showLegacy(opts){
 const SHARE_COL={navy:"#152c46", paper:"#f1ede1", paper2:"#e2dcc8", ink:"#17191a", muted:"#5d5a52", line:"#9a8e72", good:"#2c5730", bad:"#b5321f", gold:"#c08618"};
 let _sealImg=null;
 function shareSeal(){ if(_sealImg)return _sealImg; _sealImg=new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=()=>res(null); im.src="cropped-oregon-state-seal.webp"; }); return _sealImg; }
-async function drawShareCard(status,withSeal){
+async function drawShareCard(status,withSeal,picks){
   const C=SHARE_COL, W=1200, H=630, cv=document.createElement("canvas"); cv.width=W; cv.height=H;
   const x=cv.getContext("2d");
   try{ await Promise.all(["700 46px Oswald","600 30px Oswald","400 18px Jost","600 18px Jost"].map(f=>document.fonts.load(f))); }catch(e){}
@@ -22256,18 +22257,19 @@ async function drawShareCard(status,withSeal){
   x.fillStyle=C.muted; x.font=body(400,17); x.textAlign="right";
   x.fillText(yrs+" year"+(yrs===1?"":"s")+" in office",W-44,350); x.fillText(laws+" law"+(laws===1?"":"s")+" passed",W-44,376); x.textAlign="left";
   // four headline numbers
-  const tiles=[["unemployment","Unemployment"],["gdp","GDP growth"],["homelessness","Homelessness"],["violentCrime","Violent crime"]];
+  const items=recordItems(), byKey={}; for(const it of items)byKey[it.key]=it;
+  const tiles=(picks&&picks.length?picks:RECORD_DEFAULT_PICKS).map(k=>byKey[k]).filter(Boolean).slice(0,4);
   const tw=(W-44-R-14)/2, th=78;
-  tiles.forEach(([k,lab],i)=>{ const m=METRICS[k]; if(!m)return; const tx=R+(i%2)*(tw+14), ty=402+Math.floor(i/2)*(th+12);
+  tiles.forEach((it,i)=>{ const tx=R+(i%2)*(tw+14), ty=402+Math.floor(i/2)*(th+12);
     x.fillStyle=C.paper2; x.fillRect(tx,ty,tw,th); x.strokeStyle=C.line; x.strokeRect(tx+.5,ty+.5,tw-1,th-1);
-    const st=legacyStart(k), now=m.value, d=now-st, good=Math.abs(d)<0.05?null:(m.invert?d<0:d>0);
+    const d=it.d, good=it.good, lab=it.label;
     x.fillStyle=good===null?C.line:good?C.good:C.bad; x.fillRect(tx,ty,4,th);
     x.fillStyle=C.muted; x.font=body(600,14); sp(1); x.fillText(lab.toUpperCase(),tx+16,ty+26); sp(0);
-    x.fillStyle=C.ink; x.font=disp(600,28); const nowTxt=fmtMetric(m); x.fillText(nowTxt,tx+16,ty+62);
+    x.fillStyle=C.ink; x.font=disp(600,28); const nowTxt=it.fs1; x.fillText(nowTxt,tx+16,ty+62);
     const nw=x.measureText(nowTxt).width; x.fillStyle=C.muted; x.font=body(400,15);
-    x.fillText("from "+fmtMetric({value:st,fmt:m.fmt}),tx+24+nw,ty+61);
+    x.fillText("from "+it.fs0,tx+24+nw,ty+61);
     x.textAlign="right"; x.fillStyle=good===null?C.muted:good?C.good:C.bad; x.font=disp(600,22);
-    x.fillText((good===null?"– ":d>0?"▲ ":"▼ ")+(Math.abs(d)<0.05?"0":(d>0?"+":"−")+Math.abs(d).toFixed(1)),tx+tw-14,ty+61); x.textAlign="left"; });
+    x.fillText((good===null?"– ":d>0?"▲ ":"▼ ")+(Math.abs(d)<0.05?"0":(d>0?"+":"−")+(Math.abs(d)>=10?Math.abs(d).toFixed(0):Math.abs(d).toFixed(1))),tx+tw-14,ty+61); x.textAlign="left"; });
   // footer
   x.fillStyle=C.navy; x.fillRect(0,H-42,W,42);
   x.fillStyle=C.paper; x.font=body(400,16); x.fillText("Play the same opening:",44,H-15);
@@ -22531,6 +22533,22 @@ const SOCIAL_SERVICES=[
 function socialLinksHTML(){
   return `<div class="lg-social">${SOCIAL_SERVICES.map(v=>`<a class="sn-btn" data-sn="${v.k}"${v.k==="mail"?"":' target="_blank" rel="noopener"'} title="${v.k==="mail"?"Send by email":"Post to "+v.name}" aria-label="${v.k==="mail"?"Send by email":"Post to "+v.name}" style="--sn:${v.col}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${v.d}"/></svg></a>`).join("")}</div>`;
 }
+/* The number picker, for any card: a summary line, and the chips behind Change. */
+function pickerHTML(){
+  return `<div class="pick-sum"><span>Numbers on your card:</span> <b class="pk-sum"></b> <button class="sh-link pk-edit">Change</button></div>
+    <div class="pick-wrap" hidden><div class="pick-h">Choose up to four</div><div class="pick-row"></div></div>`;
+}
+function wirePicker(root,start,onChange){
+  const items=recordItems(); let picks=start.slice();
+  const row=root.querySelector(".pick-row"), sum=root.querySelector(".pk-sum"), wrapP=root.querySelector(".pick-wrap"), edit=root.querySelector(".pk-edit");
+  edit.onclick=()=>{ wrapP.hidden=!wrapP.hidden; edit.textContent=wrapP.hidden?"Change":"Done"; };
+  const paint=()=>{ sum.textContent=picks.map(k=>(items.find(i=>i.key===k)||{}).label).filter(Boolean).join(", ")||"none";
+    row.innerHTML=items.map(it=>`<button class="pick${picks.includes(it.key)?" on":""}${it.good===true?" up":it.good===false?" down":""}" data-pick="${it.key}">${it.label} <b>${it.good===null?"–":it.d>0?"▲":"▼"}</b></button>`).join("");
+    row.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>{ const k=b.dataset.pick;
+      if(picks.includes(k))picks=picks.filter(x=>x!==k); else { if(picks.length>=4)picks=picks.slice(1); picks=[...picks,k]; }
+      paint(); onChange(picks); }); };
+  paint(); onChange(picks);
+}
 /* The share buttons, for any card: save, copy, the system sheet, the summary, the seed link and the post links. */
 function shareButtonsHTML(){
   // on a phone the system share sheet is the best route: it attaches the picture itself
@@ -22597,9 +22615,11 @@ document.addEventListener("keydown",e=>{ if(e.key!=="Escape")return; const m=doc
 function shareLink(){ return location.origin+location.pathname+"?seed="+(window.RUN_SEED||""); }
 /* The card as a PNG. A page opened from a file cannot export a picture it
    drew the seal into, so then the card is drawn again without the seal. */
-async function shareCardBlob(status){
-  let cv=await drawShareCard(status,true);
-  try{ cv.toDataURL(); }catch(e){ cv=await drawShareCard(status,false); }
+/* What the record card shows unless you choose: the four headline numbers it always led with. */
+const RECORD_DEFAULT_PICKS=["m_unemployment","m_gdp","m_homelessness","m_violentCrime"];
+async function shareCardBlob(status,picks){
+  let cv=await drawShareCard(status,true,picks);
+  try{ cv.toDataURL(); }catch(e){ cv=await drawShareCard(status,false,picks); }
   return {cv, blob:await new Promise(r=>cv.toBlob(r,"image/png"))};
 }
 /* A SHAREABLE SUMMARY at the end of a game: the result, the record and the
@@ -23016,7 +23036,9 @@ function showAssemblyNight(legis){
     +`<div class="eg-endbtns"><button id="electionContinue" class="enactbtn eg-go">${rank>2?"Continue ▸":my>=LEGIS.majH?"Begin next term ▸":"Form a government ▸"}</button><button class="enactbtn ghost" data-share-assembly>Share Result</button></div></div>`;
   window._shareAssembly={yr, rank, my, mine, counts:Object.assign({},c), shares:Object.assign({},GAME.legis.prShares||{}), layout:(GAME.legis.prSeats||[]).slice(),
     word:rank>2?"Out":my>=LEGIS.majH?"Majority":"No majority",
-    flavour:rank>2?"My party came "+(["","first","second","third","fourth","fifth"][rank]||"last")+" and is out of government":my>=LEGIS.majH?"A majority of our own: the Senate elects me governor":"We came "+(rank===1?"first":"second")+" and must build a government of "+LEGIS.majH,
+    flavour:rank>2?myPartyPlural()+" finish "+(["","first","second","third","fourth","fifth"][rank]||"last")+" with "+my+" seats, out of government"
+      :my>=LEGIS.majH?myPartyPlural()+" win "+my+" seats, a majority of their own"
+      :myPartyPlural()+(rank===1?" lead with ":" are second with ")+my+" seats, "+(LEGIS.majH-my)+" short of a majority",
     countyLead:OR_COUNTIES.map((r,ci)=>{ const t=_prCountyVote[ci]||{}; let best=null,bv=-1; for(const p in t)if(t[p]>bv){ bv=t[p]; best=p; } return best; })};
   modal.classList.remove("hidden"); modal.classList.add("grand");
   document.getElementById("electionContinue").onclick=()=>{
@@ -26440,7 +26462,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="10.6";
+const GAME_VERSION="10.8";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -26504,6 +26526,8 @@ const VERSION_HISTORY=[
   ["10.4","28 November 2026","Your Record, from the Menu: approval since you took office, how Oregon has moved, your promises and what you have passed. A Menu switch for the tutorial, trend lines on the board's headline numbers, and fixes for phones."],
   ["10.5","28 November 2026","Shareable cards for Your Record and election night: Oregon by county, the result, the legislature seated and mapped, and the numbers you choose, to save, copy or post with a plain-sentence message."],
   ["10.6","28 November 2026","Under a legislatively elected governor, the Senate election has its own share card: the result, the party vote, the chamber seated and the party that led each county."],
+  ["10.7","28 November 2026","Your Record's card lets you choose the four numbers it shows."],
+  ["10.8","28 November 2026","The Senate election card says where your party finished and how far it is from a majority."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
