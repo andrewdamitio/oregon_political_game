@@ -1427,6 +1427,8 @@
   .lg-x{position:sticky;top:10px;float:right;margin:10px 12px 0 0;z-index:3;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:18px;line-height:1;cursor:pointer}
   #legacyModal .card button.lg-x{margin-top:10px;padding:0;text-transform:none;letter-spacing:0}
   .legacy-card .lg-share{display:flex;flex-direction:column;align-items:center;gap:12px}
+  #shareCard{max-width:820px;width:calc(100% - 24px)}
+  .share-pop{display:flex;flex-direction:column;align-items:center;gap:12px;padding:6px 4px 8px;text-align:center}
   .legacy-card .lg-cardwrap{width:100%;max-width:760px;aspect-ratio:1200/630;border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 10px 30px rgba(0,0,0,.18);overflow:hidden;background:var(--paper-2);display:flex;align-items:center;justify-content:center}
   .legacy-card .lg-cardimg{display:block;width:100%;height:auto}
   .legacy-card .lg-cardwait{color:var(--muted-2);font-size:14px}
@@ -3413,6 +3415,7 @@
 <div id="partyModal" class="modal hidden"><div class="card" id="partyCard"></div></div>
 <div id="reportModal" class="modal hidden"><div class="card reportcard" id="reportCard"></div></div>
 <div id="legacyModal" class="modal hidden"><div class="card" id="legacyCard"></div></div>
+<div id="shareModal" class="modal hidden"><div class="card" id="shareCard"></div></div>
 <div id="briefingModal" class="modal hidden"><div class="card reportcard" id="briefingCard"></div></div>
 <div id="seqPill" hidden></div>
 <div id="midtermModal" class="modal hidden"><div class="card" id="midtermCard"></div></div>
@@ -21831,6 +21834,7 @@ function showElection(r){
   const yr=GAME.startYear+GAME.term*4;
   const cRows=countyResults(r);
   const wonCty=cRows.filter(c=>c.win==="you").length;
+  window._shareElection={r, bigWord, won, yr, flavour, oppTotal, succ, rows:cRows, wonCty, shareYou:r.share, shareOpp:(F?1-r.share:oppTotal)};
   card.innerHTML=`<div class="egrand">
     <div class="eg-kicker">${succ?'OPEN-SEAT ELECTION':'GENERAL ELECTION'} · ${yr} · STATE OF OREGON</div>
     <div class="eg-result ${won?'win':'lose'}">${bigWord}</div>
@@ -21872,12 +21876,12 @@ function showElection(r){
     ${recordSectionHTML({won, successor:succ})}
     ${egBlocCharts(r.blocs)}
     ${(won && !succ)||window.SANDBOX
-      ? `<button id="electionContinue" class="enactbtn eg-go">${(!won||succ)?"Carry on anyway — sandbox":"Begin Next Term"} ▸</button>`
+      ? `<div class="eg-endbtns"><button id="electionContinue" class="enactbtn eg-go">${(!won||succ)?"Carry on anyway — sandbox":"Begin Next Term"} ▸</button><button class="enactbtn ghost" data-share-elec>Share Result</button></div>`
       : `<div class="eg-seedline">Seed <code>${window.RUN_SEED||"—"}</code></div>
          <div class="eg-endbtns">
            <button id="electionContinue" class="enactbtn eg-go">New Game</button>
            <button id="elecRetrySeed" class="enactbtn ghost">Retry This Seed</button>
-           <button class="enactbtn ghost" data-share-run>Share Your Record</button>
+           <button class="enactbtn ghost" data-share-elec>Share Result</button>
          </div>`}
   </div>`;
   const modal=document.getElementById("electionModal");
@@ -22238,6 +22242,119 @@ async function drawShareCard(status,withSeal){
   x.fillStyle=C.gold; x.font=body(600,16); x.fillText(shareLink().replace(/^https?:\/\//,""),44+x.measureText("Play the same opening: ").width+6,H-15);
   return cv;
 }
+/* ELECTION NIGHT AS A CARD: the masthead with the result, Oregon by who
+   carried each county, the vote, the bar, counties carried and turnout,
+   approval and the record. Same size and palette as the record card. */
+async function drawElectionCard(E,withSeal){
+  const C=SHARE_COL, W=1200, H=630, cv=document.createElement("canvas"); cv.width=W; cv.height=H;
+  const x=cv.getContext("2d"), r=E.r;
+  try{ await Promise.all(["700 46px Oswald","600 30px Oswald","400 18px Jost","600 18px Jost"].map(f=>document.fonts.load(f))); }catch(e){}
+  const disp=(w,px)=>w+" "+px+"px Oswald, 'Arial Narrow', sans-serif", body=(w,px)=>w+" "+px+"px Jost, 'Trebuchet MS', sans-serif";
+  const sp=v=>{ try{ x.letterSpacing=v+"px"; }catch(e){} };
+  const word=String(E.bigWord).charAt(0)+String(E.bigWord).slice(1).toLowerCase();
+  x.fillStyle=C.paper; x.fillRect(0,0,W,H);
+  x.fillStyle=C.navy; x.fillRect(0,0,W,128);
+  x.fillStyle=C.paper; x.beginPath(); x.moveTo(0,128); for(let px=0;px<=W;px+=48){ x.lineTo(px,128); x.lineTo(px+24,113); } x.lineTo(W,128); x.closePath(); x.fill();
+  x.fillStyle=C.gold; x.fillRect(0,0,W,6);
+  const seal=withSeal?await shareSeal():null;
+  x.fillStyle=C.paper; x.beginPath(); x.arc(86,62,46,0,Math.PI*2); x.fill();
+  if(seal)x.drawImage(seal,44,20,84,84); else { x.fillStyle=C.navy; x.font=disp(700,30); x.textAlign="center"; x.fillText("OR",86,73); x.textAlign="left"; }
+  x.fillStyle=C.paper; x.font=disp(700,48); sp(7); x.fillText("STATECRAFT",152,70);
+  x.fillStyle=C.gold; x.font=disp(500,19); sp(11); x.fillText("OREGON",155,98); sp(0);
+  x.textAlign="right"; x.fillStyle=C.paper; x.font=disp(600,26); sp(2); x.fillText((E.succ?"OPEN SEAT":"GENERAL ELECTION")+" · "+E.yr,W-44,62);
+  x.fillStyle="rgba(241,237,225,.72)"; x.font=body(400,17); sp(1); x.fillText("Seed "+(window.RUN_SEED||"—"),W-44,92); sp(0); x.textAlign="left";
+  // Oregon, by who carried each county
+  const col={you:C.good, opp:C.bad, third:C.gold, centre:"#7d6f9c"}, sc=1.28, ox=44, oy=170;
+  x.save(); x.translate(ox,oy); x.scale(sc,sc);
+  const geo={}; for(const g of OR_COUNTIES)geo[g[0]]=g;
+  for(const c of E.rows){ const g=geo[c.name]; if(!g)continue; const p=new Path2D(g[2]); x.fillStyle=col[c.win]||C.paper2; x.fill(p); x.strokeStyle=C.paper; x.lineWidth=0.9; x.stroke(p); }
+  x.restore();
+  const lgY=oy+294*sc+18, lgs=[[C.good,E.succ?"Your successor":"You"],[C.bad,oppPartyName()]]; if(E.rows.some(c=>c.win==="third"))lgs.push([C.gold,"Third party"]);
+  let lx=ox+2; x.font=body(400,15);
+  for(const [c,l] of lgs){ x.fillStyle=c; x.fillRect(lx,lgY,14,14); x.fillStyle=C.muted; x.fillText(l,lx+20,lgY+12); lx+=x.measureText(l).width+48; }
+  // the result
+  const R=640, good=E.won;
+  x.fillStyle=C.gold; x.font=disp(600,17); sp(5); x.fillText("ELECTION NIGHT",R,178); sp(0);
+  x.fillStyle=good?C.good:C.bad; x.font=disp(700,64); x.fillText(word,R,244);
+  x.fillStyle=C.ink; x.font=disp(500,24); x.fillText(E.flavour,R,282);
+  // the vote and its bar
+  const you=(E.shareYou*100).toFixed(1)+"%", opp=(E.shareOpp*100).toFixed(1)+"%";
+  x.fillStyle=good?C.good:C.ink; x.font=disp(700,44); x.fillText(you,R,346);
+  let w0=x.measureText(you).width; x.fillStyle=C.muted; x.font=disp(400,26); x.fillText("to",R+w0+14,342);
+  x.fillStyle=good?C.ink:C.bad; x.font=disp(700,44); x.fillText(opp,R+w0+48,346);
+  const bx=R, bw=W-44-R, by=362, bh=18, segs=[[r.share,C.good],[r.thirdShareL||0,"#1a5f6b"],[r.thirdShareR||0,C.gold],[Math.max(0,1-r.share-(r.thirdShareL||0)-(r.thirdShareR||0)),C.bad]];
+  let at=bx; for(const [v,c] of segs){ const sw=bw*clamp(v,0,1); x.fillStyle=c; x.fillRect(at,by,sw,bh); at+=sw; }
+  x.strokeStyle=C.ink; x.lineWidth=1; x.strokeRect(bx+.5,by+.5,bw-1,bh-1);
+  x.fillStyle=C.muted; x.font=body(400,16);
+  x.fillText("Carried "+E.wonCty+" of "+E.rows.length+" counties"+(r.turnout!=null?" · turnout "+Math.round(r.turnout*100)+"%":""),R,408);
+  // approval and the record
+  const T=recordTally(), tw=(W-44-R-14)/2, th=104, ty=432;
+  const tile=(tx,lab,big,sub,gd)=>{ x.fillStyle=C.paper2; x.fillRect(tx,ty,tw,th); x.strokeStyle=C.line; x.strokeRect(tx+.5,ty+.5,tw-1,th-1);
+    x.fillStyle=gd===null?C.line:gd?C.good:C.bad; x.fillRect(tx,ty,4,th);
+    x.fillStyle=C.muted; x.font=body(600,14); sp(1); x.fillText(lab,tx+16,ty+26); sp(0);
+    x.fillStyle=C.ink; x.font=disp(600,32); x.fillText(big,tx+16,ty+66);
+    x.fillStyle=C.muted; x.font=body(400,15); x.fillText(sub,tx+16,ty+90); };
+  const a0=Math.round(T.appStart), a1=Math.round(r.approval!=null?r.approval:T.appNow);
+  tile(R,"APPROVAL",a0+"% → "+a1+"%",a1>=a0?"up since taking office":"down since taking office",a1===a0?null:a1>a0);
+  const better=T.improved>=T.worsened;
+  tile(R+tw+14,"THE RECORD",(better?"Better":"Worse")+" on "+(better?T.improved:T.worsened),"of "+T.total+" measures since taking office",T.improved===T.worsened?null:better);
+  x.fillStyle=C.navy; x.fillRect(0,H-42,W,42);
+  x.fillStyle=C.paper; x.font=body(400,16); x.fillText("Play the same opening:",44,H-15);
+  x.fillStyle=C.gold; x.font=body(600,16); x.fillText(shareLink().replace(/^https?:\/\//,""),44+x.measureText("Play the same opening: ").width+6,H-15);
+  return cv;
+}
+function electionSummaryText(E){
+  const T=recordTally(), word=String(E.bigWord).charAt(0)+String(E.bigWord).slice(1).toLowerCase();
+  return [`Statecraft: Oregon · ${word}, ${E.yr} · ${(E.shareYou*100).toFixed(1)}% to ${(E.shareOpp*100).toFixed(1)}% · carried ${E.wonCty} of ${E.rows.length} counties`,
+    `Approval ${Math.round(T.appStart)}% → ${Math.round(E.r.approval!=null?E.r.approval:T.appNow)}% · Oregon better on ${T.improved} and worse on ${T.worsened} of ${T.total} measures`,
+    `Seed ${window.RUN_SEED||"—"}`, shareLink()].join("\n");
+}
+/* The share buttons, for any card: save, copy, the system sheet, the summary, the seed link and the post links. */
+function shareButtonsHTML(){
+  return `<div class="lg-sharebtns">
+      <button class="enactbtn" data-sh="save">Save Image</button>
+      <button class="enactbtn ghost" data-sh="copyimg">Copy Image</button>
+      ${navigator.share?'<button class="enactbtn ghost" data-sh="native">Share…</button>':''}
+      <button class="enactbtn ghost" data-sh="text">Copy Summary</button>
+      <button class="enactbtn ghost" data-sh="link">Copy Seed Link</button></div>
+    <div class="lg-social"><span>Post it</span><a data-sn="x" target="_blank" rel="noopener">X</a><a data-sn="bsky" target="_blank" rel="noopener">Bluesky</a><a data-sn="fb" target="_blank" rel="noopener">Facebook</a><a data-sn="reddit" target="_blank" rel="noopener">Reddit</a><a data-sn="mail">Email</a></div>`;
+}
+function wireShareButtons(root,made,summary,file){
+  const flash=(btn,msg)=>{ const was=btn.innerHTML; btn.textContent=msg; setTimeout(()=>{ btn.innerHTML=was; },1600); };
+  const link=shareLink(), text=summary.split("\n").slice(0,2).join("\n"), enc=encodeURIComponent;
+  const sn={x:"https://twitter.com/intent/tweet?text="+enc(text)+"&url="+enc(link), bsky:"https://bsky.app/intent/compose?text="+enc(text+"\n"+link),
+    fb:"https://www.facebook.com/sharer/sharer.php?u="+enc(link), reddit:"https://www.reddit.com/submit?url="+enc(link)+"&title="+enc(text.split("\n")[0]),
+    mail:"mailto:?subject="+enc("My result in Statecraft: Oregon")+"&body="+enc(summary)};
+  root.querySelectorAll("[data-sn]").forEach(a=>a.href=sn[a.dataset.sn]);
+  const q=k=>root.querySelector('[data-sh="'+k+'"]');
+  q("text").onclick=e=>{ try{ navigator.clipboard.writeText(summary); }catch(err){} flash(e.currentTarget,"✓ Copied"); };
+  q("link").onclick=e=>copySeedLink(e.currentTarget);
+  made.then(({cv,blob})=>{
+    const url=blob?URL.createObjectURL(blob):cv.toDataURL("image/png");
+    const wrap=root.querySelector(".lg-cardwrap"); if(wrap)wrap.innerHTML=`<img class="lg-cardimg" src="${url}" alt="${summary.split("\n")[0].replace(/"/g,"'")}">`;
+    q("save").onclick=()=>{ const a=document.createElement("a"); a.href=url; a.download=file; document.body.appendChild(a); a.click(); a.remove(); };
+    q("copyimg").onclick=async e=>{ const btn=e.currentTarget; try{ await navigator.clipboard.write([new ClipboardItem({"image/png":blob})]); flash(btn,"✓ Image copied"); }catch(err){ flash(btn,"Use Save Image"); } };
+    const nat=q("native"); if(nat)nat.onclick=async()=>{ const f=blob?new File([blob],file,{type:"image/png"}):null;
+      try{ if(f&&navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f], title:"Statecraft: Oregon", text:text+"\n"+link}); else await navigator.share({title:"Statecraft: Oregon", text, url:link}); }catch(err){} };
+  }).catch(()=>{ const wrap=root.querySelector(".lg-cardwrap"); if(wrap)wrap.innerHTML=""; });
+}
+/* The election's share popup, over the election screen. */
+function showElectionShare(){
+  const E=window._shareElection, modal=document.getElementById("shareModal"), card=document.getElementById("shareCard"); if(!E||!modal||!card)return;
+  card.innerHTML=`<button class="lg-x" data-sh="close" aria-label="Close">✕</button><div class="legacy-card share-pop">
+    <div class="sectionhdr" style="justify-content:center">Share Your Result</div>
+    <div class="lg-cardwrap"><div class="lg-cardwait">Drawing your card…</div></div>
+    ${shareButtonsHTML()}
+    <div class="eg-note">The seed link starts a new game on the same opening. To post the picture, save or copy it and attach it to your post.</div></div>`;
+  modal.classList.remove("hidden");
+  card.querySelector('[data-sh="close"]').onclick=()=>modal.classList.add("hidden");
+  modal.onclick=e=>{ if(e.target===modal)modal.classList.add("hidden"); };
+  const made=(async()=>{ let cv=await drawElectionCard(E,true); try{ cv.toDataURL(); }catch(e){ cv=await drawElectionCard(E,false); } return {cv, blob:await new Promise(r=>cv.toBlob(r,"image/png"))}; })();
+  wireShareButtons(card,made,electionSummaryText(E),"statecraft-oregon-election-"+E.yr+".png");
+}
+document.addEventListener("click",e=>{ if(e.target.closest&&e.target.closest("[data-share-elec]"))showElectionShare(); });
+document.addEventListener("keydown",e=>{ if(e.key!=="Escape")return; const m=document.getElementById("shareModal");
+  if(m&&!m.classList.contains("hidden")){ e.preventDefault(); e.stopImmediatePropagation(); m.classList.add("hidden"); } },true);
 function shareLink(){ return location.origin+location.pathname+"?seed="+(window.RUN_SEED||""); }
 /* The card as a PNG. A page opened from a file cannot export a picture it
    drew the seal into, so then the card is drawn again without the seal. */
@@ -26075,7 +26192,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="9.30";
+const GAME_VERSION="9.31";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -26152,6 +26269,7 @@ const VERSION_HISTORY=[
   ["9.28","28 November 2026","Your record, from the Menu: approval since you took office, how Oregon has moved, your promises and what you have passed. A Menu switch for the tutorial, trend lines on the board's headline numbers, and a summary to copy and share when a game ends."],
   ["9.29","28 November 2026","The record table lines up its columns, and Your Record has a masthead and its own sharing options."],
   ["9.30","28 November 2026","Your Record becomes a shareable card: Oregon by county in your approval, the verdict, approval and four headline numbers, ready to save, copy, share or post. End-of-game screens open it."],
+  ["9.31","28 November 2026","Election night has Share Result: a popup with a card of the night (the result, the vote, who carried each county, approval and the record) to save, copy, share or post."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
