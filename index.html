@@ -945,6 +945,7 @@
   .tut-hole{position:fixed;z-index:9001;pointer-events:none;border-radius:6px;box-shadow:0 0 0 3px var(--gold),0 0 18px 4px rgba(192,134,24,.55)}
   .tierref-lead{margin:2px 0 12px;padding:9px 12px;border-left:4px solid var(--gold);background:color-mix(in srgb,var(--gold) 10%,var(--paper));font-size:14px;line-height:1.5}
   .tierref-row{margin-top:4px;font-size:13.5px}
+  .tierref-ph{font-weight:400;opacity:.75;font-size:13px}
   .tierrow{padding:5px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 10%,transparent)}
   .tierrow:last-of-type{border-bottom:none}
   .tierrow:not(.here){opacity:.85}
@@ -3590,7 +3591,7 @@ function saveGame(btn){
     const aSnap={}; for(const id in AGENCIES)aSnap[id]={f:AGENCIES[id].funding,l:AGENCIES[id].logging,fb:AGENCIES[id].fundingBase};
     const sSnap={}; for(const id in SIMULANTS)sSnap[id]={a:SIMULANTS[id].approval,c:SIMULANTS[id].calib,s:SIMULANTS[id].size,cy:SIMULANTS[id].cynicism||0};
     const pSnap={};
-    for(const id in POLICIES)pSnap[id]={on:1,v:POLICIES[id].value,eff:POLICIES[id].eff,ti:POLICIES[id].tierIndex,en:POLICIES[id].enabled,it:POLICIES[id].intensity,nw:POLICIES[id].narrowed,
+    for(const id in POLICIES)pSnap[id]={on:1,v:POLICIES[id].value,eff:POLICIES[id].eff,pf:POLICIES[id].phaseFrom,pt:POLICIES[id].phaseTo,ti:POLICIES[id].tierIndex,en:POLICIES[id].enabled,it:POLICIES[id].intensity,nw:POLICIES[id].narrowed,
       pr:POLICIES[id].prov||undefined,cd:POLICIES[id].courtDelayUntil||undefined,ce:POLICIES[id].courtEnjoined||undefined,cc:POLICIES[id].courtCost||undefined,cu:POLICIES[id].courtCostUntil||undefined};
     for(const id in CATALOG)pSnap[id]={on:0,v:CATALOG[id].value,ti:CATALOG[id].tierIndex,en:CATALOG[id].enabled};
     // every voter has the same trait keys, so they are written once and each
@@ -3644,7 +3645,7 @@ function applySave(sv){
       if(st.on){
         if(CATALOG[id]){ POLICIES[id]=CATALOG[id]; delete CATALOG[id]; }
         const p=POLICIES[id]; if(p){ p.enacted=true; if(st.v!=null)p.value=st.v; if(st.eff!=null)p.eff=st.eff; if(st.ti!=null)p.tierIndex=st.ti; if(st.en!=null)p.enabled=st.en;
-          if(st.it!=null)p.intensity=st.it; if(st.nw!=null)p.narrowed=st.nw;
+          if(st.it!=null)p.intensity=st.it; if(st.nw!=null)p.narrowed=st.nw; if(st.pf!=null)p.phaseFrom=st.pf; if(st.pt!=null)p.phaseTo=st.pt;
           if(st.pr){ p.prov=st.pr; p._courtId=id; } if(st.cd)p.courtDelayUntil=st.cd; if(st.ce)p.courtEnjoined=true; if(st.cc){ p.courtCost=st.cc; p.courtCostUntil=st.cu; }
           // a tier policy that was saved when it was still a law: its strength
           // becomes the matching rung, and a full-strength law the top one
@@ -14971,13 +14972,32 @@ function policyEffect(p,k){
   if(p===POLICIES.rndTaxCredit||p===POLICIES.reactorManufacturing)raw*=1+LAND_CREDIT_LIFT*industrialLandLevel()*landUseIndustrialMult();
   return raw*efficacy()*apptPolicyMult(p,k)*(p.revenueFull||p.noOverhead?1:serviceStrainMult())*nonprofitDragMult(p,k)*(p.prov?courtFxMult(p,k):1);
 }
+/* HOW FAR A CHANGE HAS GOT. The share of the way from where the change
+   started to where it is going, and the quarters left at the pace tickPhase
+   moves it. */
+function phaseFrictionNow(){ const u=SIMULANTS.publicUnions?.size ?? 0.07; return 1+Math.min(Math.max(0,u-0.05)*1.5,0.22); }
+function phaseInfo(p){
+  const tgt=policyLevel(p), eff=effLevelOf(p);
+  if(Math.abs(eff-tgt)<=0.02)return {active:false};
+  const from=(p.phaseTo!=null&&Math.abs(p.phaseTo-tgt)<1e-9&&p.phaseFrom!=null)?p.phaseFrom:eff;
+  const span=Math.abs(tgt-from), done=span>1e-9?clamp(Math.abs(eff-from)/span,0,1):1;
+  const rate=(1/policyPhaseQuarters(p))/phaseFrictionNow();
+  return {active:true, from, to:tgt, eff, done, left:Math.max(1,Math.ceil(Math.abs(tgt-eff)/rate-1e-9)), up:tgt>eff};
+}
+/* A level on a law's own terms: a stage's name, or the dial's reading. */
+function phaseLevelLabel(p,lv){
+  if(p.mechanic==="tier"&&p.tiers){ const n=p.tiers.length-1; return _tierPlain(p.tiers[clamp(Math.round(lv*n),0,n)]); }
+  const c=Object.assign({},p); if(p.mechanic==="intensity"){ c.intensity=lv; c.enabled=lv>0; } else c.value=lv;
+  return (c.mechanic==="intensity"&&!c.enabled)?"off":(policyRealLabel(c)||Math.round(lv*100)+"%");
+}
 function tickPhase(){
   // Large public unions slow implementation: institutional resistance and bargaining requirements
-  const uPhaseSize = SIMULANTS.publicUnions?.size ?? 0.07;
-  const phaseFriction = 1 + Math.min(Math.max(0, uPhaseSize - 0.05) * 1.5, 0.22);
+  const phaseFriction = phaseFrictionNow();
   for(const id in POLICIES){
     const p=POLICIES[id], target=policyLevel(p), rate=(1/policyPhaseQuarters(p))/phaseFriction;
     if(p.eff===undefined)p.eff=target;
+    // a new target: the change starts from wherever the law stands now
+    if(p.phaseTo==null||Math.abs(p.phaseTo-target)>1e-9){ p.phaseFrom=p.eff; p.phaseTo=target; }
     if(Math.abs(target-p.eff)<=rate)p.eff=target;
     else p.eff+=Math.sign(target-p.eff)*rate;
   }
@@ -25818,7 +25838,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="9.16";
+const GAME_VERSION="9.17";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -25881,6 +25901,7 @@ const VERSION_HISTORY=[
   ["9.14","28 November 2026","Law descriptions and stage notes describe Oregon as you inherit it, so changing a law no longer leaves its text saying otherwise."],
   ["9.15","28 November 2026","A law in stages shows what each stage does against the one where the state does least, statistics, gauges and voter groups alike, so the setting you inherit no longer reads as doing nothing. Middle Housing Zoning, renamed, helps housing affordability without drawing arrivals on its own."],
   ["9.16","28 November 2026","A law's page says why it measures against the setting where the state does least, and drops the note about there being nothing to repeal. Older saves bring a converted law back fully in effect."],
+  ["9.17","28 November 2026","A law's page says what it does without holding any setting up as the yardstick, and a change shows how far it has kicked in, from what to what, and how many quarters are left."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -28948,7 +28969,9 @@ function tierDiffChips(d,maxGroups){
   const f=v=>(v>=0?"+":"−")+(Math.abs(v)<1&&Math.abs(v)>0?Math.abs(v).toFixed(2).replace(/0$/,""):Math.abs(v).toFixed(1).replace(/\.0$/,""));
   const chip=(name,v,good)=>`<span style="color:${good?'var(--good)':'var(--clay)'}">${name} ${f(v)}</span>`;
   const parts=[];
-  for(const k in d.m){ const m=METRICS[k], v=d.m[k]; parts.push(chip(m.name,v,m.invert?v<0:v>0)); }
+  for(const k in d.m){ const m=METRICS[k], v=d.m[k], now=d.mNow&&d.mNow[k];
+    if(now!=null&&Math.abs(now-v)>0.05)parts.push(`<span style="color:${(m.invert?v<0:v>0)?'var(--good)':'var(--clay)'}">${m.name} ${f(now)} → ${f(v)}</span>`);
+    else if(Math.abs(v)>0.001)parts.push(chip(m.name,v,m.invert?v<0:v>0)); }
   for(const k in d.ind){ const v=d.ind[k]; parts.push(chip(INDICATORS[k].name,v,indDeltaGood(k,v))); }
   if(Math.abs(d.cost)>=0.005)parts.push(`<span style="color:${d.cost>0?'var(--clay)':'var(--good)'}">Spending ${d.cost>0?"+":"−"}$${Math.abs(d.cost).toFixed(2)}B/yr</span>`);
   const gk=Object.keys(d.b).sort((a,b)=>Math.abs(d.b[b])-Math.abs(d.b[a]));
@@ -32820,9 +32843,16 @@ function effectsBreakdownHTML(kind,obj){
   const _tierId=(kind==="policy"&&obj&&obj.mechanic==="tier"&&obj.tiers)?(obj._id||Object.keys(POLICIES).find(k=>POLICIES[k]===obj)||Object.keys(CATALOG).find(k=>CATALOG[k]===obj)):null;
   if(_tierId){
     const cur=obj.tierIndex||0, r=tierRefIndex(_tierId,obj), ref=_tierPlain(obj.tiers[r]);
-    if(cur===r)h+=`<div class="tierref-lead"><b>${_tierPlain(obj.tiers[cur])}</b> is the setting where the state does least, so the table below measures every other setting against it.</div>`;
-    else { const c=tierDiffChips(tierDiffs(_tierId,obj,cur,r),10);
-      h+=`<div class="tierref-lead">What <b>${_tierPlain(obj.tiers[cur])}</b> (in force) does, measured against <b>${ref}</b>, the setting where the state does least:<div class="tierref-row">${c.fx||'<span style="opacity:.7">no change to any statistic or gauge</span>'}</div><div class="tierref-row">${c.groups||'<span style="opacity:.7">no group reacts</span>'}</div></div>`; }
+    const d=tierDiffs(_tierId,obj,cur,r), ph=phaseInfo(obj);
+    // statistics move with the phase-in: what they get now, against what they get in full
+    if(ph.active){ const te=obj.tierEffects||[], n=obj.tiers.length-1, lv=clamp(ph.eff,0,1)*n, lo=Math.floor(lv), hi=Math.min(n,lo+1), f=lv-lo;
+      d.mNow={}; const keys=new Set(); te.forEach(row=>Object.keys(row||{}).forEach(k=>keys.add(k)));
+      for(const k of keys){ if(!METRICS[k])continue; const at=j=>((te[j]||{})[k]||0), now=at(lo)+(at(hi)-at(lo))*f-at(r);
+        if(Math.abs(now)>0.001||d.m[k]!==undefined){ d.mNow[k]=now; if(d.m[k]===undefined)d.m[k]=0; } } }
+    const c=tierDiffChips(d,10), nothing=!c.fx&&!c.groups;
+    h+=`<div class="tierref-lead">What <b>${_tierPlain(obj.tiers[cur])}</b> does${ph.active?` <span class="tierref-ph">(kicking in: ${Math.round(ph.done*100)}% of the way, about ${ph.left} quarter${ph.left===1?"":"s"} to go)</span>`:""}:`
+      +(nothing?`<div class="tierref-row" style="opacity:.75">Nothing measurable on its own: no statistic, gauge or voter group moves because of it.</div>`
+        :`<div class="tierref-row">${c.fx||'<span style="opacity:.7">no statistic or gauge moves</span>'}</div><div class="tierref-row">${c.groups||'<span style="opacity:.7">no group reacts</span>'}</div>`)+`</div>`;
   }
   // PERS reform has no budget line of its own: it works through the pension
   // hole, so its page says what each setting does to the hole and the budget
@@ -32895,11 +32925,11 @@ function effectsBreakdownHTML(kind,obj){
       h+=`<div class="tierrow${here?' here':''}"><div class="tierrow-h">${here?'▸ ':''}${obj.tiers[i]}`
         +`${here?' <span class="tierrow-tag">(in force)</span>':''}`
         +`${(home!==null&&i===home&&!here)?' <span class="tierrow-tag">(what you inherited)</span>':''}`
-        +`${i===r?' <span class="tierrow-tag">(where the state does least)</span>':''}</div>`
-        +(c?`<div class="tierrow-fx">${c.fx||'<span style="opacity:.7">no change to any statistic or gauge</span>'}</div><div class="tierrow-fx">${c.groups||'<span style="opacity:.7">no group reacts</span>'}</div>`:`<div class="tierrow-fx" style="opacity:.7">The point every other setting is measured from.</div>`)
+        +`</div>`
+        +(c?`<div class="tierrow-fx">${c.fx||'<span style="opacity:.7">no change to any statistic or gauge</span>'}</div><div class="tierrow-fx">${c.groups||'<span style="opacity:.7">no group reacts</span>'}</div>`:`<div class="tierrow-fx" style="opacity:.7">Nothing measurable on its own.</div>`)
         +`</div>`;
     }
-    h+=`<div class="threshline" style="margin-top:6px;font-style:italic">Each setting is measured against ${_tierPlain(obj.tiers[r])}, where the state does least. Oregon's starting numbers already include the setting you inherit.</div></div>`;
+    h+=`<div class="threshline" style="margin-top:6px;font-style:italic">Statistics show each setting in full. Oregon's starting numbers already include the setting you inherit.</div></div>`;
   }
 
 
@@ -34132,14 +34162,13 @@ function renderDetail(){
     }
     // implementation phase-in display
     {
-      const eff=effLevelOf(p), tgt=policyLevel(p);
-      if(Math.abs(eff-tgt)>0.02){
-        const pct=tgt>0?Math.round(eff/tgt*100):Math.round((1-eff)*100);
-        const lbl=tgt>eff?"Phasing in":"Winding down";
-        h+=`<div class="ebgroup-label">${lbl} — implementation takes ~${policyPhaseQuarters(p)} quarters</div>
-          <div class="ebgroup"><div class="phasewrap"><div class="phasebar"><i style="width:${Math.round(eff*100)}%"></i><span class="phasetgt" style="left:${Math.round(tgt*100)}%"></span></div>
-          <span class="mono" style="font-size:12.5px">${Math.round(eff*100)}% in effect → set to ${Math.round(tgt*100)}%</span></div>
-          <div class="threshline" style="margin-top:5px">Metric effects show current phased-in strength — <b>tick marks</b> show full-target level. Budget, bloc reactions, and indicators already reflect the set target.</div></div>`;
+      const ph=phaseInfo(p);
+      if(ph.active){
+        const pct=Math.round(ph.done*100);
+        h+=`<div class="ebgroup-label">Kicking in</div>
+          <div class="ebgroup"><div class="phasewrap"><div class="phasebar"><i style="width:${pct}%"></i></div>
+          <span style="font-size:13.5px"><b>${pct}%</b> of the way from <b>${phaseLevelLabel(p,ph.from)}</b> to <b>${phaseLevelLabel(p,ph.to)}</b> · about <b>${ph.left} quarter${ph.left===1?"":"s"}</b> to go</span></div>
+          <div class="threshline" style="margin-top:5px">Statistics move as it kicks in, a step each quarter. The budget, the gauges and how voters feel about it already reflect the new setting.</div></div>`;
       }
     }
     h+=effectsBreakdownHTML("policy",p);
