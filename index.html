@@ -22329,13 +22329,21 @@ async function drawElectionCard(E,withSeal,picks){
     x.fillText("Carried "+E.wonCty+" of "+E.rows.length+" counties"+(r.turnout!=null?" · turnout "+Math.round(r.turnout*100)+"%":"")+" · approval "+a0+"% → "+a1+"%",R,346); }
   // the legislature, seated as the game seats it: a half-disc for each chamber, yours on your side
   { const ch=electionChambers(E), mineLeft=GAME.startId!=="conservative", gap=14, cw=ch.length>1?(W-44-R-gap)/2:(W-44-R);
+    const prL=(E.r.legis&&E.r.legis.pr)?((GAME.legis&&GAME.legis.prSeats)||[]):null;
+    const css={"var(--moss)":C.good,"var(--clay)":C.bad,"var(--gold)":C.gold}, pcol=p=>css[p.col]||p.col;
     ch.forEach((c,i)=>{ const bx=R+i*(cw+gap), rO=ch.length>1?62:70, acx=bx+rO+6, acy=436;
-      drawSeatArc(x,acx,acy,rO,c.t,c.n,mineLeft,C);
+      drawSeatArc(x,acx,acy,rO,c.t,c.n,mineLeft,C,prL&&prL.length?prL.map(pid=>pcol(prParty(pid))):null);
       const tx=acx+rO+16;
-      x.fillStyle=C.muted; x.font=body(600,12); sp(1.2); x.fillText(c.name.toUpperCase(),tx,384); sp(0);
-      x.fillStyle=C.ink; x.font=disp(600,26); const t1=c.n+"/"+c.t, w1=x.measureText(t1).width; x.fillText(t1,tx,412);
-      if(c.sw){ x.fillStyle=c.sw>0?C.good:C.bad; x.font=disp(500,15); x.fillText((c.sw>0?"▲":"▼")+Math.abs(c.sw),tx+w1+7,410); }
-      x.fillStyle=c.w==="minority"?C.bad:C.good; x.font=body(600,14); x.fillText(c.w,tx,434); });
+      x.fillStyle=C.muted; x.font=body(600,12); sp(1.2); x.fillText(prL?"SENATE · "+c.t+" SEATS":c.name.toUpperCase(),tx,384); sp(0);
+      if(!prL){ x.fillStyle=C.ink; x.font=disp(600,26); const t1=c.n+"/"+c.t, w1=x.measureText(t1).width; x.fillText(t1,tx,412);
+        if(c.sw){ x.fillStyle=c.sw>0?C.good:C.bad; x.font=disp(500,15); x.fillText((c.sw>0?"▲":"▼")+Math.abs(c.sw),tx+w1+7,410); } }
+      // under proportional representation, the parties seated, in the chamber's order
+      if(prL&&prL.length){ const cnt={}; for(const pid of prL)cnt[pid]=(cnt[pid]||0)+1;
+        const colW=(W-44-tx)/2; let k=0;
+        for(const p of PR_PARTIES){ const n=cnt[p.id]; if(!n)continue; const lx=tx+(k%2)*colW, ly=406+Math.floor(k/2)*18; k++;
+          const me=p.id===prMyParty();
+          x.fillStyle=pcol(p); x.beginPath(); x.arc(lx+5,ly-4,5,0,Math.PI*2); x.fill();
+          x.fillStyle=me?C.ink:C.muted; x.font=body(me?700:500,13.5); x.fillText(p.short+" "+n+(me?" (yours)":""),lx+15,ly); } } });
   }
   // the numbers you chose to lead with
   const items=recordItems(), byKey={}; for(const it of items)byKey[it.key]=it;
@@ -22367,7 +22375,7 @@ function electionSummaryText(E,picks){
 /* A chamber seated as the game draws one: rows of members in a half-disc,
    spaced evenly along each arc and dealt out from the far left round to the
    far right, as prHemicycleSVG does. Yours sit on your own side. */
-function drawSeatArc(x,cx,cy,rOut,N,mine,mineLeft,col){
+function drawSeatArc(x,cx,cy,rOut,N,mine,mineLeft,col,seatCols){
   const ROWS=N>70?5:N>40?4:3, rIn=rOut*0.42, radii=[];
   for(let i=0;i<ROWS;i++)radii.push(rIn+(rOut-rIn)*(ROWS===1?0:i/(ROWS-1)));
   const tot=radii.reduce((a,b)=>a+b,0), counts=radii.map(r=>Math.max(1,Math.round(N*r/tot)));
@@ -22378,7 +22386,7 @@ function drawSeatArc(x,cx,cy,rOut,N,mine,mineLeft,col){
   pts.sort((p,q)=>(q.a-p.a)||(p.r-q.r));
   const dot=Math.max(1.6,Math.min(5.2,((rOut-rIn)/Math.max(1,ROWS-1))*0.36));
   pts.slice(0,N).forEach((p,i)=>{ const yours=mineLeft?i<mine:i>=N-mine;
-    x.fillStyle=yours?col.good:col.bad; x.beginPath(); x.arc(cx+p.r*Math.cos(p.a),cy-p.r*Math.sin(p.a),dot,0,Math.PI*2); x.fill(); });
+    x.fillStyle=seatCols&&seatCols[i]?seatCols[i]:yours?col.good:col.bad; x.beginPath(); x.arc(cx+p.r*Math.cos(p.a),cy-p.r*Math.sin(p.a),dot,0,Math.PI*2); x.fill(); });
 }
 /* The legislature after the election: each chamber's seats, its swing and what that control means. */
 function electionChambers(E){
@@ -26288,7 +26296,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="9.37";
+const GAME_VERSION="9.38";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -26372,6 +26380,7 @@ const VERSION_HISTORY=[
   ["9.35","28 November 2026","The election card shows the legislature you will govern with, and a post to X or Bluesky reads as one plain sentence with the vote."],
   ["9.36","28 November 2026","The election card shows each chamber's seats, yours against the rest."],
   ["9.37","28 November 2026","The election card seats each chamber as the game does, a half-disc of members with yours on your side."],
+  ["9.38","28 November 2026","Under proportional representation the election card seats every party in its own colour, with the parties' seats beside the chamber."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
