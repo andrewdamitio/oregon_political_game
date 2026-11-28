@@ -25838,7 +25838,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="9.19";
+const GAME_VERSION="9.20";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -25904,6 +25904,7 @@ const VERSION_HISTORY=[
   ["9.17","28 November 2026","A law's page says what it does without holding any setting up as the yardstick, and a change shows how far it has kicked in, from what to what, and how many quarters are left."],
   ["9.18","28 November 2026","Plainer, more professional headings on the vote screens."],
   ["9.19","28 November 2026","The rest of the vote-screen headings in the same style, and a law's settings listed one line each."],
+  ["9.20","28 November 2026","A law in stages has one Effects section: its bars, the settings table and the voter groups all measure the same way, in the simulation's own numbers."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -28950,11 +28951,11 @@ function tierRefIndex(id,obj){
   const i=obj.tiers.findIndex(t=>_tierPlain(t)===name); return i<0?0:i;
 }
 /* What stage i does, against stage r: statistics, gauges, voter groups and spending. */
-function tierDiffs(id,obj,i,r){
+function tierDiffs(id,obj,i,r,simTerms){
   const d={m:{}, ind:{}, b:{}, cost:0};
   const te=obj.tierEffects||[], ti=obj.tierIndicatorEffects||[];
   for(const k of new Set([...Object.keys(te[i]||{}),...Object.keys(te[r]||{})])){
-    const v=((te[i]||{})[k]||0)-((te[r]||{})[k]||0); if(METRICS[k]&&Math.abs(v)>0.001)d.m[k]=v; }
+    const v=(((te[i]||{})[k]||0)-((te[r]||{})[k]||0))*(simTerms&&METRICS[k]?tierFxMult(obj,k):1); if(METRICS[k]&&Math.abs(v)>0.001)d.m[k]=v; }
   for(const k of new Set([...Object.keys(ti[i]||{}),...Object.keys(ti[r]||{})])){
     const v=((ti[i]||{})[k]||0)-((ti[r]||{})[k]||0); if(INDICATORS[k]&&Math.abs(v)>0.001)d.ind[k]=v; }
   // housing affordability comes through the indicator's own formula for this one
@@ -28967,8 +28968,13 @@ function tierDiffs(id,obj,i,r){
       const v=(blocReaction("policy",A,S)||0)-(blocReaction("policy",B,S)||0); if(Math.abs(v)>=0.5)d.b[sid]=v; } }catch(e){}
   return d;
 }
+/* A staged law's authored effect on a statistic at a 0..1 level, between stages. */
+function tierRawAt(obj,lv,k){ const te=obj.tierEffects||[], n=Math.max(1,obj.tiers.length-1), x=clamp(lv,0,1)*n, lo=Math.floor(x), hi=Math.min(n,lo+1), f=x-lo;
+  const a=(te[lo]||{})[k]||0, b=(te[hi]||{})[k]||0; return a+(b-a)*f; }
+/* What the simulation multiplies it by, as directEffects does. */
+function tierFxMult(obj,k){ return efficacy()*(obj.revenueFull||obj.noOverhead?1:govOverheadMult())*(obj.prov?courtFxMult(obj,k):1)*(courtOff(obj)?0:1); }
 function tierDiffChips(d,maxGroups){
-  const f=v=>(v>=0?"+":"−")+(Math.abs(v)<1&&Math.abs(v)>0?Math.abs(v).toFixed(2).replace(/0$/,""):Math.abs(v).toFixed(1).replace(/\.0$/,""));
+  const f=v=>(v>=0?"+":"−")+(Math.abs(v)<0.1&&Math.abs(v)>0?Math.abs(v).toFixed(2):Math.abs(v).toFixed(1));
   const chip=(name,v,good)=>`<span style="color:${good?'var(--good)':'var(--clay)'}">${name} ${f(v)}</span>`;
   const parts=[];
   for(const k in d.m){ const m=METRICS[k], v=d.m[k], now=d.mNow&&d.mNow[k];
@@ -32841,20 +32847,20 @@ function effectsBreakdownHTML(kind,obj){
     direct=now;
   }
   let h=`<div class="ebsection"><div class="charttitle">Effects</div>`;
-  // A STAGED LAW, MEASURED AGAINST ITS REFERENCE: what the stage in force does
+  // A STAGED LAW: what it does, measured from the stage where the state does
+  // least, in the simulation's own terms (the same efficiency and overhead
+  // the simulation applies). The bars are what it does now; their ticks, while
+  // a change kicks in, are where it is heading.
   const _tierId=(kind==="policy"&&obj&&obj.mechanic==="tier"&&obj.tiers)?(obj._id||Object.keys(POLICIES).find(k=>POLICIES[k]===obj)||Object.keys(CATALOG).find(k=>CATALOG[k]===obj)):null;
-  if(_tierId){
-    const cur=obj.tierIndex||0, r=tierRefIndex(_tierId,obj), ref=_tierPlain(obj.tiers[r]);
-    const d=tierDiffs(_tierId,obj,cur,r), ph=phaseInfo(obj);
-    // statistics move with the phase-in: what they get now, against what they get in full
-    if(ph.active){ const te=obj.tierEffects||[], n=obj.tiers.length-1, lv=clamp(ph.eff,0,1)*n, lo=Math.floor(lv), hi=Math.min(n,lo+1), f=lv-lo;
-      d.mNow={}; const keys=new Set(); te.forEach(row=>Object.keys(row||{}).forEach(k=>keys.add(k)));
-      for(const k of keys){ if(!METRICS[k])continue; const at=j=>((te[j]||{})[k]||0), now=at(lo)+(at(hi)-at(lo))*f-at(r);
-        if(Math.abs(now)>0.001||d.m[k]!==undefined){ d.mNow[k]=now; if(d.m[k]===undefined)d.m[k]=0; } } }
-    const c=tierDiffChips(d,10), nothing=!c.fx&&!c.groups;
-    h+=`<div class="tierref-lead">What <b>${_tierPlain(obj.tiers[cur])}</b> does${ph.active?` <span class="tierref-ph">(kicking in: ${Math.round(ph.done*100)}% of the way, about ${ph.left} quarter${ph.left===1?"":"s"} to go)</span>`:""}:`
-      +(nothing?`<div class="tierref-row" style="opacity:.75">Nothing measurable on its own: no statistic, gauge or voter group moves because of it.</div>`
-        :`<div class="tierref-row">${c.fx||'<span style="opacity:.7">no statistic or gauge moves</span>'}</div><div class="tierref-row">${c.groups||'<span style="opacity:.7">no group reacts</span>'}</div>`)+`</div>`;
+  const _tierRef=_tierId?tierRefIndex(_tierId,obj):0;
+  if(_tierId&&obj.tierEffects){
+    const n=obj.tiers.length-1, refLv=_tierRef/Math.max(1,n), tgt=policyLevel(obj), now=effLevelOf(obj);
+    const keys=new Set(); obj.tierEffects.forEach(row=>Object.keys(row||{}).forEach(k=>{ if(METRICS[k])keys.add(k); }));
+    const cur={}, full={};
+    for(const k of keys){ const m=tierFxMult(obj,k);
+      const a=(tierRawAt(obj,now,k)-tierRawAt(obj,refLv,k))*m, b=(tierRawAt(obj,tgt,k)-tierRawAt(obj,refLv,k))*m;
+      if(Math.abs(a)>0.05||Math.abs(b)>0.05){ cur[k]=a; full[k]=b; } }
+    direct=cur; targetMap=(Math.abs(now-tgt)>0.02)?full:null; phaseRatio=null;
   }
   // PERS reform has no budget line of its own: it works through the pension
   // hole, so its page says what each setting does to the hole and the budget
@@ -32870,8 +32876,9 @@ function effectsBreakdownHTML(kind,obj){
     if(kind==="policy"){
       const lvl=policyLevel(obj);
       if(obj.indicatorEffects){for(const k in obj.indicatorEffects){const v=obj.indicatorEffects[k]*lvl;if(Math.abs(v)>0.01)indMap[k]=(indMap[k]||0)+v;}}
-      if(obj.mechanic==="tier"&&obj.tierIndicatorEffects&&obj.tierIndicatorEffects[obj.tierIndex]){
-        for(const k in obj.tierIndicatorEffects[obj.tierIndex]){const v=obj.tierIndicatorEffects[obj.tierIndex][k];if(Math.abs(v)>0.01)indMap[k]=(indMap[k]||0)+v;}
+      if(obj.mechanic==="tier"&&obj.tierIndicatorEffects){
+        const C=obj.tierIndicatorEffects[obj.tierIndex]||{}, R=_tierId?(obj.tierIndicatorEffects[_tierRef]||{}):{};
+        for(const k of new Set([...Object.keys(C),...Object.keys(R)])){const v=(C[k]||0)-(R[k]||0);if(Math.abs(v)>0.01)indMap[k]=(indMap[k]||0)+v;}
       }
       if(obj===POLICIES.civilCommitment){ const cb=civilCommitmentBurden(); if(Math.abs(cb.total)>0.01)indMap.digitization=(indMap.digitization||0)+cb.total; }
     } else if(kind==="agency"){
@@ -32897,7 +32904,7 @@ function effectsBreakdownHTML(kind,obj){
         h+=effectBar(ind?ind.name:k, val, scale, {color:indDeltaGood(k,val)?'var(--good)':'var(--clay)', link:"i_"+k, fmt:v=>(v>=0?'+':'')+v.toFixed(1)+(indHigherIsBad(k)&&val>0?' pts — worsens':indHigherIsBad(k)?' pts — eases':' pts')});}
       h+=`</div>`;
     } else {
-      if(!_tierId)h+=`<div class="ebnote">No direct effect on any statistic.</div>`;
+      h+=`<div class="ebnote">No direct effect on any statistic.</div>`;
     }
     // 1b. AND THROUGH THE REST OF THE SIMULATION: what it does that no list
     // above declares, measured with it and without it
@@ -32924,7 +32931,7 @@ function effectsBreakdownHTML(kind,obj){
     const cur=obj.tierIndex||0, r=tierRefIndex(_tierId,obj);
     h+=`<div class="ebgroup-label">What each setting does</div><div class="ebgroup">`;
     for(let i=0;i<obj.tiers.length;i++){
-      const here=(i===cur), c=tierDiffChips(tierDiffs(_tierId,obj,i,r),0);
+      const here=(i===cur), c=tierDiffChips(tierDiffs(_tierId,obj,i,r,true),0);
       h+=`<div class="threshline" style="padding:3px 0;${here?'font-weight:600':'opacity:.82'}">`
         +`${here?'▸ ':'<span style="opacity:0">▸ </span>'}${obj.tiers[i]}${here?' <span style="opacity:.7;font-weight:400">(in force)</span>':''}`
         +` &middot; ${c.fx?`<span style="font-weight:400">${c.fx}</span>`:'<span style="opacity:.7;font-weight:400">no measurable effect</span>'}</div>`;
@@ -33010,7 +33017,9 @@ function effectsBreakdownHTML(kind,obj){
 
   // 4. Voter bloc reactions — only genuinely-affected groups appear
   const reactions=[];
-  for(const sid in SIMULANTS){
+  if(_tierId){ const b=tierDiffs(_tierId,obj,obj.tierIndex||0,_tierRef).b;
+    for(const sid in b)reactions.push({sid,name:SIMULANTS[sid].name,r:b[sid]}); }
+  else for(const sid in SIMULANTS){
     const r=blocReaction(kind,obj,SIMULANTS[sid]);
     if(r!==null&&Math.abs(r)>0.05)reactions.push({sid,name:SIMULANTS[sid].name,r});
   }
@@ -33024,7 +33033,7 @@ function effectsBreakdownHTML(kind,obj){
         link:"v_"+x.sid, fmt:v=>(v>=0?`+`:``)+v.toFixed(1)});
     h+=`</div>`;
   } else {
-    if(!_tierId)h+=`<div class="ebgroup-label">Effect on voter blocs</div><div class="ebnote">No voter group is significantly affected by this on its own.</div>`;
+    h+=`<div class="ebgroup-label">Effect on voter blocs</div><div class="ebnote">No voter group is significantly affected by this on its own.</div>`;
   }
   // 5. Voter group size effects — slow structural shifts in electorate composition
   const sizeEffects=getSizeEffects(kind,obj);
