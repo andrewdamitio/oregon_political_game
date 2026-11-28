@@ -944,15 +944,6 @@
   .tut-block{position:fixed;inset:0;z-index:8999}
   .tut-dim{position:fixed;z-index:9000;background:rgba(10,14,16,.74)}
   .tut-hole{position:fixed;z-index:9001;pointer-events:none;border-radius:6px;box-shadow:0 0 0 3px var(--gold),0 0 18px 4px rgba(192,134,24,.55)}
-  .tierref-lead{margin:2px 0 12px;padding:9px 12px;border-left:4px solid var(--gold);background:color-mix(in srgb,var(--gold) 10%,var(--paper));font-size:14px;line-height:1.5}
-  .tierref-row{margin-top:4px;font-size:13.5px}
-  .tierref-ph{font-weight:400;opacity:.75;font-size:13px}
-  .tierrow{padding:5px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 10%,transparent)}
-  .tierrow:last-of-type{border-bottom:none}
-  .tierrow:not(.here){opacity:.85}
-  .tierrow-h{font-weight:600;font-size:14px}
-  .tierrow-tag{font-weight:400;opacity:.7}
-  .tierrow-fx{font-size:13px;line-height:1.5;margin-top:1px}
   .fl-what{margin:4px 0 10px}
   .fl-desc{font-size:14px;line-height:1.5;color:var(--ink)}
   .fl-desc p{margin:0 0 6px}
@@ -25850,7 +25841,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="9.24";
+const GAME_VERSION="9.25";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -25921,6 +25912,7 @@ const VERSION_HISTORY=[
   ["9.22","28 November 2026","Events last a fixed number of quarters, the length each most often ran before, and their cards count down to the end."],
   ["9.23","28 November 2026","A cyberattack cannot strike again for three quarters after the last one ends."],
   ["9.24","28 November 2026","A thin rule separates the statistics, administration and voter groups in a vote's expected effects."],
+  ["9.25","28 November 2026","A law's page no longer lists what every setting would do; the vote screen shows the effects of whatever change you consider."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -28967,11 +28959,11 @@ function tierRefIndex(id,obj){
   const i=obj.tiers.findIndex(t=>_tierPlain(t)===name); return i<0?0:i;
 }
 /* What stage i does, against stage r: statistics, gauges, voter groups and spending. */
-function tierDiffs(id,obj,i,r,simTerms){
+function tierDiffs(id,obj,i,r){
   const d={m:{}, ind:{}, b:{}, cost:0};
   const te=obj.tierEffects||[], ti=obj.tierIndicatorEffects||[];
   for(const k of new Set([...Object.keys(te[i]||{}),...Object.keys(te[r]||{})])){
-    const v=(((te[i]||{})[k]||0)-((te[r]||{})[k]||0))*(simTerms&&METRICS[k]?tierFxMult(obj,k):1); if(METRICS[k]&&Math.abs(v)>0.001)d.m[k]=v; }
+    const v=((te[i]||{})[k]||0)-((te[r]||{})[k]||0); if(METRICS[k]&&Math.abs(v)>0.001)d.m[k]=v; }
   for(const k of new Set([...Object.keys(ti[i]||{}),...Object.keys(ti[r]||{})])){
     const v=((ti[i]||{})[k]||0)-((ti[r]||{})[k]||0); if(INDICATORS[k]&&Math.abs(v)>0.001)d.ind[k]=v; }
   // housing affordability comes through the indicator's own formula for this one
@@ -28989,21 +28981,6 @@ function tierRawAt(obj,lv,k){ const te=obj.tierEffects||[], n=Math.max(1,obj.tie
   const a=(te[lo]||{})[k]||0, b=(te[hi]||{})[k]||0; return a+(b-a)*f; }
 /* What the simulation multiplies it by, as directEffects does. */
 function tierFxMult(obj,k){ return efficacy()*(obj.revenueFull||obj.noOverhead?1:govOverheadMult())*(obj.prov?courtFxMult(obj,k):1)*(courtOff(obj)?0:1); }
-function tierDiffChips(d,maxGroups){
-  const f=v=>(v>=0?"+":"−")+(Math.abs(v)<0.1&&Math.abs(v)>0?Math.abs(v).toFixed(2):Math.abs(v).toFixed(1));
-  const chip=(name,v,good)=>`<span style="color:${good?'var(--good)':'var(--clay)'}">${name} ${f(v)}</span>`;
-  const parts=[];
-  for(const k in d.m){ const m=METRICS[k], v=d.m[k], now=d.mNow&&d.mNow[k];
-    if(now!=null&&Math.abs(now-v)>0.05)parts.push(`<span style="color:${(m.invert?v<0:v>0)?'var(--good)':'var(--clay)'}">${m.name} ${f(now)} → ${f(v)}</span>`);
-    else if(Math.abs(v)>0.001)parts.push(chip(m.name,v,m.invert?v<0:v>0)); }
-  for(const k in d.ind){ const v=d.ind[k]; parts.push(chip(INDICATORS[k].name,v,indDeltaGood(k,v))); }
-  if(Math.abs(d.cost)>=0.005)parts.push(`<span style="color:${d.cost>0?'var(--clay)':'var(--good)'}">Spending ${d.cost>0?"+":"−"}$${Math.abs(d.cost).toFixed(2)}B/yr</span>`);
-  const gk=Object.keys(d.b).sort((a,b)=>Math.abs(d.b[b])-Math.abs(d.b[a]));
-  const shown=gk.slice(0,maxGroups==null?8:maxGroups);
-  const groups=shown.map(sid=>chip(SIMULANTS[sid].name,d.b[sid],d.b[sid]>0));
-  if(shown.length&&gk.length>shown.length)groups.push(`<span style="opacity:.7">and ${gk.length-shown.length} more</span>`);
-  return {fx:parts.join(" &middot; "), groups:groups.join(" &middot; ")};
-}
 let _floorDescOpen=false, _floorDescKey=null;
 function floorDescOf(key,pol){
   if(key==="landuse")return LANDUSE_DESC;
@@ -32938,20 +32915,6 @@ function effectsBreakdownHTML(kind,obj){
     }
   }
 
-  // 1a. EVERY SETTING, ONE LINE EACH: what it does to the statistics, the
-  // gauges and the budget. Voter groups are in the line above for the setting
-  // in force, and on the vote screen for any change.
-  if(_tierId){
-    const cur=obj.tierIndex||0, r=tierRefIndex(_tierId,obj);
-    h+=`<div class="ebgroup-label">What each setting does</div><div class="ebgroup">`;
-    for(let i=0;i<obj.tiers.length;i++){
-      const here=(i===cur), c=tierDiffChips(tierDiffs(_tierId,obj,i,r,true),0);
-      h+=`<div class="threshline" style="padding:3px 0;${here?'font-weight:600':'opacity:.82'}">`
-        +`${here?'▸ ':'<span style="opacity:0">▸ </span>'}${obj.tiers[i]}${here?' <span style="opacity:.7;font-weight:400">(in force)</span>':''}`
-        +` &middot; ${c.fx?`<span style="font-weight:400">${c.fx}</span>`:'<span style="opacity:.7;font-weight:400">no measurable effect</span>'}</div>`;
-    }
-    h+=`</div>`;
-  }
 
 
   // 2. Budget impact
