@@ -6471,15 +6471,10 @@ const POLICIES={
     // Affordability is declared once, in MIDDLE_HOUSING_AFFORD, because the
     // indicator's own formula names this policy and its breakdown has to show
     // the same number the formula used.
-    // it helps housing affordability (MIDDLE_HOUSING_AFFORD) and costs local
-    // control; arrivals respond to affordability, not to the zoning itself
-    tierIndicatorEffects:[
-      {localAutonomy:7},
-      {},
-      {localAutonomy:-5},
-      {localAutonomy:-11},
-      {localAutonomy:-18}
-    ],
+    // it helps housing affordability (MIDDLE_HOUSING_AFFORD); arrivals respond
+    // to affordability, not to the zoning itself, and Local Control
+    // (Education) is the schools' gauge, which zoning does not move
+    tierIndicatorEffects:[{},{},{},{},{}],
     tierBlocEffects:[
       {suburban:5, homeowners:6, wealthy:4, rural:3, conservative:3, libertarian:2, renters:-5, urban:-3, liberal:-2},
       {suburban:-4, wealthy:-3, renters:3, blueCollar:2},
@@ -25841,7 +25836,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="9.25";
+const GAME_VERSION="9.26";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -25913,6 +25908,7 @@ const VERSION_HISTORY=[
   ["9.23","28 November 2026","A cyberattack cannot strike again for three quarters after the last one ends."],
   ["9.24","28 November 2026","A thin rule separates the statistics, administration and voter groups in a vote's expected effects."],
   ["9.25","28 November 2026","A law's page no longer lists what every setting would do; the vote screen shows the effects of whatever change you consider."],
+  ["9.26","28 November 2026","Agency pages show their effects as numbers again, every vote screen titles itself the same way, and Middle Housing Zoning no longer moves the schools' local-control gauge."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -28659,7 +28655,7 @@ function drawApptFloor(){
         w.rawOdds<0.5?"Nominate anyway \u2014 it is short":"Nominate"}</button>
       <button class="enactbtn ghost" id="apptNo">Not this one</button>
     </div>
-    <div class="floor-roll">${ico('columns')} The count, seat by seat</div>
+    <div class="floor-roll">${ico('columns')} Vote Count by Seat</div>
     ${whipChamberHTML(w.floor,pol,"enact")}
     <div class="whip-legend"><span><i class="wp y own"></i>your members, yes</span><span><i class="wp y cross"></i>crossover yes</span><span><i class="wp y own dealt"></i>yes by your deal</span><span><i class="wp buy"></i>the whip would buy</span><span><i class="wp n"></i>no</span><span><i class="wp n hard"></i>not for sale</span></div>
 `;
@@ -28719,7 +28715,7 @@ function drawSurplusFloor(){
         !afford?"Not enough capital":share<=0.001?"Move the slider":vote?`Call the vote on ${fmtB(amt,2)}`:`Transfer ${fmtB(amt,2)}`}</button>
       <button class="enactbtn ghost" id="surpNo">Leave it</button>
     </div>
-    ${vote?`<div class="floor-roll">${ico('columns')} The count, seat by seat</div>
+    ${vote?`<div class="floor-roll">${ico('columns')} Vote Count by Seat</div>
       ${whipChamberHTML(w.house,surplusPseudoBill(B.fundId,share),"enact")}
       ${prOn()?``:whipChamberHTML(w.senate,surplusPseudoBill(B.fundId,share),"enact")}`:``}`;
   modal.classList.remove("hidden");
@@ -29041,7 +29037,7 @@ function drawFloor(){
   F.cushion=0;   // no margin choice any more: the whip buys to a safe count
   const w=whipCount(F.id,F.dir,F.narrowed,F.cushion);
   const afford=GAME.capital>=w.cost||!!window.SANDBOX;
-  const verb=pol.reform ? (F.dir==="repeal"?"Refer a repeal of":"Refer")
+  const verb=pol.reform ? (F.dir==="repeal"?"Refer a Repeal of":"Refer")
                         : (F.dir==="repeal"?"Repeal":"Enact");
   // A weaker bill used to be an abstract percentage that, on a policy with a
   // dial, changed nothing at all once it passed — narrowing only ever reached
@@ -29132,7 +29128,7 @@ function drawFloor(){
     </div>
     ${w.possible?"":eoHintHTML(pol)}
     ${apptDeliveryPanelHTML(pol)}
-    <div class="floor-roll">${ico('columns')} The count, seat by seat</div>
+    <div class="floor-roll">${ico('columns')} Vote Count by Seat</div>
     ${whipChamberHTML(w.house,pol,F.dir)}
     ${whipChamberHTML(w.senate,pol,F.dir)}
     <div class="whip-legend"><span><i class="wp y own"></i>your members, yes</span><span><i class="wp y cross"></i>crossover yes</span><span><i class="wp y own dealt"></i>yes by your deal</span><span><i class="wp buy"></i>the whip would buy</span><span><i class="wp n"></i>no</span><span><i class="wp n hard"></i>not for sale</span></div>
@@ -32503,9 +32499,9 @@ function directEffects(kind,obj){
     }
   } else if(kind==="agency"){
     const f=obj.funding??0.5;
-    for(const k in (obj.effects||{}))out[k]=obj.effects[k]*f;
+    for(const k in (obj.effects||{}))out[k]=effExpr(obj.effects[k],f);
     const l=obj.logging??0.5;
-    for(const k in (obj.loggingEffects||{}))out[k]=(out[k]||0)+obj.loggingEffects[k]*l;
+    for(const k in (obj.loggingEffects||{}))out[k]=(out[k]||0)+effExpr(obj.loggingEffects[k],l);
   } else if(kind==="landuse"){
     for(const k in obj.effects)out[k]=obj.effects[k][obj.index];
   }
@@ -35848,7 +35844,7 @@ function paintPendingFloor(){
   const w=same?null:pendingWhip(key,orig,cur,F.cushion||0);
   const changeCost=same?0:chargeFor(key,orig,cur);
   const title=document.getElementById("pfTitle");
-  if(title)title.textContent=(w?((w.spec&&w.spec.cut)?"Tax cut":w.kind!=="program"?"Revenue bill":"On the floor"):"No vote needed")+" — "+pol.name;
+  if(title)title.textContent=(w?((w.spec&&w.spec.cut)?"Cut Taxes":w.kind!=="program"?"Raise Revenue":"Change"):"No Vote Needed")+" — "+pol.name;
   { const pc=document.getElementById("pfChange"); if(pc)pc.innerHTML=pendingChangeHTML(key,orig,pol); }
 
   if(!w){
@@ -35916,7 +35912,7 @@ function paintPendingFloor(){
           let was=null; try{ const d=JSON.parse(GAME.pendingFloorChange.origSnap); was=pp.mechanic==="tier"?d.t:pp.mechanic==="intensity"?d.i:d.v; }catch(e){}
           return was==null?"":publicSupportInline(publicSupport(pid,"set",null,was),"Public support"); })()}
       </div>
-      <div class="floor-roll">${ico('columns')} The count, seat by seat</div>
+      <div class="floor-roll">${ico('columns')} Vote Count by Seat</div>
       ${whipChamberHTML(w.house,spec.bill,"enact")}
       ${whipChamberHTML(w.senate,spec.bill,"enact")}
       <div class="whip-legend"><span><i class="wp y own"></i>your members, yes</span><span><i class="wp y cross"></i>crossover yes</span><span><i class="wp y own dealt"></i>yes by your deal</span><span><i class="wp buy"></i>the whip would buy</span><span><i class="wp n"></i>no</span><span><i class="wp n hard"></i>not for sale</span></div>
