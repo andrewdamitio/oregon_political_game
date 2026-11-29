@@ -1,0 +1,40 @@
+# Checks for Statecraft: Oregon
+
+Nothing in this folder is part of the game. `index.html` never loads it, so players never download it.
+
+## Run
+
+```
+cd tests
+npm install        # once, for the duplicate-key check
+node run.js        # every check, about two minutes
+node run.js --quick
+node run.js audit phone
+node run.js --verbose
+```
+
+`--quick` plays one seed instead of three. Naming checks runs only those. `--verbose` prints what each check saw, not only its verdict. The runner prints PASS or FAIL for each check, then a total. It exits with code 1 if anything failed.
+
+You need Node and Google Chrome. If Chrome isn't in the usual place, set `CHROME` to its path.
+
+## What each check does
+
+| Check | Passes when |
+|---|---|
+| crlf | `index.html` has Windows line endings throughout. The patch scripts depend on this. |
+| load | the page loads in Chrome with no uncaught errors |
+| dupkeys | no object literal names the same key twice |
+| audit | every law, stage, effect and cross-reference is sound, and all pages render without errors |
+| vote-screens | every vote screen describes the law, the change and each stage, and the notes match the stages |
+| record-page | Your Record shows its tallies, all 19 measures with trends and the timeline, and the end-of-game share opens |
+| share | the share popups draw their cards and their save, copy and social buttons work |
+| phone | no screen is wider than a 390px phone |
+| play-AUD1, -AUD2, -AUD3 | a bot plays two years on that seed with no errors and no impossible values |
+
+The bot plays badly (see the note on bots), so its results are crash checks, not balance signals.
+
+## How it works
+
+`run.js` copies `index.html` into `tests/out/`, adds the case script from `cases/` before `</body>`, and opens the copy in headless Chrome. The copy is served over a local http server, because the share card can only export a canvas holding the seal image over http. Each case writes its findings into `<textarea id="__dom">`, and the runner reads them from Chrome's DOM dump. The phone case runs inside a 390px iframe, because headless Chrome won't size a window that narrow.
+
+Git ignores `tests/out/` and `node_modules/`.

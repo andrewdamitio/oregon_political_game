@@ -1,0 +1,109 @@
+#!/usr/bin/env node
+/* Statecraft: Oregon checks. Builds a copy of index.html with a test script
+   injected, opens it in headless Chrome, reads the result the script writes
+   into <textarea id="__dom">, and says pass or fail.
+
+     node tests/run.js                 every check
+     node tests/run.js --quick         one playthrough seed instead of three
+     node tests/run.js audit phone     only the named checks
+     node tests/run.js --verbose       also print what each check saw
+
+   Needs Node and Google Chrome. The duplicate-key check also needs
+   `npm install` run once inside tests/. Set CHROME to Chrome's path if it is
+   not in the usual place. Built pages go to tests/out/, which git ignores. */
+const fs=require("fs"), path=require("path"), http=require("http"), os=require("os"), {spawn,spawnSync}=require("child_process");
+const TESTS=__dirname, REPO=path.join(TESTS,".."), OUT=path.join(TESTS,"out"), GAME=path.join(REPO,"index.html");
+const args=process.argv.slice(2), quick=args.includes("--quick"), verbose=args.includes("--verbose"), only=args.filter(a=>!a.startsWith("--"));
+
+function findChrome(){
+  const c=[process.env.CHROME, "C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"];
+  return c.find(p=>p&&fs.existsSync(p));
+}
+const CHROME=findChrome();
+if(!CHROME){ console.error("Chrome not found. Set CHROME to its path."); process.exit(2); }
+fs.mkdirSync(OUT,{recursive:true});
+
+/* The game with a case's script appended, saved in tests/out/ with a <base>
+   so its images still load from the repository root. */
+function build(caseFile,name){
+  let s=fs.readFileSync(GAME,"utf8");
+  s=s.replace(/<head>/i,'<head><base href="../../">');
+  const i=s.lastIndexOf("</body>");
+  s=s.slice(0,i)+"<script>\n"+fs.readFileSync(path.join(TESTS,"cases",caseFile),"utf8")+"\n</script>\n</body>"+s.slice(i+7);
+  fs.writeFileSync(path.join(OUT,name),s); return "tests/out/"+name;
+}
+/* A plain file server on the repository, so pages run over http as they do
+   on GitHub Pages (a canvas holding the seal can then be exported). */
+function serve(){
+  const types={".html":"text/html",".js":"text/javascript",".webp":"image/webp",".png":"image/png",".jpg":"image/jpeg",".css":"text/css"};
+  const srv=http.createServer((req,res)=>{ const p=path.join(REPO,decodeURIComponent(req.url.split("?")[0]));
+    if(!p.startsWith(REPO)){ res.writeHead(403); res.end(); return; }
+    fs.readFile(p,(e,d)=>{ if(e){ res.writeHead(404); res.end(); return; } res.writeHead(200,{"Content-Type":types[path.extname(p)]||"application/octet-stream"}); res.end(d); }); });
+  return new Promise(r=>srv.listen(0,"127.0.0.1",()=>r(srv)));
+}
+function chrome(url,{w=1300,h=900,budget=30000,logs=false}={}){
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"sc-chrome-"));
+  const a=["--headless=new","--disable-gpu","--no-sandbox","--user-data-dir="+dir,"--window-size="+w+","+h,"--virtual-time-budget="+budget];
+  if(logs)a.push("--enable-logging=stderr","--v=0");
+  a.push("--dump-dom",url);
+  return new Promise(res=>{ const p=spawn(CHROME,a); let out="",err="";
+    p.stdout.on("data",d=>out+=d); p.stderr.on("data",d=>err+=d);
+    p.on("close",()=>{ try{ fs.rmSync(dir,{recursive:true,force:true}); }catch(e){} res({out,err}); }); });
+}
+let lastRaw=null;
+const result=dom=>{ const m=dom.match(/<textarea id="__dom">([\s\S]*?)<\/textarea>/);
+  return lastRaw=m?m[1].replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,"&"):null; };
+
+const CASES=[
+  {name:"crlf", about:"index.html keeps Windows line endings throughout", run:async()=>{
+    const s=fs.readFileSync(GAME,"utf8"), n=(s.match(/[^\r]\n/g)||[]).length; return {ok:n===0, detail:n?n+" bare line endings":"all CRLF"}; }},
+  {name:"load", about:"the page loads with no uncaught errors", run:async b=>{
+    const {err}=await chrome(b+"/index.html",{budget:15000,logs:true}); const n=(err.match(/Uncaught/g)||[]).length;
+    return {ok:n===0, detail:n?err.split("\n").filter(l=>/Uncaught/.test(l)).slice(0,3).join("\n"):"no uncaught errors"}; }},
+  {name:"dupkeys", about:"no object literal names the same key twice", run:async()=>{
+    try{ require.resolve("acorn",{paths:[TESTS]}); }catch(e){ return {ok:null, detail:"skipped: run `npm install` in tests/"}; }
+    const r=spawnSync(process.execPath,[path.join(TESTS,"tools","dupkeys.js"),GAME],{encoding:"utf8"});
+    const out=(r.stdout||"").trim(); return {ok:/^0 duplicate keys$/m.test(out), detail:out.split("\n").slice(-3).join("\n")}; }},
+  {name:"audit", about:"every law, stage and reference is sound, and all 291 pages render", run:async b=>{
+    const t=result((await chrome(b+"/"+build("audit.js","audit.html")+"?seed=MVY8TEST",{budget:120000})).out);
+    if(t==null)return {ok:false, detail:"no result"};
+    const bad=t.split("\n").filter(l=>l&&!/^\[style\]|^\[text\] law persReform|^pages rendered|^errors: \[\]$/.test(l));
+    return {ok:!bad.length&&/errors: \[\]/.test(t), detail:bad.length?bad.slice(0,8).join("\n"):(t.match(/pages rendered: \d+/)||[""])[0]}; }},
+  {name:"vote-screens", about:"vote screens describe the law, the change and every stage", run:async b=>{
+    const t=result((await chrome(b+"/"+build("vote-screens.js","vote.html"),{budget:30000})).out)||"";
+    return {ok:/note mismatches: none/.test(t)&&/errors: \[\]/.test(t), detail:(t.match(/staged laws.*/)||["no result"])[0]}; }},
+  {name:"record-page", about:"Your Record: tallies, 19 measures with trends, the timeline", run:async b=>{
+    const t=result((await chrome(b+"/"+build("record-page.js","record.html")+"?seed=MX0Z7SY2&m=test",{budget:150000})).out)||"";
+    return {ok:/rows with trend: 19 \/ 19/.test(t)&&/errors: \[\]/.test(t), detail:(t.match(/page:.*/)||["no result"])[0]}; }},
+  {name:"share", about:"the share popups save, copy and link correctly", run:async b=>{
+    const t=result((await chrome(b+"/"+build("share.js","share.html")+"?seed=MWZZWBGV&m=test",{budget:120000})).out)||"";
+    return {ok:/errors: \[\]/.test(t)&&/statecraft-oregon-election/.test(t), detail:(t.match(/election popup:.*/)||["no result"])[0].slice(0,140)}; }},
+  {name:"phone", about:"no screen runs off the side of a 390px phone", run:async b=>{
+    const page=build("phone.js","phone.html");
+    fs.writeFileSync(path.join(OUT,"phone-frame.html"),'<!doctype html><html><body style="margin:0"><iframe src="phone.html?seed=MVY8TEST" style="width:390px;height:844px;border:0"></iframe>'
+      +'<script>addEventListener("message",function(e){ if(e.data&&e.data.result){ var t=document.createElement("textarea"); t.id="__dom"; t.textContent=e.data.result; document.body.appendChild(t); } });</script></body></html>');
+    const t=result((await chrome(b+"/tests/out/phone-frame.html",{w:600,h:900,budget:40000})).out)||"";
+    const over=t.split("\n").filter(l=>/OVERFLOWS/.test(l));
+    return {ok:!!t&&!over.length&&/errors: \[\]/.test(t), detail:t?(over.join("\n")||"every screen fits"):"no result"}; }},
+  ...(quick?["AUD1"]:["AUD1","AUD2","AUD3"]).map(seed=>({name:"play-"+seed, about:"a bot plays two years on seed "+seed+" with no errors or bad values", run:async b=>{
+    const t=result((await chrome(b+"/"+build("playthrough.js","play.html")+"?seed="+seed,{budget:400000})).out)||"";
+    return {ok:/errors 0/.test(t)&&!/PROB/.test(t), detail:t.split("\n").slice(0,4).join("\n")||"no result"}; }}))
+];
+
+(async()=>{
+  const srv=await serve(), base="http://127.0.0.1:"+srv.address().port;
+  const list=CASES.filter(c=>!only.length||only.some(o=>c.name===o||c.name.startsWith(o+"-")));
+  let fail=0, skip=0;
+  for(const c of list){
+    const t0=Date.now(); process.stdout.write(("  "+c.name).padEnd(18));
+    lastRaw=null; let r; try{ r=await c.run(base); }catch(e){ r={ok:false, detail:e.message}; }
+    const mark=r.ok===null?"SKIP":r.ok?"PASS":"FAIL"; if(r.ok===false)fail++; if(r.ok===null)skip++;
+    console.log(mark+"  "+((Date.now()-t0)/1000).toFixed(0)+"s  "+c.about);
+    const show=verbose&&lastRaw!=null?lastRaw:r.ok!==true?r.detail:null;
+    if(show)console.log(show.split("\n").map(l=>"      "+l).join("\n"));
+  }
+  srv.close();
+  console.log("\n"+(list.length-fail-skip)+" passed, "+fail+" failed"+(skip?", "+skip+" skipped":""));
+  process.exit(fail?1:0);
+})();
