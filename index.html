@@ -1428,6 +1428,7 @@
   .rp-ev.law .rp-dot,.rp-ev.order .rp-dot{background:var(--slate-blue)} .rp-ev.repeal .rp-dot{background:var(--muted-2)}
   .rp-ev.crisis .rp-dot{background:var(--clay)} .rp-ev.crisis-end .rp-dot{background:var(--good)} .rp-ev.bright .rp-dot{background:var(--gold)}
   .rp-ev.election .rp-dot,.rp-ev.midterm .rp-dot,.rp-ev.recall .rp-dot,.rp-ev.measure .rp-dot{background:var(--ink);border-radius:2px}
+  .rp-ev.recall-drive .rp-dot{background:var(--recall,#7a3e6a)}
   .rp-ev.election .rp-txt,.rp-ev.midterm .rp-txt,.rp-ev.recall .rp-txt{font-weight:600}
   .rp-proms{max-width:720px;margin:0 auto}
   .rp-prom{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent);font-size:14px}
@@ -22582,7 +22583,27 @@ function recordTimeline(){
   for(const m of ((GAME.ballot&&GAME.ballot.history)||[])){ if(m.turn==null)continue;
     ev.push({t:m.turn, kind:"measure", text:(m.passed?"Measure passed: ":"Measure failed: ")+m.name+" ("+Math.round((m.share||0)*100)+"% yes)"+(m.source==="citizen"?" · citizen initiative":"")}); }
   for(const e of (GAME.termRecord||[]))if(e.kind!=="bright-end")ev.push(e);
-  const order={election:0,midterm:0,recall:0,measure:1,law:2,repeal:2,order:3,crisis:4,"crisis-end":4,bright:5};
+  // ELECTIONS BEFORE THEY WERE RECORDED. Results were never kept, so a save
+  // from before this page shows each midterm and general that happened, with
+  // approval that day, and the recalls the game did keep, with their vote.
+  const has=(kind,t)=>(GAME.termRecord||[]).some(e=>e.kind===kind&&Math.abs(e.t-t)<=1);
+  const ah=(GAME.history&&GAME.history.approval)||[], appAt=t=>{ let v=null; for(const p of ah)if(p.turn<=t)v=p.value; return v; };
+  const L=GAME.termLengthTurns||16, mid=GAME.midtermTurn||8, balT=kind=>((GAME.ballot&&GAME.ballot.history)||[]).filter(m=>m.kind===kind).map(m=>m.turn);
+  for(let t=1;t<=GAME.term;t++){
+    const mt=(t-1)*L+mid, mtB=balT("midterm").find(x=>Math.abs(x-mt)<=1), mT=mtB!=null?mtB:mt;
+    if(GAME.turn>mT&&!has("midterm",mT)){ const a=appAt(mT); ev.push({t:mT, kind:"midterm", text:"Midterm election"+(a!=null?", approval "+Math.round(a)+"% on election day":"")}); }
+    if(t<GAME.term){ const gt=t*L-1, gB=balT("election").find(x=>Math.abs(x-gt)<=2), gT=gB!=null?gB:gt;
+      if(!has("election",gT)){ const a=appAt(gT); ev.push({t:gT, kind:"election", text:"Re-elected"+(a!=null?", approval "+Math.round(a)+"% on election day":""), won:true}); } }
+  }
+  const who=g=>SIMULANTS[g]?SIMULANTS[g].name:"A group";
+  for(const p of ((GAME.recall&&GAME.recall.past)||[])){ if(p.turn==null)continue;
+    if((p.kind==="survived"||p.kind==="removed")&&!has("recall",p.turn))
+      ev.push({t:p.turn, kind:"recall", text:(p.kind==="removed"?"Removed by recall, ":"Survived a recall, ")+p.yes+"% Yes · forced by "+who(p.group), won:p.kind==="survived"});
+    else if(p.kind==="failed")ev.push({t:p.turn, kind:"recall-drive", text:"Recall drive by "+who(p.group)+" fell short, "+(p.sigs||0).toLocaleString()+" signatures"});
+    else if(p.kind==="settled")ev.push({t:p.turn, kind:"recall-drive", text:"Recall drive by "+who(p.group)+" called off"});
+    else if(p.kind==="banned")ev.push({t:p.turn, kind:"recall-drive", text:"Recall drive by "+who(p.group)+" ended when the voters abolished the recall"});
+  }
+  const order={election:0,midterm:0,recall:0,"recall-drive":1,measure:1,law:2,repeal:2,order:3,crisis:4,"crisis-end":4,bright:5};
   return ev.sort((a,b)=>a.t-b.t||(order[a.kind]??6)-(order[b.kind]??6));
 }
 function recordTallies(){
@@ -22591,7 +22612,7 @@ function recordTallies(){
   const orders=Object.values(GAME.execOrders||{}).filter(o=>o&&o.signed>0).length;
   const mine=((GAME.ballot&&GAME.ballot.history)||[]).filter(m=>m.source!=="citizen"), won=mine.filter(m=>m.passed).length;
   const solved=R.filter(e=>e.kind==="crisis-end"&&!e.event).length;
-  const elec=R.filter(e=>(e.kind==="election"||e.kind==="recall")&&e.won).length;
+  const elec=recordTimeline().filter(e=>(e.kind==="election"||e.kind==="recall")&&e.won).length;
   return {laws,reps,orders,won,lost:mine.length-won,solved,elec};
 }
 function promiseLinesHTML(){
@@ -22619,7 +22640,7 @@ function renderRecord(){
   let lastT=null;
   h+=`<div class="rp-sec"><h3 class="rp-h">Your term, quarter by quarter</h3>${tl.length?`<div class="rp-tl">`+tl.map(e=>{ const q=e.t!==lastT?turnLabel(e.t):""; lastT=e.t;
       return `<div class="rp-ev ${e.kind}"><span class="rp-q">${q}</span><span class="rp-dot"></span><span class="rp-txt">${e.link?`<span class="sf-l" data-detail="${e.link}">${e.text}</span>`:e.text}</span></div>`; }).join("")+`</div>`:'<div class="eg-note">Nothing yet: pass a law, sign an order or ride out a crisis, and it appears here.</div>'}
-    ${GAME.termRecord?"":'<div class="eg-note" style="margin-top:6px">Crises, repeals and elections are recorded from this version on.</div>'}</div>`;
+    ${GAME.termRecord?"":'<div class="eg-note" style="margin-top:6px">Crises and repeals are recorded from this version on; earlier elections show your approval on the day.</div>'}</div>`;
   h+=`<div class="rp-sec"><h3 class="rp-h">Your promises</h3>${promiseLinesHTML()}</div>`;
   main.innerHTML=h;
   wireRecordShare(document.getElementById("rpShare"), status, !!GAME.gameOver);
@@ -26549,7 +26570,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="10.11";
+const GAME_VERSION="11.0";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -26613,10 +26634,7 @@ const VERSION_HISTORY=[
   ["10.4","28 November 2026","Your Record, from the Menu: approval since you took office, how Oregon has moved, your promises and what you have passed. A Menu switch for the tutorial, trend lines on the board's headline numbers, and fixes for phones."],
   ["10.5","28 November 2026","Shareable cards for Your Record and election night: Oregon by county, the result, the legislature seated and mapped, and the numbers you choose, to save, copy or post with a plain-sentence message."],
   ["10.6","28 November 2026","Under a legislatively elected governor, the Senate election has its own share card: the result, the party vote, the chamber seated and the party that led each county."],
-  ["10.7","28 November 2026","Your Record's card lets you choose the four numbers it shows."],
-  ["10.8","28 November 2026","The Senate election card says where your party finished and how far it is from a majority."],
-  ["10.9","28 November 2026","In the record and on the share cards, a number shown changing by tenths is shown to a tenth itself."],
-  ["10.10","28 November 2026","Your Record becomes a page in the sidebar: tallies of your term, the share card, how Oregon has moved with each measure's path, your term quarter by quarter, and where your promises stand."],
+  ["11.0","28 November 2026","Your Record becomes its own page in the sidebar: tallies of your term, the share card with the four numbers you choose, how Oregon has moved with each measure's path, your term quarter by quarter, elections and recalls included, and where your promises stand. Numbers that change by tenths are shown to a tenth, and the Senate election card says how far your party is from a majority."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
