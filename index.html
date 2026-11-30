@@ -4236,7 +4236,6 @@ const INDICATORS={
       let v=44+(METRICS.taxBurden.value-52)*1.8;           // rises steeply with total burden above where Oregon starts
       v+=(METRICS.gasPrice.value-3.6)*3;
       if(POLICIES.salesTax&&policyLevel(POLICIES.salesTax)>0)v+=8;  // a sales tax on TOP of income tax inflames it
-      if(GAME.activeSituations.taxRevolt)v+=12;
       // Portland tax stacking: each additional layer (Measure 5 reform, Preschool for All) amplifies the grievance
       {const stackLayers=[
         POLICIES.propTaxReform&&POLICIES.propTaxReform.enabled,
@@ -4498,7 +4497,13 @@ const INDICATORS={
   housingAffordability:{name:"Housing Affordability", icon:"house", value:40,
     desc:"How accessible Oregon's housing market is to working residents — a composite of growth pressure on cost, income inequality, housing production, and land-use supply. Oregon has one of the worst housing deficits in the nation, driven by decades of underbuilding behind urban growth boundaries and stagnant wages, worsened by every wave of arrivals the state has not built room for. High affordability attracts workers and families; low affordability accelerates homelessness, inequality, and out-migration.",
     derive:()=>{
-      let v=48.07;  // (0.4 for the removed disposable-income term, 2.67 for the builders' term below — both folded in so the opening state is unchanged)
+      // (0.4 for the removed disposable-income term, 2.67 for the builders'
+      // term below, and -10 for the Chronic Housing Shortage's old push, all
+      // folded in so the opening state is unchanged.) The shortage no longer
+      // subtracts from this: it ends when this reaches 55, so a push here
+      // moved its own exit away, and its end lifted the number 10 points for
+      // nothing. The shortage IS low affordability; the terms below are why.
+      let v=38.07;
       // COST PRESSURE: what actually raises the price of housing is demand
       // outrunning supply — people arriving faster than homes get built,
       // worse the more a restrictive land-use regime keeps supply from
@@ -4530,12 +4535,11 @@ const INDICATORS={
       if(POLICIES.singleStair)v+=effLevelOf(POLICIES.singleStair)*6;
       if(POLICIES.housingPackage)v+=effLevelOf(POLICIES.housingPackage)*8;
       v+=(2-LANDUSE.index)*4;                       // looser land use = more supply = more affordable
-      if(GAME.activeSituations.housingShortage)v-=10;
       v+=indPolicyBoost("housingAffordability")+sitIndicatorPush("housingAffordability")+execIndicatorPush("housingAffordability");
       return clamp(v,0,100);
     },
     drivers:()=>[
-      {name:"⊕ baseline",v:48.07,base:true},
+      {name:"⊕ baseline",v:38.07,base:true},
       {name:ico(INDICATORS.inMigration.icon)+" Growth demand (arrivals outrunning supply)",
        v:-clamp((INDICATORS.inMigration.value-38)/24,0,1)*(0.5+LANDUSE.index*0.25)*18,link:"i_inMigration"},
       {name:ico(METRICS.inequality.icon)+" Inequality",v:-(METRICS.inequality.value-50)*0.30,link:"m_inequality"},
@@ -4549,7 +4553,6 @@ const INDICATORS={
       ...(POLICIES.singleStair&&effLevelOf(POLICIES.singleStair)>0?[{name:ico('house')+" Single Stair Reform",v:effLevelOf(POLICIES.singleStair)*6,link:"p_singleStair"}]:[]),
       ...(POLICIES.housingPackage&&effLevelOf(POLICIES.housingPackage)>0?[{name:ico('houses')+" Housing Infrastructure Finance",v:effLevelOf(POLICIES.housingPackage)*8,link:"p_housingPackage"}]:[]),
       {name:ico(LANDUSE.icon)+" Land Use (supply constraint)",v:(2-LANDUSE.index)*4,link:"landuse"},
-      ...(GAME.activeSituations.housingShortage?[{name:ico('chart-down')+" Housing Shortage Crisis",v:-10}]:[]),
     ],
     // the route by which housing supply lowers homelessness: about -0.9 of
     // homelessness per point on the target (feedback / inertia 0.18), the
@@ -13334,7 +13337,9 @@ const SITUATIONS={
     clear:()=>INDICATORS.businessClimate.value>=45 && ((portRecruitQuarters()!=null&&portRecruitQuarters()>=4) || (GAME.situationAge.portExodus||0)>=18),
     minTurns:6, onTrigger:{capital:-3}, onClear:{capital:2},
     watch:{indicator:"businessClimate", clearAt:45},
-    metricEffect:{gdp:-0.12}, indicatorEffect:{businessClimate:-5, infraStrain:4},
+    // no push on Business Climate: it clears at 45 there, and a -5 moved the
+    // exit away as you walked toward it (see "Crises stop feeding themselves")
+    metricEffect:{gdp:-0.12}, indicatorEffect:{infraStrain:4},
     moodMag:1, moodAxes:{economic:0.1},
     groupMood:{rural:-6, timber:-4, blueCollar:-4, businessClass:-4, motorists:-2, moderate:-1}},
   homelessEmergency:{name:"Homelessness Emergency", kind:"bad", category:"condition",
@@ -13525,6 +13530,8 @@ const SITUATIONS={
   taxRevolt:{name:"Tax Revolt", kind:"bad", category:"condition",
     desc:"An anti-tax ballot measure campaign has caught fire. Oregon's stacked income, payroll, and property taxes have pushed voter frustration past the tipping point — initiative petitions are circulating, town halls are getting heated, and your governing mandate is under siege. The revolt persists until tax grievance cools significantly.",
     trigger:()=>INDICATORS.taxGrievance.value>62, onClear:{capital:3},
+    // it does not add to the grievance it is measured by: a +12 here put the
+    // exit 12 points further off the moment it began
     clear:()=>INDICATORS.taxGrievance.value<50,
     watch:{indicator:"taxGrievance", startAt:62, clearAt:50, badHigh:true},
     metricEffect:{taxBurden:-2}, moodAxes:{economic:0.5,govSize:0.5}, moodMag:2, minTurns:3,
@@ -26588,7 +26595,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="11.3";
+const GAME_VERSION="11.4";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -26656,6 +26663,7 @@ const VERSION_HISTORY=[
   ["11.1","29 November 2026","On the map, what feeds an indicator is coloured by what it is doing to it: high property crime shows red into Downtown Perception and Business Climate, thicker the more it drags them down. An input doing nothing this quarter draws no line, so the neutral teal lines are gone."],
   ["11.2","29 November 2026","Crisis cards are tidier. Each measure shows where it stands, an arrow only when it moved, and a bar filled to where it stands with a tick at the line that clears it. Conditions needed together are joined by \"and\", alternatives by \"or\", and the Addiction crisis now shows its incarceration route. Cards say how many quarters a crisis has run, and descriptions end on a full sentence."],
   ["11.3","30 November 2026","The Chronic Housing Shortage ends when housing affordability reaches 55. It no longer also waits for homelessness to fall below 45, since homelessness follows from the shortage rather than defining it."],
+  ["11.4","30 November 2026","Three crises stop pushing the measure that ends them: the Chronic Housing Shortage no longer takes 10 points off Housing Affordability, Shippers Leave the Port no longer takes 5 off Business Climate, and the Tax Revolt no longer adds 12 to Tax-Burden Grievance. Housing Affordability opens where it did. A crisis page gives a slow rate to a decimal instead of \"0 a quarter\"."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -33141,6 +33149,9 @@ function situationProgressHTML(sid){
   const isBal=(!isInd&&w.metric==="balance");
   const cur=isBal?(GAME.lastBalance||0):(wm?wm.value:0);
   const fmt=v=>isBal?(fmtB(v,2)+""):((wm&&wm.fmt==="pctRaw")?v.toFixed(1)+"%":Math.round(v).toString());
+  // a quarterly rate is small: one decimal, and never "0 a quarter"
+  const rate=x=>{ const a=Math.abs(x); if(isBal)return fmtB(a,2);
+    const r=(wm&&wm.fmt==="pctRaw")?a.toFixed(2):a.toFixed(1); return +r===0?"less than "+((wm&&wm.fmt==="pctRaw")?"0.01":"0.1"):r; };
 
   // trend over the last few quarters of actual history
   const look=series.slice(-7);
@@ -33157,15 +33168,15 @@ function situationProgressHTML(sid){
   let verdict,vcls;
   if(sGood){
     if(cleared){ verdict=`<b>Slipping away.</b> ${nm} has crossed ${fmt(w.clearAt)} — this is about to lapse.`; vcls="bad"; }
-    else if(toward&&eta!==null&&eta<=16){ verdict=`<b>At risk.</b> ${nm} is sliding ${fmt(Math.abs(slope))} a quarter toward the ${fmt(w.clearAt)} that ends this — roughly <b>${eta} quarter${eta===1?'':'s'}</b> of margin left.`; vcls="bad"; }
+    else if(toward&&eta!==null&&eta<=16){ verdict=`<b>At risk.</b> ${nm} is sliding ${rate(slope)} a quarter toward the ${fmt(w.clearAt)} that ends this — roughly <b>${eta} quarter${eta===1?'':'s'}</b> of margin left.`; vcls="bad"; }
     else if(toward){ verdict=`Drifting the wrong way, slowly. ${nm} is easing toward the ${fmt(w.clearAt)} that would end this, but there is room yet.`; vcls="warn"; }
-    else if(away){ verdict=`Holding and strengthening — ${nm} is moving ${fmt(Math.abs(slope))} a quarter further from the ${fmt(w.clearAt)} that would cost you this.`; vcls="good"; }
+    else if(away){ verdict=`Holding and strengthening — ${nm} is moving ${rate(slope)} a quarter further from the ${fmt(w.clearAt)} that would cost you this.`; vcls="good"; }
     else { verdict=`Holding steady at ${fmt(cur)}. You would have to let ${nm} reach ${fmt(w.clearAt)} to lose this.`; vcls="good"; }
   }
   else if(cleared){ verdict=`${nm} is already past the clearing line — this should lift within a quarter or two.`; vcls="good"; }
-  else if(toward&&eta!==null&&eta<=16){ verdict=`Moving the right way — ${fmt(Math.abs(slope))} a quarter. At this rate ${nm} reaches ${fmt(w.clearAt)} in about <b>${eta} quarter${eta===1?'':'s'}</b>.`; vcls="good"; }
-  else if(toward){ verdict=`Moving the right way, but barely — at ${fmt(Math.abs(slope))} a quarter this takes longer than your term. It needs a bigger lever.`; vcls="warn"; }
-  else if(away){ verdict=`<b>Going the wrong way.</b> ${nm} is moving ${fmt(Math.abs(slope))} a quarter further from the ${fmt(w.clearAt)} it has to reach. Whatever you are doing is not touching this.`; vcls="bad"; }
+  else if(toward&&eta!==null&&eta<=16){ verdict=`Moving the right way — ${rate(slope)} a quarter. At this rate ${nm} reaches ${fmt(w.clearAt)} in about <b>${eta} quarter${eta===1?'':'s'}</b>.`; vcls="good"; }
+  else if(toward){ verdict=`Moving the right way, but barely — at ${rate(slope)} a quarter this takes longer than your term. It needs a bigger lever.`; vcls="warn"; }
+  else if(away){ verdict=`<b>Going the wrong way.</b> ${nm} is moving ${rate(slope)} a quarter further from the ${fmt(w.clearAt)} it has to reach. Whatever you are doing is not touching this.`; vcls="bad"; }
   else { verdict=`<b>Stalled.</b> ${nm} is flat at ${fmt(cur)} and needs to reach ${fmt(w.clearAt)}. Nothing currently in force is moving it.`; vcls="bad"; }
 
   const hlines=[{value:w.clearAt,label:sGood?"lost here":"clears here",color:sGood?"var(--clay)":"var(--moss)"}];

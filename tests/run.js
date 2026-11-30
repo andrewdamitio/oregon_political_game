@@ -70,6 +70,10 @@ const CASES=[
     if(t==null)return {ok:false, detail:"no result"};
     const bad=t.split("\n").filter(l=>l&&!/^\[style\]|^\[text\] law persReform|^pages rendered|^errors: \[\]$/.test(l));
     return {ok:!bad.length&&/errors: \[\]/.test(t), detail:bad.length?bad.slice(0,8).join("\n"):(t.match(/pages rendered: \d+/)||[""])[0]}; }},
+  {name:"crisis-loops", about:"no crisis pushes the measure that ends it the wrong way", run:async b=>{
+    const t=result((await chrome(b+"/"+build("crisis-loops.js","loops.html")+"?seed=MVY8TEST",{budget:20000})).out)||"";
+    const loops=t.split("\n").filter(l=>/^LOOP /.test(l));
+    return {ok:/loops: 0/.test(t)&&/errors: \[\]/.test(t), detail:loops.length?loops.join("\n"):(t.match(/measures checked.*/)||["no result"])[0]}; }},
   {name:"vote-screens", about:"vote screens describe the law, the change and every stage", run:async b=>{
     const t=result((await chrome(b+"/"+build("vote-screens.js","vote.html"),{budget:30000})).out)||"";
     return {ok:/note mismatches: none/.test(t)&&/errors: \[\]/.test(t), detail:(t.match(/staged laws.*/)||["no result"])[0]}; }},
