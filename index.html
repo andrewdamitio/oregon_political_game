@@ -14992,7 +14992,8 @@ const SIT_RULE_SPLIT=/\n\n(?:→|\u2192)\s*To (?:fix|end|resolve) it:?\s*/;
 function sitStory(S){ const d=String((S&&S.desc)||""); const m=d.match(SIT_RULE_SPLIT); return m?d.slice(0,m.index):d; }
 function sitRules(S){
   const d=String((S&&S.desc)||""), m=d.match(SIT_RULE_SPLIT);
-  return [(S&&S.rules)||"", m?d.slice(m.index+m[0].length):""].filter(Boolean).join("\n\n");
+  return [(S&&S.rules)||"", m?d.slice(m.index+m[0].length):""].filter(Boolean)
+    .map(t=>t.replace(/^(\W*)([a-z])/,(x,p,c)=>p+c.toUpperCase())).join("\n\n");
 }
 /* A panel's rules, folded behind one line so the panel opens on its content. */
 function rulesBox(html,label){ return `<details class="rulesbox"><summary>${label||"How this works"}</summary><div class="rulesbox-body">${html}</div></details>`; }
@@ -26595,7 +26596,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="11.4";
+const GAME_VERSION="11.5";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -26664,6 +26665,7 @@ const VERSION_HISTORY=[
   ["11.2","29 November 2026","Crisis cards are tidier. Each measure shows where it stands, an arrow only when it moved, and a bar filled to where it stands with a tick at the line that clears it. Conditions needed together are joined by \"and\", alternatives by \"or\", and the Addiction crisis now shows its incarceration route. Cards say how many quarters a crisis has run, and descriptions end on a full sentence."],
   ["11.3","30 November 2026","The Chronic Housing Shortage ends when housing affordability reaches 55. It no longer also waits for homelessness to fall below 45, since homelessness follows from the shortage rather than defining it."],
   ["11.4","30 November 2026","Three crises stop pushing the measure that ends them: the Chronic Housing Shortage no longer takes 10 points off Housing Affordability, Shippers Leave the Port no longer takes 5 off Business Climate, and the Tax Revolt no longer adds 12 to Tax-Burden Grievance. Housing Affordability opens where it did. A crisis page gives a slow rate to a decimal instead of \"0 a quarter\"."],
+  ["11.5","30 November 2026","The Nonprofit Industrial Complex page gets an Are You Ending It? box like the other crises, with a verdict and its three ways out. How It Ends starts with a capital letter."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -33139,6 +33141,45 @@ function indShapesHTML(key){
     h+=effectBar(ico(I.icon)+" "+I.name, r.per, sc, {color:indDeltaGood(r.id,r.per)?'var(--good)':'var(--clay)', link:"i_"+r.id, fmt:v=>(v>=0?'+':'')+v.toFixed(2)+(key==="m_gasPrice"?" per $1":" per pt")}); }
   return h+`<div class="threshline" style="margin-top:6px;font-style:italic">How far each indicator moves for every ${key==="m_gasPrice"?"dollar":"point"} this ${key.startsWith("m_")?"statistic":"indicator"} rises. A fall moves it the other way.</div></div>`;
 }
+/* ARE YOU ENDING IT, for the Nonprofit Industrial Complex. It has no single
+   measure to chart, so where the other crises show one gauge it shows its
+   three routes out, under the same heading and in the same box, with a
+   verdict on the nearest. */
+function nonprofitEndingHTML(){
+  const spend=nonprofitSpend(), ctlF=nonprofitControl(), ctl=Math.round(ctlF*100);
+  let h="";
+  const starveSpend=clamp(1-(spend-0.7)/1.6,0,1), starveHl=clamp((60-METRICS.homelessness.value)/12,0,1);
+  const starve=Math.min(starveSpend,starveHl);
+  const admin=clamp((policyLevel(POLICIES.govOps||{value:0.3})-0.3)/0.7,0,1);
+  const dig=nonprofitCapacityPart();
+  const obc=Math.max(0,outcomeContractingFactor());
+  const npBar=(lbl,frac,note)=>{
+    const pct=Math.round(clamp(frac,0,1)*100);
+    const col=pct>=100?'var(--good)':pct>=60?'var(--warn)':'var(--clay)';
+    return `<div style="margin:9px 0"><div style="display:flex;justify-content:space-between;gap:10px;font-size:13.5px"><span>${lbl}</span><b style="font-family:var(--font-data);color:${col}">${pct}%</b></div><div class="fbar2"><i style="width:${pct}%;background:${col}"></i></div><div class="threshline" style="margin-top:3px">${note}</div></div>`;
+  };
+  h+=`<div class="ebnote" style="margin-bottom:2px">Three ways out, and any one of them ends it. The first two bars are your progress on those routes; the third is a single decision.</div>`;
+  h+=npBar("1. Starve it — cut routed spend, drop homelessness with direct levers", starve,
+    `Routed spend <b>${fmtB(spend,2)}</b> must fall under <b>$0.70B</b> (${Math.round(starveSpend*100)}% there) and homelessness <b>${Math.round(METRICS.homelessness.value)}</b> under <b>48</b> (${Math.round(starveHl*100)}% there). Use housing supply, land use, shelter and treatment instead of contracts.`);
+  h+=npBar("2. Take the contract layer back — State Control past 78%", ctlF/0.78,
+    `State Control <b>${ctl}%</b> of the 78% needed. Fed by <b>Government Operations &amp; procurement</b> (at ${Math.round(admin*100)}% of its 40% share), <b>State Capacity</b> apart from what Government Operations adds to it (${Math.round(dig*100)}% of its 28%), and <b>matured Outcome-Based Contracting</b> (${Math.round(obc*100)}% of its 82% — the strongest single lever).`);
+  // route 3 is one decision, not a measure: the DOJ task force's case
+  // (DILEMMAS.nonprofitCrackdown) comes once, and you indict or you do not
+  { const fired=(GAME.dilemmaCooldown||{}).nonprofitCrackdown, onDesk=GAME.pendingDilemma==="nonprofitCrackdown";
+    const st=onDesk?{w:"On your desk",c:"var(--warn)",t:"The DOJ task force has brought you the case this quarter, and indicting ends the crisis at once."}
+      :fired!=null?{w:"Passed up",c:"var(--clay)",t:`The case came to you in ${ecQuarterLabel(fired)} and you did not indict. It will not come again.`}
+      :{w:"Not yet",c:"var(--muted-2)",t:"The DOJ task force has not brought you a case. If it does, it comes once, and you indict or you do not."};
+    h+=`<div style="margin:9px 0"><div style="display:flex;justify-content:space-between;gap:10px;font-size:13.5px"><span>3. Prosecution: indict the executives</span><b style="font-family:var(--font-data);color:${st.c}">${st.w}</b></div><div class="threshline" style="margin-top:3px">${st.t} It breaks the sector by force, and freezes the service network for about a year.</div></div>`; }
+  h+=`<div class="ebnote" style="margin-top:4px">Go to: <span data-detail="p_govOps" style="color:var(--slate-blue);cursor:pointer">Government Operations →</span> · <span data-detail="p_digitalGov" style="color:var(--slate-blue);cursor:pointer">State Capacity →</span> · <span data-detail="p_outcomeContracting" style="color:var(--slate-blue);cursor:pointer">Outcome-Based Contracting →</span></div>`;
+  const hl=METRICS.homelessness.value, onDesk=GAME.pendingDilemma==="nonprofitCrackdown";
+  const met=(spend<0.7&&hl<48)||ctlF>0.78, near=Math.max(starve,clamp(ctlF/0.78,0,1));
+  let verdict, vcls;
+  if(met){ verdict="A way out is met. This should lift within a quarter or two."; vcls="good"; }
+  else if(onDesk){ verdict="<b>The DOJ case is on your desk.</b> Indicting the executives ends it this quarter."; vcls="warn"; }
+  else if(near>=0.6){ verdict=`Getting there. The nearest route is ${Math.round(near*100)}% of the way.`; vcls="warn"; }
+  else { verdict=`<b>Not close.</b> Starving it is ${Math.round(starve*100)}% of the way and taking the contracts back ${Math.round(clamp(ctlF/0.78,0,1)*100)}%.`; vcls="bad"; }
+  return `<div class="ebgroup-label">Are you ending it?</div><div class="sitprog ${vcls}"><div class="sitprog-v">${verdict}</div>${h}</div>`;
+}
 function situationProgressHTML(sid){
   const s=SITUATIONS[sid]; if(!s||!s.watch)return "";
   const w=s.watch, isInd=!!w.indicator;
@@ -35140,6 +35181,7 @@ function renderDetail(){
         "Any one of these ends it \u2014 every line inside one has to hold.");
       if(F.note)h+=`<div class="fnote" style="margin-top:-2px">${F.note}</div>`;
     }
+    if(sid==="nonprofitComplex")h+=nonprofitEndingHTML();
     // The gauge this page leans on: the situation's own watch, or the one a
     // multi-test condition nominates in feeds().show.
     const W=s.watch||(F&&F.show)||null;
@@ -35281,29 +35323,6 @@ function renderDetail(){
         const hm=clamp(1-0.95*sev,-0.40,1);           // multiplier on service policies' effect ON homelessness
         const hpct=Math.round((1-hm)*100);
         h+=`<div class="ebgroup-label">What it is doing to your money</div><div class="ebnote">You are routing <b>${fmtB(spend,2)}/yr</b> through contracted providers. Their effect on <b>homelessness</b> is scaled to <b>${(hm*100).toFixed(0)}%</b> of nominal${hm<0?` — that spending now nets out to <b>RAISING</b> homelessness`:` (a −${hpct}% haircut)`}, every other outcome they buy is cut by up to ~40%, and the crisis inflates the Human Services, Social Programs and Housing budgets on top. <b>Pouring in more money makes it worse.</b></div>`;
-        const starveSpend=clamp(1-(spend-0.7)/1.6,0,1), starveHl=clamp((60-METRICS.homelessness.value)/12,0,1);
-        const starve=Math.min(starveSpend,starveHl);
-        const admin=clamp((policyLevel(POLICIES.govOps||{value:0.3})-0.3)/0.7,0,1);
-        const dig=nonprofitCapacityPart();
-        const obc=Math.max(0,outcomeContractingFactor());
-        const npBar=(lbl,frac,note)=>{
-          const pct=Math.round(clamp(frac,0,1)*100);
-          const col=pct>=100?'var(--good)':pct>=60?'var(--warn)':'var(--clay)';
-          return `<div style="margin:9px 0"><div style="display:flex;justify-content:space-between;gap:10px;font-size:13.5px"><span>${lbl}</span><b style="font-family:var(--font-data);color:${col}">${pct}%</b></div><div class="fbar2"><i style="width:${pct}%;background:${col}"></i></div><div class="threshline" style="margin-top:3px">${note}</div></div>`;
-        };
-        h+=`<div class="ebgroup-label">Three ways out — any one of them ends it</div><div class="ebnote" style="margin-bottom:2px">You do not need all three. The first two bars are your live progress on those routes; the third is a single decision.</div>`;
-        h+=npBar("1. Starve it — cut routed spend, drop homelessness with direct levers", starve,
-          `Routed spend <b>${fmtB(spend,2)}</b> must fall under <b>$0.70B</b> (${Math.round(starveSpend*100)}% there) AND homelessness <b>${Math.round(METRICS.homelessness.value)}</b> under <b>48</b> (${Math.round(starveHl*100)}% there). Use housing supply, land use, shelter and treatment instead of contracts.`);
-        h+=npBar("2. Take the contract layer back — State Control past 78%", ctlF/0.78,
-          `State Control <b>${ctl}%</b> of the 78% needed. Fed by <b>Government Operations &amp; procurement</b> (at ${Math.round(admin*100)}% of its 40% share), <b>State Capacity</b> apart from what Government Operations adds to it (${Math.round(dig*100)}% of its 28%), and <b>matured Outcome-Based Contracting</b> (${Math.round(obc*100)}% of its 82% — the strongest single lever).`);
-        // route 3 is one decision, not a measure: the DOJ task force's case
-        // (DILEMMAS.nonprofitCrackdown) comes once, and you indict or you do not
-        { const fired=(GAME.dilemmaCooldown||{}).nonprofitCrackdown, onDesk=GAME.pendingDilemma==="nonprofitCrackdown";
-          const st=onDesk?{w:"On your desk",c:"var(--warn)",t:"The DOJ task force has brought you the case this quarter, and indicting ends the crisis at once."}
-            :fired!=null?{w:"Passed up",c:"var(--clay)",t:`The case came to you in ${ecQuarterLabel(fired)} and you did not indict. It will not come again.`}
-            :{w:"Not yet",c:"var(--muted-2)",t:"The DOJ task force has not brought you a case. If it does, it comes once, and you indict or you do not."};
-          h+=`<div style="margin:9px 0"><div style="display:flex;justify-content:space-between;gap:10px;font-size:13.5px"><span>3. Prosecution: indict the executives</span><b style="font-family:var(--font-data);color:${st.c}">${st.w}</b></div><div class="threshline" style="margin-top:3px">${st.t} It breaks the sector by force, and freezes the service network for about a year.</div></div>`; }
-        h+=`<div class="ebnote" style="margin-top:4px">Go to: <span data-detail="p_govOps" style="color:var(--slate-blue);cursor:pointer">Government Operations →</span> · <span data-detail="p_digitalGov" style="color:var(--slate-blue);cursor:pointer">State Capacity →</span> · <span data-detail="p_outcomeContracting" style="color:var(--slate-blue);cursor:pointer">Outcome-Based Contracting →</span></div>`;
       }
     }
     // overall + per-group opinion impact — only if this situation actually
