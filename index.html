@@ -1155,8 +1155,9 @@
   .cm-v{font-family:var(--font-data)}
   .cm-tr{font-family:var(--font-data);font-size:11px}
   .cm-l2{display:flex;align-items:center;gap:8px}
-  .cm-bar{flex:1;height:5px;background:var(--paper);border:1px solid var(--line);border-radius:3px;overflow:hidden}
-  .cm-bar i{display:block;height:100%}
+  .cm-bar{flex:1;height:6px;background:var(--paper);border:1px solid var(--line);border-radius:3px;position:relative}
+  .cm-bar i{display:block;height:100%;border-radius:2px;opacity:.85}
+  .cm-tick{position:absolute;top:-4px;width:2px;height:12px;margin-left:-1px;background:var(--ink);border-radius:1px}
   .cm-goal{font-size:11px;color:var(--muted-3);white-space:nowrap}
   .cm-goal.met{color:var(--good);font-weight:600}
   .ev-clock{margin:4px 0 5px}
@@ -26651,7 +26652,7 @@ const VERSION_HISTORY=[
   ["10.6","28 November 2026","Under a legislatively elected governor, the Senate election has its own share card: the result, the party vote, the chamber seated and the party that led each county."],
   ["11.0","28 November 2026","Your Record becomes its own page in the sidebar: tallies of your term, the share card with the four numbers you choose, how Oregon has moved with each measure's path, your term quarter by quarter, elections and recalls included, and where your promises stand. Numbers that change by tenths are shown to a tenth, and the Senate election card says how far your party is from a majority."],
   ["11.1","29 November 2026","On the map, what feeds an indicator is coloured by what it is doing to it: high property crime shows red into Downtown Perception and Business Climate, thicker the more it drags them down. An input doing nothing this quarter draws no line, so the neutral teal lines are gone."],
-  ["11.2","29 November 2026","Crisis cards are tidier. Each measure shows where it stands, an arrow only when it moved, a bar of the ground covered toward clearing and the line that clears it. Conditions needed together are joined by \"and\", alternatives by \"or\", and the Addiction crisis now shows its incarceration route. Cards say how many quarters a crisis has run, and descriptions end on a full sentence."],
+  ["11.2","29 November 2026","Crisis cards are tidier. Each measure shows where it stands, an arrow only when it moved, and a bar filled to where it stands with a tick at the line that clears it. Conditions needed together are joined by \"and\", alternatives by \"or\", and the Addiction crisis now shows its incarceration route. Cards say how many quarters a crisis has run, and descriptions end on a full sentence."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -35523,8 +35524,9 @@ function signed(v,dollar){const s=v>=0?'+':'';return dollar?(s+v.toFixed(1)):(s+
 /* ---------- NEW POLICIES (catalog) ---------- */
 /* A CRISIS CARD'S MEASURES. What the crisis follows on the Governing Board,
    one row each: where it stands, which way it moved last quarter (nothing
-   when it held), a bar of the ground covered toward clearing (the figure the
-   crisis's own page shows) and the line that clears it. A condition needed
+   when it held), and a bar on the measure's own scale, filled to where it
+   stands with a tick at the line that clears it, so the gap is the distance
+   still to go. A condition needed
    as well is joined by "and", an alternative by "or". Which levers move them
    is for the player to work out. Crises with no measure keep a line of
    description. */
@@ -35535,17 +35537,18 @@ function crisisWatchRows(sid){
   if(sid==="nonprofitComplex"){
     const spend=nonprofitSpend(), hl=METRICS.homelessness.value, ctl=nonprofitControl();
     return [
-      {icon:"handshake", name:"Nonprofit spending", val:"$"+spend.toFixed(1)+"B", frac:clamp(1-(spend-0.7)/1.6,0,1), met:spend<0.7, goal:"clears below $0.7B"},
-      {pre:"and", key:"m_homelessness", icon:METRICS.homelessness.icon, name:METRICS.homelessness.name, val:Math.round(hl), down:true, frac:clamp((60-hl)/12,0,1), met:hl<48, goal:"clears below 48"},
-      {pre:"or", icon:"scales", name:"State control of contracts", val:Math.round(ctl*100)+"%", frac:clamp(ctl/0.78,0,1), met:ctl>0.78, goal:"clears above 78%"}];
+      {icon:"handshake", name:"Nonprofit spending", val:"$"+spend.toFixed(1)+"B", v:spend, at:0.7, lo:0, hi:Math.max(2.5,spend*1.15), met:spend<0.7, goal:"clears below $0.7B"},
+      {pre:"and", key:"m_homelessness", icon:METRICS.homelessness.icon, name:METRICS.homelessness.name, val:Math.round(hl), down:true, v:hl, at:48, lo:0, hi:100, met:hl<48, goal:"clears below 48"},
+      {pre:"or", icon:"scales", name:"State control of contracts", val:Math.round(ctl*100)+"%", v:ctl*100, at:78, lo:0, hi:100, met:ctl>0.78, goal:"clears above 78%"}];
   }
   const rows=sitClearBars(sid).map(b=>{ const M=METRICS[b.key.slice(2)]||INDICATORS[b.key.slice(2)]||{};
-    return {pre:b.pre, key:b.key, icon:M.icon||"chart-up", name:b.name, val:M.fmt?fmtMetric(M):Math.round(b.cur), down:b.down, frac:b.frac, met:b.met, goal:"clears "+(b.down?"below":"above")+" "+b.at}; });
+    const lo=M.min!=null?M.min:0, hi=M.max!=null?M.max:100;
+    return {pre:b.pre, key:b.key, icon:M.icon||"chart-up", name:b.name, val:M.fmt?fmtMetric(M):Math.round(b.cur), down:b.down, v:b.cur, at:b.at, lo, hi, met:b.met, goal:"clears "+(b.down?"below":"above")+" "+b.at}; });
   // the port: business climate back to 45, and either a year of the
   // recruitment law or eighteen quarters for a line to return on its own
   if(sid==="portExodus"&&rows.length){ const q=portRecruitQuarters(), age=(GAME.situationAge&&GAME.situationAge.portExodus)||0;
-    rows.push({pre:"and", icon:"truck", name:"Terminal 6 recruitment", val:q==null?"not law":q+"q", frac:clamp((q||0)/4,0,1), met:q!=null&&q>=4, goal:"clears at 4q in force"},
-      {pre:"or", icon:"refresh", name:"A carrier returns on its own", val:age+"q", frac:clamp(age/18,0,1), met:age>=18, goal:"clears at 18q"}); }
+    rows.push({pre:"and", icon:"truck", name:"Terminal 6 recruitment", val:q==null?"not law":q+"q", v:q||0, at:4, lo:0, hi:5, met:q!=null&&q>=4, goal:"clears at 4q in force"},
+      {pre:"or", icon:"refresh", name:"A carrier returns on its own", val:age+"q", v:age, at:18, lo:0, hi:22, met:age>=18, goal:"clears at 18q"}); }
   return rows;
 }
 /* THE ORDER CRISES ARE SHOWN IN, on the board and in the sidebar alike: by
@@ -35585,8 +35588,8 @@ function crisisMovesHTML(sid){
     const hist=r.key?((GAME.history||{})[r.key]||[]):[];
     if(hist.length>=2){ const d=hist[hist.length-1].value-hist[hist.length-2].value;
       if(Math.abs(d)>=0.1){ const good=r.down?d<0:d>0; tr=`<span class="cm-tr" style="color:${good?'var(--good)':'var(--bad)'}">${d>0?"▲":"▼"}${Math.abs(d).toFixed(1)}</span>`; } }
-    const pct=Math.round(clamp(r.frac,0,1)*100), col=r.met?'var(--good)':pct>=60?'var(--warn)':'var(--clay)';
-    return `${r.pre?`<div class="cm-or">${r.pre}</div>`:""}<div class="cm-row"><div class="cm-l1">${ico(r.icon)}<span class="cm-n">${r.name}</span><b class="cm-v">${r.val}</b>${tr}</div><div class="cm-l2"><span class="cm-bar"><i style="width:${pct}%;background:${col}"></i></span><span class="cm-goal${r.met?" met":""}">${r.met?"met":r.goal}</span></div></div>`;
+    const span=(r.hi-r.lo)||1, pos=x=>(clamp((x-r.lo)/span,0,1)*100).toFixed(1);
+    return `${r.pre?`<div class="cm-or">${r.pre}</div>`:""}<div class="cm-row"><div class="cm-l1">${ico(r.icon)}<span class="cm-n">${r.name}</span><b class="cm-v">${r.val}</b>${tr}</div><div class="cm-l2"><span class="cm-bar"><i style="width:${pos(r.v)}%;background:${r.met?'var(--good)':'var(--clay)'}"></i><b class="cm-tick" style="left:${pos(r.at)}%"></b></span><span class="cm-goal${r.met?" met":""}">${r.met?"met":r.goal}</span></div></div>`;
   }).join("")+`</div>`;
 }
 function renderPolicies(){
