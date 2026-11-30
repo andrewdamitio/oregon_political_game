@@ -13552,6 +13552,18 @@ const SITUATIONS={
     desc:"Oregon is growing faster than it can house, staff or move its people. Every new job brings a household looking for somewhere to live, rents and home prices are running well ahead of wages, and the people who were already here are being outbid for what there is.",
     rules:"Starts when the economy has run hot past 72% overheating, and lasts until it cools below 35%. While it lasts housing gets less affordable, inequality widens and more people are priced out onto the street. Nothing crashes: growth simply costs more. Building housing and a cooler cycle both help.",
     trigger:()=>(GAME.overheat||0)>0.72, clear:()=>(GAME.overheat||0)<0.35, minTurns:3,
+    // the same heat tickEconomy() adds up: while it is over 0.15 the score
+    // climbs by up to 7 points a quarter, and below that it cools by 6
+    feeds:()=>{ const gi=50+(METRICS.gdp?METRICS.gdp.value:1.3)*8, A=GAME.activeSituations||{};
+      const parts=[
+        {name:ico("chart-up")+" GDP growth above trend", v:clamp((gi-70)/18,0,1.2)*7, link:"m_gdp"},
+        {name:ico("refresh")+" The economic cycle running hot", v:clamp(GAME.econCycle-0.25,0,0.75)*7},
+        ...(A.gdpBoom?[{name:ico("sparkle")+" "+SITUATIONS.gdpBoom.name, v:0.35*7, link:"s_gdpBoom"}]:[]),
+        ...(A.boomingEconomy?[{name:ico("sparkle")+" "+SITUATIONS.boomingEconomy.name, v:0.30*7, link:"s_boomingEconomy"}]:[]),
+        ...(A.techBoom?[{name:ico("sparkle")+" "+SITUATIONS.techBoom.name, v:0.22*7, link:"s_techBoom"}]:[]),
+        ...(A.brainGain?[{name:ico("sparkle")+" "+SITUATIONS.brainGain.name, v:0.15*7, link:"s_brainGain"}]:[])];
+      return {score:(GAME.overheat||0)*100, start:72, clear:35, label:"overheating", parts,
+        note:"Each line is points a quarter. While they add up to more than 1, overheating keeps climbing, by 7 at most; below that it cools by 6 a quarter."}; },
     metricEffect:{inequality:0.6, homelessness:0.7}, indicatorEffect:{housingAffordability:-8},
     moodMag:1, groupMood:{renters:-6, poor:-4, students:-3, middleIncome:-2, businessClass:2, wealthy:2}},
   transportCliff:{name:"Transportation Funding Cliff", kind:"bad", category:"condition",
@@ -26596,7 +26608,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="11.5";
+const GAME_VERSION="11.6";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -26666,6 +26678,7 @@ const VERSION_HISTORY=[
   ["11.3","30 November 2026","The Chronic Housing Shortage ends when housing affordability reaches 55. It no longer also waits for homelessness to fall below 45, since homelessness follows from the shortage rather than defining it."],
   ["11.4","30 November 2026","Three crises stop pushing the measure that ends them: the Chronic Housing Shortage no longer takes 10 points off Housing Affordability, Shippers Leave the Port no longer takes 5 off Business Climate, and the Tax Revolt no longer adds 12 to Tax-Burden Grievance. Housing Affordability opens where it did. A crisis page gives a slow rate to a decimal instead of \"0 a quarter\"."],
   ["11.5","30 November 2026","The Nonprofit Industrial Complex page gets an Are You Ending It? box like the other crises, with a verdict and its three ways out. How It Ends starts with a capital letter."],
+  ["11.6","30 November 2026","Every crisis page now has an Are You Ending It? box. The walkouts, the occupations, the Portland protests and the water fight show their ways out inside it, under a verdict on the nearest. The benefits backlog and the overheated economy show their score against the line that clears them, and the overheated economy's page says what is heating it."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -33180,6 +33193,40 @@ function nonprofitEndingHTML(){
   else { verdict=`<b>Not close.</b> Starving it is ${Math.round(starve*100)}% of the way and taking the contracts back ${Math.round(clamp(ctlF/0.78,0,1)*100)}%.`; vcls="bad"; }
   return `<div class="ebgroup-label">Are you ending it?</div><div class="sitprog ${vcls}"><div class="sitprog-v">${verdict}</div>${h}</div>`;
 }
+/* ARE YOU ENDING IT, for a crisis whose way out is a set of routes (a
+   walkout, an occupation, the water fight) rather than one gauge: the routes
+   go in the box the other crises use, under a verdict on the nearest. */
+function sitEndingRoutesHTML(routes){
+  routes=(routes||[]).filter(r=>r&&r.length); if(!routes.length)return "";
+  const st=routes.map(r=>({n:r.length, ok:r.filter(c=>c.ok).length}));
+  const best=st.slice().sort((a,b)=>b.ok/b.n-a.ok/a.n)[0];
+  let verdict, vcls;
+  if(st.some(x=>x.ok===x.n)){ verdict="A way out is met. This should lift within a quarter or two."; vcls="good"; }
+  else if(best.ok/best.n>=0.5){ verdict=`Getting there. The nearest route has ${best.ok} of its ${best.n} conditions holding.`; vcls="warn"; }
+  else if(best.ok===0){ verdict=`<b>Not close.</b> None of the ${routes.length>1?"routes":"conditions"} below holds yet.`; vcls="bad"; }
+  else { verdict=`<b>Not close.</b> The nearest route has ${best.ok} of its ${best.n} conditions holding.`; vcls="bad"; }
+  let h=`<div class="ebgroup-label">Are you ending it?</div><div class="sitprog ${vcls}"><div class="sitprog-v">${verdict}</div>`;
+  h+='<div class="sf-any">'+(routes.length>1?"Any one of these ends it. Every line inside one has to hold.":"Every line has to hold.")+'</div>';
+  routes.forEach((r,i)=>{
+    h+='<div class="sf-r">'+(routes.length>1?('<div class="sf-n">'+(i+1)+'</div>'):'')
+      +'<div class="sf-cs">'+r.map(c=>sitCondHTML(c,false)).join("")+'</div></div>';
+  });
+  return h+'</div>';
+}
+/* ARE YOU ENDING IT, for a crisis run on one score of its own (the
+   eligibility strain, the overheating): where the score stands on a bar,
+   with a tick at the line that clears it. */
+function sitEndingScoreHTML(F){
+  const x=F.score, met=x<F.clear, lbl=F.label.charAt(0).toUpperCase()+F.label.slice(1);
+  let verdict, vcls;
+  if(met){ verdict="Past the clearing line. This should lift within a quarter or two."; vcls="good"; }
+  else if(x<=F.start){ verdict=`Easing. ${lbl} is back under where it began, but it has to fall below ${F.clear} to end this.`; vcls="warn"; }
+  else { verdict=`<b>Still running hot.</b> ${lbl} is above where it began and has to fall below ${F.clear}.`; vcls="bad"; }
+  const hi=Math.max(F.start*1.4, x*1.1), pos=v=>(clamp(v/hi,0,1)*100).toFixed(1);
+  return `<div class="ebgroup-label">Are you ending it?</div><div class="sitprog ${vcls}"><div class="sitprog-v">${verdict}</div>
+    <div class="sit-bar"><div class="sit-bar-t"><span>${lbl} <b>${x.toFixed(1)}</b>, ${met?"past":"needs to fall below"} ${F.clear}</span></div>
+    <div class="cm-bar" style="display:block;margin-top:4px"><i style="width:${pos(x)}%;background:${met?'var(--good)':'var(--clay)'}"></i><b class="cm-tick" style="left:${pos(F.clear)}%"></b></div></div></div>`;
+}
 function situationProgressHTML(sid){
   const s=SITUATIONS[sid]; if(!s||!s.watch)return "";
   const w=s.watch, isInd=!!w.indicator;
@@ -35167,6 +35214,7 @@ function renderDetail(){
           +F.also.conds.map(c=>sitCondHTML(c,!sGood)).join("")+`</div></div>`;
       if(F.score!=null){
         h+=`<div class="ebgroup-label">Trigger thresholds</div><div class="ebgroup"><div class="threshline">Begins when ${F.label} passes ${F.start}. Clears when it falls below ${F.clear}. Currently <b>${F.score.toFixed(1)}</b>.</div></div>`;
+        if(!sGood&&!s.watch&&!F.show&&!F.end&&!F.noProgress)h+=sitEndingScoreHTML(F);
         const live=(F.parts||[]).filter(d=>Math.abs(d.v)>0.05).sort((a,b)=>b.v-a.v);
         if(live.length){
           h+=`<div class="ebgroup-label">What is feeding it right now</div><div class="ebgroup">`;
@@ -35177,8 +35225,11 @@ function renderDetail(){
           h+=`</div>`;
         }
       }
-      if(F.end)h+=sitRoutesHTML(sGood?"What would end it":"Ways out", F.end, sGood,
-        "Any one of these ends it \u2014 every line inside one has to hold.");
+      if(F.end){
+        if(!sGood&&!s.watch&&!F.noProgress)h+=sitEndingRoutesHTML(F.end);
+        else h+=sitRoutesHTML(sGood?"What would end it":"Ways out", F.end, sGood,
+          "Any one of these ends it \u2014 every line inside one has to hold.");
+      }
       if(F.note)h+=`<div class="fnote" style="margin-top:-2px">${F.note}</div>`;
     }
     if(sid==="nonprofitComplex")h+=nonprofitEndingHTML();
