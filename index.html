@@ -1523,6 +1523,7 @@
   .sitprog.warn{border-left-color:var(--gold);background:var(--tint-warn)}
   .sitprog.bad{border-left-color:var(--clay);background:var(--tint-bad)}
   .sitprog-v{font-size:14px;line-height:1.5;color:var(--ink)}
+  .sitprog-sub{font-family:var(--font-display);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-2);margin:12px 0 2px}
   .sitprog .chartbox{background:var(--paper);margin-bottom:0}
   .chartbox{background:var(--paper-2);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin-bottom:14px}
   .charttitle{font-size:11.5px;text-transform:uppercase;letter-spacing:1px;color:var(--muted-2);margin-bottom:6px}
@@ -26608,7 +26609,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="11.6";
+const GAME_VERSION="11.7";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -26679,6 +26680,7 @@ const VERSION_HISTORY=[
   ["11.4","30 November 2026","Three crises stop pushing the measure that ends them: the Chronic Housing Shortage no longer takes 10 points off Housing Affordability, Shippers Leave the Port no longer takes 5 off Business Climate, and the Tax Revolt no longer adds 12 to Tax-Burden Grievance. Housing Affordability opens where it did. A crisis page gives a slow rate to a decimal instead of \"0 a quarter\"."],
   ["11.5","30 November 2026","The Nonprofit Industrial Complex page gets an Are You Ending It? box like the other crises, with a verdict and its three ways out. How It Ends starts with a capital letter."],
   ["11.6","30 November 2026","Every crisis page now has an Are You Ending It? box. The walkouts, the occupations, the Portland protests and the water fight show their ways out inside it, under a verdict on the nearest. The benefits backlog and the overheated economy show their score against the line that clears them, and the overheated economy's page says what is heating it."],
+  ["11.7","30 November 2026","Crisis and bright-spot pages all follow one pattern: a single Are You Ending It? or Are You Keeping It? box holds the verdict, the gauge where there is one, and every way out. No page lists its ways out in a second section. The Structural Deficit Crisis gets its box back, built on the debt it actually ends on."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -33196,22 +33198,31 @@ function nonprofitEndingHTML(){
 /* ARE YOU ENDING IT, for a crisis whose way out is a set of routes (a
    walkout, an occupation, the water fight) rather than one gauge: the routes
    go in the box the other crises use, under a verdict on the nearest. */
-function sitEndingRoutesHTML(routes){
+function sitEndingRoutesHTML(routes, good){
   routes=(routes||[]).filter(r=>r&&r.length); if(!routes.length)return "";
   const st=routes.map(r=>({n:r.length, ok:r.filter(c=>c.ok).length}));
+  // a bright spot: the routes are what would end it, so one holding is bad news
+  if(good){ const gone=st.some(x=>x.ok===x.n);
+    return `<div class="ebgroup-label">Are you keeping it?</div><div class="sitprog ${gone?"bad":"good"}"><div class="sitprog-v">${gone
+      ?"<b>Slipping away.</b> One of the conditions that ends it holds now."
+      :"Holding. None of the conditions that would end it holds."}</div>${sitRoutesInnerHTML(routes,true)}</div>`; }
   const best=st.slice().sort((a,b)=>b.ok/b.n-a.ok/a.n)[0];
   let verdict, vcls;
   if(st.some(x=>x.ok===x.n)){ verdict="A way out is met. This should lift within a quarter or two."; vcls="good"; }
   else if(best.ok/best.n>=0.5){ verdict=`Getting there. The nearest route has ${best.ok} of its ${best.n} conditions holding.`; vcls="warn"; }
   else if(best.ok===0){ verdict=`<b>Not close.</b> None of the ${routes.length>1?"routes":"conditions"} below holds yet.`; vcls="bad"; }
   else { verdict=`<b>Not close.</b> The nearest route has ${best.ok} of its ${best.n} conditions holding.`; vcls="bad"; }
-  let h=`<div class="ebgroup-label">Are you ending it?</div><div class="sitprog ${vcls}"><div class="sitprog-v">${verdict}</div>`;
-  h+='<div class="sf-any">'+(routes.length>1?"Any one of these ends it. Every line inside one has to hold.":"Every line has to hold.")+'</div>';
+  return `<div class="ebgroup-label">Are you ending it?</div><div class="sitprog ${vcls}"><div class="sitprog-v">${verdict}</div>${sitRoutesInnerHTML(routes)}</div>`;
+}
+/* The routes themselves, for inside an Are You Ending It? box. */
+function sitRoutesInnerHTML(routes, okIsBad){
+  routes=(routes||[]).filter(r=>r&&r.length); if(!routes.length)return "";
+  let h='<div class="sf-any">'+(routes.length>1?"Any one of these ends it. Every line inside one has to hold.":"Every line has to hold.")+'</div>';
   routes.forEach((r,i)=>{
     h+='<div class="sf-r">'+(routes.length>1?('<div class="sf-n">'+(i+1)+'</div>'):'')
-      +'<div class="sf-cs">'+r.map(c=>sitCondHTML(c,false)).join("")+'</div></div>';
+      +'<div class="sf-cs">'+r.map(c=>sitCondHTML(c,!!okIsBad)).join("")+'</div></div>';
   });
-  return h+'</div>';
+  return h;
 }
 /* ARE YOU ENDING IT, for a crisis run on one score of its own (the
    eligibility strain, the overheating): where the score stands on a bar,
@@ -33227,8 +33238,12 @@ function sitEndingScoreHTML(F){
     <div class="sit-bar"><div class="sit-bar-t"><span>${lbl} <b>${x.toFixed(1)}</b>, ${met?"past":"needs to fall below"} ${F.clear}</span></div>
     <div class="cm-bar" style="display:block;margin-top:4px"><i style="width:${pos(x)}%;background:${met?'var(--good)':'var(--clay)'}"></i><b class="cm-tick" style="left:${pos(F.clear)}%"></b></div></div></div>`;
 }
-function situationProgressHTML(sid){
+function situationProgressHTML(sid, routes){
   const s=SITUATIONS[sid]; if(!s||!s.watch)return "";
+  // the crisis's full ways out (feeds().end), shown under the gauge in the
+  // same box; when one already holds, that is the verdict
+  const rts=(routes||[]).filter(r=>r&&r.length);
+  const routeMet=rts.some(r=>r.every(c=>c.ok));
   const w=s.watch, isInd=!!w.indicator;
   const key=isInd?("i_"+w.indicator):(w.metric==="balance"?"balance":("m_"+w.metric));
   const series=(GAME.history&&GAME.history[key])||[];
@@ -33255,13 +33270,14 @@ function situationProgressHTML(sid){
   const sGood=s.kind==="good";
   let verdict,vcls;
   if(sGood){
-    if(cleared){ verdict=`<b>Slipping away.</b> ${nm} has crossed ${fmt(w.clearAt)} — this is about to lapse.`; vcls="bad"; }
+    if(cleared){ verdict=`<b>Slipping away.</b> ${nm} has crossed ${fmt(w.clearAt)}, and this is about to lapse.`; vcls="bad"; }
+    else if(routeMet){ verdict="<b>Slipping away.</b> One of the conditions that ends it holds now."; vcls="bad"; }
     else if(toward&&eta!==null&&eta<=16){ verdict=`<b>At risk.</b> ${nm} is sliding ${rate(slope)} a quarter toward the ${fmt(w.clearAt)} that ends this — roughly <b>${eta} quarter${eta===1?'':'s'}</b> of margin left.`; vcls="bad"; }
     else if(toward){ verdict=`Drifting the wrong way, slowly. ${nm} is easing toward the ${fmt(w.clearAt)} that would end this, but there is room yet.`; vcls="warn"; }
     else if(away){ verdict=`Holding and strengthening — ${nm} is moving ${rate(slope)} a quarter further from the ${fmt(w.clearAt)} that would cost you this.`; vcls="good"; }
     else { verdict=`Holding steady at ${fmt(cur)}. You would have to let ${nm} reach ${fmt(w.clearAt)} to lose this.`; vcls="good"; }
   }
-  else if(cleared){ verdict=`${nm} is already past the clearing line — this should lift within a quarter or two.`; vcls="good"; }
+  else if(cleared||routeMet){ verdict=routeMet&&!cleared?"A way out is met. This should lift within a quarter or two.":`${nm} is already past the clearing line. This should lift within a quarter or two.`; vcls="good"; }
   else if(toward&&eta!==null&&eta<=16){ verdict=`Moving the right way — ${rate(slope)} a quarter. At this rate ${nm} reaches ${fmt(w.clearAt)} in about <b>${eta} quarter${eta===1?'':'s'}</b>.`; vcls="good"; }
   else if(toward){ verdict=`Moving the right way, but barely — at ${rate(slope)} a quarter this takes longer than your term. It needs a bigger lever.`; vcls="warn"; }
   else if(away){ verdict=`<b>Going the wrong way.</b> ${nm} is moving ${rate(slope)} a quarter further from the ${fmt(w.clearAt)} it has to reach. Whatever you are doing is not touching this.`; vcls="bad"; }
@@ -33298,7 +33314,8 @@ function situationProgressHTML(sid){
     <div class="sitprog ${vcls}">
       <div class="sitprog-v">${verdict}</div>
       ${sGood?"":sitClearBarsHTML(sid)}
-      ${also}
+      ${rts.length?"":also}
+      ${rts.length?`<div class="sitprog-sub">${sGood?"What would end it":"Ways out"}</div>${sitRoutesInnerHTML(rts,sGood)}`:""}
       <div class="chartbox" style="margin:10px 0 0">
         <div class="charttitle">${nm} vs the level that ${sGood?"would cost you this":"clears this"} — last ${Math.min(24,series.length)} quarters</div>
         ${chart}
@@ -35226,9 +35243,10 @@ function renderDetail(){
         }
       }
       if(F.end){
-        if(!sGood&&!s.watch&&!F.noProgress)h+=sitEndingRoutesHTML(F.end);
-        else h+=sitRoutesHTML(sGood?"What would end it":"Ways out", F.end, sGood,
-          "Any one of these ends it \u2014 every line inside one has to hold.");
+        // with no gauge of its own, or one that misleads (the deficit crisis
+        // watches the quarterly balance but ends on the debt), the routes
+        // are the box; otherwise they go in the gauge's box, below
+        if(!s.watch||F.noProgress)h+=sitEndingRoutesHTML(F.end, sGood);
       }
       if(F.note)h+=`<div class="fnote" style="margin-top:-2px">${F.note}</div>`;
     }
@@ -35260,7 +35278,7 @@ function renderDetail(){
         h+=`<div class="ebgroup-label">Trigger thresholds</div><div class="ebgroup"><div class="threshline">${thr}</div></div>`;
       }
       // ...and whether you are actually getting there
-      if(s.watch && !(F&&F.noProgress))h+=situationProgressHTML(sid);
+      if(s.watch && !(F&&F.noProgress))h+=situationProgressHTML(sid, F&&F.end);
       // ---- what's improving or worsening the crisis ----
       if(isInd){
         // WHAT IS FEEDING IT. A derived indicator already computes its own
