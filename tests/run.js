@@ -76,7 +76,7 @@ const CASES=[
     return {ok:/loops: 0/.test(t)&&/errors: \[\]/.test(t), detail:loops.length?loops.join("\n"):(t.match(/measures checked.*/)||["no result"])[0]}; }},
   {name:"situation-pages", about:"every crisis and bright spot page has one ending box, ways out inside it", run:async b=>{
     const t=result((await chrome(b+"/"+build("situation-pages.js","sitpages.html")+"?seed=MVY8TEST",{budget:30000})).out)||"";
-    const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
+    const badl=t.split("\n").filter(l=>/^(BAD|ERR|ORDER|EXTRA) /.test(l));
     return {ok:/inconsistent: 0/.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.join("\n"):(t.match(/pages checked.*/)||["no result"])[0]}; }},
   {name:"vote-screens", about:"vote screens describe the law, the change and every stage", run:async b=>{
     const t=result((await chrome(b+"/"+build("vote-screens.js","vote.html"),{budget:30000})).out)||"";

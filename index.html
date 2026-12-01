@@ -1519,10 +1519,11 @@
   .ks-val{font-family:var(--font-data);font-size:17px;font-weight:600;color:var(--ink);margin-top:1px}
   /* crisis progress: are your levers actually reaching the clearing line? */
   .sitprog{border:var(--rule) solid var(--ink);border-left-width:6px;background:var(--paper);padding:11px 14px;margin-bottom:14px}
-  .sitprog.good{border-left-color:var(--moss);background:var(--tint-good)}
-  .sitprog.warn{border-left-color:var(--gold);background:var(--tint-warn)}
-  .sitprog.bad{border-left-color:var(--clay);background:var(--tint-bad)}
   .sitprog-v{font-size:14px;line-height:1.5;color:var(--ink)}
+  .sitprog-v::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;vertical-align:1px;background:var(--muted-2)}
+  .sitprog.good .sitprog-v::before{background:var(--good)}
+  .sitprog.warn .sitprog-v::before{background:var(--gold)}
+  .sitprog.bad .sitprog-v::before{background:var(--clay)}
   .sitprog-sub{font-family:var(--font-display);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-2);margin:12px 0 2px}
   .sitprog .chartbox{background:var(--paper);margin-bottom:0}
   .chartbox{background:var(--paper-2);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin-bottom:14px}
@@ -26626,7 +26627,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="11.8";
+const GAME_VERSION="11.9";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -26699,6 +26700,7 @@ const VERSION_HISTORY=[
   ["11.6","30 November 2026","Every crisis page now has an Are You Ending It? box. The walkouts, the occupations, the Portland protests and the water fight show their ways out inside it, under a verdict on the nearest. The benefits backlog and the overheated economy show their score against the line that clears them, and the overheated economy's page says what is heating it."],
   ["11.7","30 November 2026","Crisis and bright-spot pages all follow one pattern: a single Are You Ending It? or Are You Keeping It? box holds the verdict, the gauge where there is one, and every way out. No page lists its ways out in a second section. The Structural Deficit Crisis gets its box back, built on the debt it actually ends on."],
   ["11.8","30 November 2026","Crisis cards on the Governing Board and in the sidebar describe the crisis again instead of listing its measures. Open a card to see what ends it. Events still show their countdown."],
+  ["11.9","30 November 2026","Every crisis and bright-spot page runs in one order: What Set It Off (or What Brought It On), then Are You Ending It? (or Are You Keeping It?), then what feeds it and what it does. Trigger Thresholds and the How It Ends paragraph are gone, since the box and the odds section say the same. The box looks the same everywhere, with a coloured dot for how it is going."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -33212,6 +33214,25 @@ function nonprofitEndingHTML(){
   else { verdict=`<b>Not close.</b> Starving it is ${Math.round(starve*100)}% of the way and taking the contracts back ${Math.round(clamp(ctlF/0.78,0,1)*100)}%.`; vcls="bad"; }
   return `<div class="ebgroup-label">Are you ending it?</div><div class="sitprog ${vcls}"><div class="sitprog-v">${verdict}</div>${h}</div>`;
 }
+/* WHAT SET IT OFF, for any lasting situation: the routes its feeds() gives,
+   or else the single test its own gauge or score starts on, or, for one
+   running from the start, that it was there when you took office. */
+function sitBeginRoutes(s, F){
+  if(F&&F.begin)return F.begin;
+  const cap=t=>t.charAt(0).toUpperCase()+t.slice(1);
+  if(F&&F.score!=null)return [[{name:cap(F.label)+" past "+F.start, now:F.score.toFixed(1), ok:F.score>F.start}]];
+  const W=s.watch;
+  if(W&&W.startAt!=null){
+    const bal=W.metric==="balance", isInd=!!W.indicator, wm=isInd?INDICATORS[W.indicator]:METRICS[W.metric];
+    const cur=bal?(GAME.lastBalance||0):(wm?wm.value:0);
+    const f=v=>bal?fmtB(v,2):((wm&&wm.fmt==="pctRaw")?(+v).toFixed(1)+"%":Math.round(v));
+    const nm=bal?"The budget balance":(wm?wm.name:(W.metric||W.indicator));
+    return [[{name:nm+" "+(W.badHigh?"above":"below")+" "+f(W.startAt), now:f(cur),
+      ok:W.badHigh?cur>W.startAt:cur<W.startAt, link:bal?"budget":(isInd?"i_":"m_")+(W.indicator||W.metric)}]];
+  }
+  if(s.startActive)return [[{name:"Already running when you took office", ok:true}]];
+  return [];
+}
 /* ARE YOU ENDING IT, for a crisis whose way out is a set of routes (a
    walkout, an occupation, the water fight) rather than one gauge: the routes
    go in the box the other crises use, under a verdict on the nearest. */
@@ -34496,7 +34517,7 @@ function renderBoard(){
     fwGo(key);
     const bar=document.getElementById("bnModeBar"); if(bar)bar.scrollIntoView({block:"start"});
   };
-  // crisis cards open their page, where How it ends is; only stat tiles go to the Focus Chart
+  // crisis cards open their page, where Are You Ending It? is; only stat tiles go to the Focus Chart
   main.querySelectorAll('.crisis-card').forEach(el=>el.addEventListener('click',()=>openDetail(el.dataset.detail)));
   main.querySelectorAll('.recallstrip').forEach(el=>{ el.addEventListener('click',()=>openDetail("recall"));
     el.addEventListener('keydown',e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); openDetail("recall"); } }); });
@@ -35194,7 +35215,9 @@ function renderDetail(){
     const sMoveHdr=sGood?"What's holding this bright spot up — or eroding it":"What's improving or worsening this crisis";
     const sHoldsHdr=sGood?"Active effects while this bright spot holds":"Active effects while this crisis persists";
     h+=`<div class="sectionhdr">${s.kind==="good"?ico('sparkle'):ico('warning')} ${s.name}</div><div class="sectionsub">${descHTML(sitStory(s))}</div>`;
-    { const r=sitRules(s); if(r)h+=`<div class="sit-rules"><div class="sit-rules-h">${s.kind==="good"?"How it holds":"How it ends"}</div>${descHTML(r)}</div>`; }
+    // No How It Ends paragraph: a lasting situation's way out is in its Are
+    // You Ending It? box, and an event's length and odds are in its odds
+    // section. (sitRules() still splits the rules off the description.)
     if(sid==="fiscalCrisis"&&potentialTaxesLine())h+=`<div class="whip-prev" style="margin:0 0 10px">${ico('receipt')} <span class="sf-l" data-detail="potentialTaxes">${potentialTaxesLine()} →</span></div>`;
     h+=`<div class="detailrow">
       <span class="pill ${s.kind==='good'?'rev':'spend'}">${sitTag(s)}</span>
@@ -35240,15 +35263,23 @@ function renderDetail(){
     let F=null;
     if(typeof s.feeds==="function"){ try{ F=s.feeds(); }catch(err){ F=null; } }
     h+=eventOddsHTML(sid);
+    // EVERY LASTING SITUATION, IN ONE ORDER: what set it off, then the box
+    // that says whether you are ending it (or keeping it), then what feeds it.
+    const lasting=s.category!=="event";
+    { const begin=lasting?sitBeginRoutes(s,F):((F&&F.begin)||[]);
+      if(begin.length)h+=sitRoutesHTML(sGood?"What brought it on":"What set it off", begin, !sGood,
+        "Either route is enough on its own \u2014 every line inside one has to hold."); }
+    if(lasting){
+      if(sid==="nonprofitComplex")h+=nonprofitEndingHTML();
+      else if(s.watch&&!(F&&F.noProgress))h+=situationProgressHTML(sid, F&&F.end);
+      else if(F&&F.end)h+=sitEndingRoutesHTML(F.end, sGood);
+      else if(F&&F.score!=null)h+=sitEndingScoreHTML(F);
+    }
     if(F){
-      if(F.begin)h+=sitRoutesHTML(sGood?"What brought it on":"What set it off", F.begin, !sGood,
-        "Either route is enough on its own \u2014 every line inside one has to hold.");
       if(F.also&&F.also.conds&&F.also.conds.length)
         h+=`<div class="ebgroup-label">${F.also.label}</div><div class="ebgroup"><div class="sf-cs">`
           +F.also.conds.map(c=>sitCondHTML(c,!sGood)).join("")+`</div></div>`;
       if(F.score!=null){
-        h+=`<div class="ebgroup-label">Trigger thresholds</div><div class="ebgroup"><div class="threshline">Begins when ${F.label} passes ${F.start}. Clears when it falls below ${F.clear}. Currently <b>${F.score.toFixed(1)}</b>.</div></div>`;
-        if(!sGood&&!s.watch&&!F.show&&!F.end&&!F.noProgress)h+=sitEndingScoreHTML(F);
         const live=(F.parts||[]).filter(d=>Math.abs(d.v)>0.05).sort((a,b)=>b.v-a.v);
         if(live.length){
           h+=`<div class="ebgroup-label">What is feeding it right now</div><div class="ebgroup">`;
@@ -35259,15 +35290,8 @@ function renderDetail(){
           h+=`</div>`;
         }
       }
-      if(F.end){
-        // with no gauge of its own, or one that misleads (the deficit crisis
-        // watches the quarterly balance but ends on the debt), the routes
-        // are the box; otherwise they go in the gauge's box, below
-        if(!s.watch||F.noProgress)h+=sitEndingRoutesHTML(F.end, sGood);
-      }
       if(F.note)h+=`<div class="fnote" style="margin-top:-2px">${F.note}</div>`;
     }
-    if(sid==="nonprofitComplex")h+=nonprofitEndingHTML();
     // The gauge this page leans on: the situation's own watch, or the one a
     // multi-test condition nominates in feeds().show.
     const W=s.watch||(F&&F.show)||null;
@@ -35278,24 +35302,6 @@ function renderDetail(){
       const curTxt=(!isInd&&W.metric==="balance")?(fmtB(cur,2)+""):((!isInd&&wm.fmt==="pctRaw")?cur.toFixed(1)+"%":Math.round(cur));
       const nm=wm?wm.name:(W.metric||W.indicator);
       const cmp=v=>(!isInd&&W.metric==="balance")?(fmtB(v,1)+""):((!isInd&&wm.fmt==="pctRaw")?v+"%":v);
-      if(s.watch && !(F&&(F.begin||F.end||F.score!=null))){
-        let thr="";
-        if(W.startAt!=null)thr+=`Begins when ${nm} passes ${cmp(W.startAt)}. `;
-        thr+=`Clears when ${nm} reaches ${W.badHigh?"below":"above"} ${cmp(W.clearAt)}`;
-        if(W.alsoMetric){
-          const am=METRICS[W.alsoMetric];
-          thr+=` AND ${am.name} ${W.alsoAbove?"above":"below"} ${W.alsoClearAt}`;
-          if(W.alsoOrMetric){
-            const om=METRICS[W.alsoOrMetric];
-            if(om)thr+=` (or ${om.name} ${W.alsoOrAbove?"above":"below"} ${W.alsoOrClearAt})`;
-          }
-        }
-        if(W.alsoNote)thr+=" "+W.alsoNote;
-        thr+=`. Currently ${nm}: ${curTxt}.`;
-        h+=`<div class="ebgroup-label">Trigger thresholds</div><div class="ebgroup"><div class="threshline">${thr}</div></div>`;
-      }
-      // ...and whether you are actually getting there
-      if(s.watch && !(F&&F.noProgress))h+=situationProgressHTML(sid, F&&F.end);
       // ---- what's improving or worsening the crisis ----
       if(isInd){
         // WHAT IS FEEDING IT. A derived indicator already computes its own

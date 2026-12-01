@@ -13,6 +13,11 @@ setTimeout(function(){ var out=[], bad=0, n=0;
      var labels=[].map.call(document.querySelectorAll("#main .ebgroup-label"),function(x){return x.innerText.trim();});
      var box=labels.filter(function(l){return /^Are you (ending|keeping) it\?$/i.test(l);}).length;
      var sep=labels.filter(function(l){return /^(Ways out|What would end it)$/i.test(l);}).length;
+     // one order: what set it off first, the box second; no Trigger
+     // Thresholds or How It Ends restating the box
+     var first=labels[0]||"", second=labels[1]||"";
+     if(!/^What (set it off|brought it on)$/i.test(first)||!/^Are you (ending|keeping) it\?$/i.test(second)){ bad++; out.push("ORDER "+sid+": "+labels.slice(0,3).join(" > ")); }
+     if(labels.some(function(l){return /^Trigger thresholds$/i.test(l);})||document.querySelector("#main .sit-rules")){ bad++; out.push("EXTRA "+sid+": Trigger thresholds or How it ends"); }
      var undef=/undefined|NaN/.test(document.getElementById("main").querySelector(".sitprog")?document.getElementById("main").querySelector(".sitprog").innerText:"");
      if(box!==1||sep||undef){ bad++; out.push("BAD "+sid+": boxes "+box+", separate routes "+sep+(undef?", undefined or NaN in the box":"")); }
    }catch(e){ bad++; out.push("ERR "+sid+" "+e.message); }
