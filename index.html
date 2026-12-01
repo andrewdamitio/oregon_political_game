@@ -1270,7 +1270,9 @@
   .sf-c .sf-m{font-family:var(--font-data);width:11px;flex:none;color:var(--muted-3)}
   .sf-c.ok{color:var(--ink)} .sf-c.ok .sf-m{color:var(--good)}
   .sf-c.bad{color:var(--ink)} .sf-c.bad .sf-m{color:var(--clay)}
-  .sf-c em{font-style:normal;font-family:var(--font-data);color:var(--muted-2);white-space:nowrap}
+  .sf-c .sf-t{flex:1 1 auto;min-width:0}
+  .sf-c .sf-now{flex:none;margin-left:12px;font-size:12px;color:var(--muted-3);white-space:nowrap}
+  .sf-c .sf-now b{font-family:var(--font-data);font-size:13.5px;font-weight:600;color:var(--ink)}
   .sf-c .sf-l{color:var(--slate-blue);cursor:pointer}
   .fcard-btn.on:hover{background:var(--ink)}
   .fcard-btn .ico{width:.95em;height:.95em;vertical-align:-.12em;margin-right:.25em}
@@ -26700,7 +26702,7 @@ const VERSION_HISTORY=[
   ["11.6","30 November 2026","Every crisis page now has an Are You Ending It? box. The walkouts, the occupations, the Portland protests and the water fight show their ways out inside it, under a verdict on the nearest. The benefits backlog and the overheated economy show their score against the line that clears them, and the overheated economy's page says what is heating it."],
   ["11.7","30 November 2026","Crisis and bright-spot pages all follow one pattern: a single Are You Ending It? or Are You Keeping It? box holds the verdict, the gauge where there is one, and every way out. No page lists its ways out in a second section. The Structural Deficit Crisis gets its box back, built on the debt it actually ends on."],
   ["11.8","30 November 2026","Crisis cards on the Governing Board and in the sidebar describe the crisis again instead of listing its measures. Open a card to see what ends it. Events still show their countdown."],
-  ["11.9","30 November 2026","Every crisis and bright-spot page runs in one order: What Set It Off (or What Brought It On), then Are You Ending It? (or Are You Keeping It?), then what feeds it and what it does. Trigger Thresholds and the How It Ends paragraph are gone, since the box and the odds section say the same. The box looks the same everywhere, with a coloured dot for how it is going."],
+  ["11.9","30 November 2026","Every crisis and bright-spot page runs in one order: Are You Ending It? (or Are You Keeping It?) first, then what feeds it and what it does. What Set It Off is gone, since the description says what is happening. Trigger Thresholds and the How It Ends paragraph are gone, since the box and the odds section say the same. The box looks the same everywhere, with a coloured dot for how it is going, and each condition in it shows where it stands now on the right."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -33044,8 +33046,8 @@ function sparkline(series, opts={}){
 function sitCondHTML(c, okIsBad){
   const cls=c.ok?(okIsBad?"bad":"ok"):"off";
   const nm=c.link?('<span data-detail="'+c.link+'" class="sf-l">'+c.name+'</span>'):c.name;
-  return '<div class="sf-c '+cls+'"><span class="sf-m">'+(c.ok?"\u2713":"\u2717")+'</span><span>'+nm
-    +(c.now?' <em>'+c.now+'</em>':'')+'</span></div>';
+  return '<div class="sf-c '+cls+'"><span class="sf-m">'+(c.ok?"\u2713":"\u2717")+'</span><span class="sf-t">'+nm+'</span>'
+    +(c.now!=null&&c.now!==""?'<span class="sf-now">now <b>'+c.now+'</b></span>':'')+'</div>';
 }
 function sitRoutesHTML(label, routes, okIsBad, anyTxt){
   routes=(routes||[]).filter(r=>r&&r.length);
@@ -33213,25 +33215,6 @@ function nonprofitEndingHTML(){
   else if(near>=0.6){ verdict=`Getting there. The nearest route is ${Math.round(near*100)}% of the way.`; vcls="warn"; }
   else { verdict=`<b>Not close.</b> Starving it is ${Math.round(starve*100)}% of the way and taking the contracts back ${Math.round(clamp(ctlF/0.78,0,1)*100)}%.`; vcls="bad"; }
   return `<div class="ebgroup-label">Are you ending it?</div><div class="sitprog ${vcls}"><div class="sitprog-v">${verdict}</div>${h}</div>`;
-}
-/* WHAT SET IT OFF, for any lasting situation: the routes its feeds() gives,
-   or else the single test its own gauge or score starts on, or, for one
-   running from the start, that it was there when you took office. */
-function sitBeginRoutes(s, F){
-  if(F&&F.begin)return F.begin;
-  const cap=t=>t.charAt(0).toUpperCase()+t.slice(1);
-  if(F&&F.score!=null)return [[{name:cap(F.label)+" past "+F.start, now:F.score.toFixed(1), ok:F.score>F.start}]];
-  const W=s.watch;
-  if(W&&W.startAt!=null){
-    const bal=W.metric==="balance", isInd=!!W.indicator, wm=isInd?INDICATORS[W.indicator]:METRICS[W.metric];
-    const cur=bal?(GAME.lastBalance||0):(wm?wm.value:0);
-    const f=v=>bal?fmtB(v,2):((wm&&wm.fmt==="pctRaw")?(+v).toFixed(1)+"%":Math.round(v));
-    const nm=bal?"The budget balance":(wm?wm.name:(W.metric||W.indicator));
-    return [[{name:nm+" "+(W.badHigh?"above":"below")+" "+f(W.startAt), now:f(cur),
-      ok:W.badHigh?cur>W.startAt:cur<W.startAt, link:bal?"budget":(isInd?"i_":"m_")+(W.indicator||W.metric)}]];
-  }
-  if(s.startActive)return [[{name:"Already running when you took office", ok:true}]];
-  return [];
 }
 /* ARE YOU ENDING IT, for a crisis whose way out is a set of routes (a
    walkout, an occupation, the water fight) rather than one gauge: the routes
@@ -35263,12 +35246,10 @@ function renderDetail(){
     let F=null;
     if(typeof s.feeds==="function"){ try{ F=s.feeds(); }catch(err){ F=null; } }
     h+=eventOddsHTML(sid);
-    // EVERY LASTING SITUATION, IN ONE ORDER: what set it off, then the box
-    // that says whether you are ending it (or keeping it), then what feeds it.
+    // EVERY LASTING SITUATION, IN ONE ORDER: the box that says whether you
+    // are ending it (or keeping it), then what feeds it. No What Set It Off:
+    // the description above already says what is happening.
     const lasting=s.category!=="event";
-    { const begin=lasting?sitBeginRoutes(s,F):((F&&F.begin)||[]);
-      if(begin.length)h+=sitRoutesHTML(sGood?"What brought it on":"What set it off", begin, !sGood,
-        "Either route is enough on its own \u2014 every line inside one has to hold."); }
     if(lasting){
       if(sid==="nonprofitComplex")h+=nonprofitEndingHTML();
       else if(s.watch&&!(F&&F.noProgress))h+=situationProgressHTML(sid, F&&F.end);
