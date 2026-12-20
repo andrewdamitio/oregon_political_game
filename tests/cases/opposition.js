@@ -26,6 +26,19 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // the sidebar entry is lit from the primaries to each election, and only then
   for(var q=0;q<GAME.termLengthTurns;q++){ GAME.turn=q; go("voters"); var hb=document.querySelector('nav.rail button[data-view="camphq"]'), lit=hb.classList.contains("camp-on"), away=nextBallotInfo().quartersAway;
     ok(lit===(away<=CAUCUS_PRIMARY_LEAD),"quarter "+q+": Campaign HQ "+(lit?"lit":"not lit")+", election in "+away); if(lit)ok(hb.dataset.tag===(away?away+"q":"Vote"),"quarter "+q+" tag "+hb.dataset.tag); }
+  // a turnout push halves each quarter and does not vanish
+  GAME.ground.turnout={students:0.05}; GAME.ground.perception={students:1}; var base=groupTurnout("students"); GAME.ground.turnout={}; ok(base>groupTurnout("students"),"a turnout push does not raise turnout");
+  GAME.turn=1; GAME.ground.turnout={students:0.05}; var left=[]; for(var t0=0;t0<4;t0++){ tickGroundGame(); left.push(GAME.ground.turnout.students||0); }
+  ok(Math.abs(left[0]-0.025)<1e-9&&Math.abs(left[3]-0.003125)<1e-9,"a five-point turnout push leaves "+left.join(", ")); ok(Math.abs(GAME.ground.perception.students-Math.pow(0.78,4))<1e-9,"persuasion fades differently now");
+  GAME.campTab="reelect"; go("camphq"); ok(/\+0\.3 turnout/.test(txt())&&/wears off every quarter/.test(txt()),"Campaign HQ does not show what is left of the push");
+  for(t0=0;t0<9;t0++)tickGroundGame(); ok(!("students" in GAME.ground.turnout),"a spent push is never cleared"); GAME.ground={perception:{},turnout:{},fatigue:{},fatigueAge:{}};
+  // the real midterm and election are counted with the last quarter's pushes whole
+  var seen={}, oldR=runElection, oldL=runLegislativeElection;
+  runElection=function(o){ if(!(o&&o.forecast))seen.gov=GAME.ground.turnout.students; return oldR.apply(this,arguments); };
+  runLegislativeElection=function(){ seen.leg=GAME.ground.turnout.students; return oldL.apply(this,arguments); };
+  GAME.turn=GAME.midtermTurn-1; GAME.ground.turnout={students:0.05}; doEndTurn(); ok(seen.leg===0.05,"the midterm counts a last-quarter push as "+seen.leg); tickGroundGame(); ok(Math.abs(GAME.ground.turnout.students-0.025)<1e-9,"a push does not fade after the midterm");
+  seen={}; GAME.turn=GAME.termLengthTurns-1; GAME.ground.turnout={students:0.05}; doElectionTurn(); ok(seen.gov===0.05&&seen.leg===0.05,"the election counts a last-quarter push as "+seen.gov+", "+seen.leg);
+  runElection=oldR; runLegislativeElection=oldL; document.querySelectorAll(".modal").forEach(function(m){ m.classList.add("hidden"); }); GAME.gameOver=false; GAME.ground={perception:{},turnout:{},fatigue:{},fatigueAge:{}};
   // proportional representation: the party table is with the legislators
   enterPRMode(); runLegislativeElection(); window._prTab="opp"; go("caucus"); ok(document.querySelector("#main .opp-parties"),"no party table on Legislators");
   go("detail","oppMomentum"); ok(!/undefined|NaN/.test(txt()),"the momentum page breaks under proportional representation"); out.push(txt().split("\n").filter(function(l){return /pressing you/.test(l);})[0]||"");

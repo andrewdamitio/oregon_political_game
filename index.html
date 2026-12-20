@@ -18871,11 +18871,24 @@ function campPush(kind, sid){
   return {ok, chance, delta, msg};
 }
 
+/* What is left of a turnout push after each quarter. Getting people to the
+   polls is work for the last weeks: a push made a year earlier is worth a sixteenth of
+   itself on election day, one in the final quarter all of it. The votes are
+   counted after the quarter's ticks, so the quarter that ends in a vote does
+   not fade first. */
+const TURNOUT_KEEP=0.5;
+function voteEndsQuarter(){
+  const into=GAME.turn-(GAME.term-1)*GAME.termLengthTurns;
+  return into>=GAME.termLengthTurns-1||(into===GAME.midtermTurn-1&&(!prOn()||!!GAME.prPending));
+}
 // applied each quarter in endTurn: decay boosts & fatigue, refill energy
 function tickGroundGame(){
-  for(const m of [GAME.ground.perception, GAME.ground.turnout]){
-    for(const sid in m){ m[sid]*=0.78; if(Math.abs(m[sid])<0.05)delete m[sid]; }   // boosts fade
-  }
+  // Boosts fade. The two are on different scales: perception is in approval
+  // points, turnout in fractions (0.05 is five points), so each has its own
+  // level at which what is left no longer matters.
+  const fade=(m,keep,gone)=>{ for(const sid in m){ m[sid]*=keep; if(Math.abs(m[sid])<gone)delete m[sid]; } };
+  fade(GAME.ground.perception, 0.78, 0.05);
+  if(!voteEndsQuarter())fade(GAME.ground.turnout, TURNOUT_KEEP, 0.0005);
   for(const sid in GAME.ground.fatigue){
     const age=(GAME.ground.fatigueAge[sid]||0)+1;
     GAME.ground.fatigueAge[sid]=age;
@@ -26567,7 +26580,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="12.5";
+const GAME_VERSION="12.6";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -26647,6 +26660,7 @@ const VERSION_HISTORY=[
   ["12.3","19 December 2026","The Opposition is no longer a tab in Campaign HQ. Who you are running against is on Your Re-election, under the forecast. The opposition's momentum has a gauge beside the national mood and the economy, opening a page on what moves it and what it costs you. Under proportional representation the table of parties is on Legislators. Back buttons return you to the page you came from."],
   ["12.4","19 December 2026","From the primaries until election day, Campaign HQ is highlighted in the sidebar with a countdown to the vote."],
   ["12.5","19 December 2026","Voter group pages show the ten largest reasons first and one net figure for each college program. Administrative Strain and Overload are now one crisis that worsens, and politicians share far fewer names."],
+  ["12.6","20 December 2026","A push to mobilize a voter group no longer vanishes after a quarter. Half of it wears off each quarter, so early pushes are worth very little by election day, and one in the last quarter counts in full."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -32722,7 +32736,7 @@ function campHQBodyHTML(){
   h+=campMapMarkup();
   // bloc grid — mobilise / persuade voter groups
   h+=`<div class="camp-sec">${ico('handshake')} Voter groups</div>
-    <div class="vg-cap"><b>Persuade</b> moves how a group sees you; <b>mobilize</b> gets its supporters to the polls. Each push costs 1 energy, and the figure is its chance to land.</div>`;
+    <div class="vg-cap"><b>Persuade</b> moves how a group sees you; <b>mobilize</b> gets its supporters to the polls. Each push costs 1 energy, and the figure is its chance to land. Half of a turnout push wears off every quarter, so it is worth most in the quarter of the election.</div>`;
   h+=`<div class="vglist">`;
   const lastPush=window._lastPush; window._lastPush=null;
   const blocs=Object.keys(SIMULANTS).sort((a,b)=>SIMULANTS[b].size-SIMULANTS[a].size);
@@ -32736,7 +32750,7 @@ function campHQBodyHTML(){
     const lp=(lastPush&&lastPush.sid===sid)?lastPush:null;
     const notes=(lp?`<span class="vg-res ${lp.ok?'ok':'fail'}">${lp.ok?(lp.kind==="persuade"?"Persuaded":"Mobilized"):"Backfired"}</span>`:``)
       +(pBoost>0.05?`<span class="cb2-boost good">+${pBoost.toFixed(1)} perception</span>`:``)
-      +(tBoost>0.005?`<span class="cb2-boost good">+${Math.round(tBoost*100)} turnout</span>`:``)
+      +(tBoost>=0.0005?`<span class="cb2-boost good">+${(tBoost*100).toFixed(1)} turnout</span>`:``)
       +(fat>0.5?`<span class="cb2-fat">${ico('warning')} Fatigue −${Math.round(fat*8)}% to odds${fat>1.5?`, let them breathe`:``}</span>`:``);
     h+=`<div class="vg-row${lp?' vg-hit':''}">
       <div class="vg-who"><div class="vg-name">${s.name}</div><div class="vg-meta">${Math.round(s.size*100)}% of voters · ${Math.round(groupTurnout(sid)*100)}% would vote</div></div>
