@@ -17,7 +17,8 @@ setTimeout(function(){ var out=[], bad=0, checked=0, worst=0;
   clear(); check();
   GAME.capital=100; signExecOrder("eoFentanyl");
   for(var q=0;q<9&&!GAME.gameOver;q++){ clear(); skew+=3000; doEndTurn(); clear(); check(); }
-  // a page for a statistic that moves groups says which
+  // a page for a statistic that moves groups says which (poverty well clear of the level nobody minds)
+  METRICS.povertyRate.value=17;
   ["povertyRate","electricRate","evAdoption","localAutonomy"].forEach(function(k){ if(!/Effect on voter blocs/.test(blocImpactHTML(k)))out.push("no group effects listed for "+k); });
  }catch(e){ out.push("ERR "+e.message); bad++; }
  out.push("groups checked: "+checked+", off: "+bad+", worst gap "+worst.toFixed(2)+" pts");

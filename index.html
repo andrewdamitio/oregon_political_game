@@ -3186,6 +3186,10 @@
   .fw-row.good .fw-bar i{background:var(--good)} .fw-row.bad .fw-bar i{background:var(--bad)}
   .fw-e{font-size:12px;text-align:right;font-weight:600}
   .fw-row.good .fw-e{color:var(--good)} .fw-row.bad .fw-e{color:var(--bad)}
+  .why-sum{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 8px;font-size:13.5px;color:var(--muted-2)}
+  .why-sum b{font-family:var(--font-data)}
+  .why-rest.hidden{display:none}
+  .why-more{border-top:1px solid var(--line);margin-top:8px}
   .fw-more{width:100%;background:none;border:1px solid var(--line);border-top:0;padding:7px;font:inherit;font-size:12.5px;color:var(--slate-blue);cursor:pointer;text-decoration:underline}
   .fw-none{font-size:13px;color:var(--muted-3);padding:8px 0}
   .fw-center{border:1px solid var(--ink);background:var(--paper-2);padding:16px 14px;text-align:center;position:sticky;top:10px}
@@ -3739,6 +3743,10 @@ function applySave(sv){
     // (Corporate Exodus, Budget Shortfall). approvalTarget dereferences
     // SITUATIONS[id] for every active key, so one stale entry throws on the
     // first tick. Drop them.
+    // Administrative Overload was its own crisis until 12.5; it is now the worse
+    // stage of Administrative Strain.
+    GAME.adminSevere=!!(sv.game.adminSevere||(GAME.activeSituations||{}).adminCrisis);
+    if((GAME.activeSituations||{}).adminCrisis&&!GAME.activeSituations.adminStrain){ GAME.activeSituations.adminStrain=true; GAME.situationAge.adminStrain=GAME.situationAge.adminCrisis||0; }
     for(const k in (GAME.activeSituations||{}))if(!SITUATIONS[k])delete GAME.activeSituations[k];
     for(const k in (GAME.situationAge||{}))if(!SITUATIONS[k])delete GAME.situationAge[k];
     // likewise a dilemma that was removed while a save was waiting on it. The
@@ -3816,6 +3824,7 @@ function applySave(sv){
    quarter kept. */
 function resumeSave(sv){
   applySave(sv);
+  foldOldExpectations(GAME.blocWhy); foldOldExpectations(GAME.blocWhyPrev);
   const H=GAME.history||{};
   for(const k in H)if(Array.isArray(H[k]))H[k]=H[k].filter((p,i,a)=>!p||p.turn==null||i===0||!a[i-1]||a[i-1].turn!==p.turn);
   // Voting for you was measured on a kinder scale before 12.1. An older save's
@@ -4623,7 +4632,7 @@ const INDICATORS={
     ],
     feedback:{health:0.025, violentCrime:-0.018, propertyCrime:-0.012, homelessness:-0.015}},
   adminOverhead:{name:"Administrative Overhead", icon:"folder", value:87,
-    desc:"Every dollar of active program spending directly raises this gauge: each $1B/yr of policy cost adds 5 points. Large programs dominate; the breakdown below shows which of your programs contribute most. Agencies count too, but only for funding you dial above or below their inherited default. The standing bureaucracy itself is priced into the base floor below; ramping an agency's budget up is what adds new coordination burden. Two levers bring it down: State Capacity (every point subtracts 0.8) and the Government Operations policy (direct −8 reduction plus long-run Digitization gains).\n\nAt 85 or below: all programs run at full strength. Above 85, Administrative Strain activates and, scaling toward overhead ~100: policy effectiveness on the statistics erodes up to −15%, voters give up to that much less approval for the programs you fund, and every program area's cost inflates up to ~+18%. Above 95, Administrative Overload adds GDP damage and −1 capital/turn on top. A one-off operational shock (e.g. a ransomware rebuild) piles an extra acute penalty on for a few quarters.",
+    desc:"Every dollar of active program spending directly raises this gauge: each $1B/yr of policy cost adds 5 points. Large programs dominate; the breakdown below shows which of your programs contribute most. Agencies count too, but only for funding you dial above or below their inherited default. The standing bureaucracy itself is priced into the base floor below; ramping an agency's budget up is what adds new coordination burden. Two levers bring it down: State Capacity (every point subtracts 0.8) and the Government Operations policy (direct −8 reduction plus long-run Digitization gains).\n\nAt 85 or below: all programs run at full strength. Above 85, Administrative Strain activates and, scaling toward overhead ~100: policy effectiveness on the statistics erodes up to −15%, voters give up to that much less approval for the programs you fund, and every program area's cost inflates up to ~+18%. Above 95, Strain becomes Administrative Overload, which adds GDP damage and −1 capital a quarter until overhead falls below 88. A one-off operational shock (e.g. a ransomware rebuild) piles an extra acute penalty on for a few quarters.",
     derive:()=>{
       let policySpend=0;
       const eff=govOpsEffMult();
@@ -7944,11 +7953,38 @@ const APPT_POSTS={
     seat:"the Lottery", metrics:["gamblingRate"],
     pool:["businessClass","rural","moderate","retirees"], foes:["socialist","parents"]}
 };
-const APPT_FIRST=["Marisol","Dale","Renata","Hollis","Imani","Gordon","Priya","Waylon","Beatriz","Soren",
-  "Delphine","Ruben","Marguerite","Otis","Kanani","Everett","Nadia","Curtis","Alma","Tobias","June","Ezra"];
-const APPT_LAST=["Okonkwo","Vasquez","Ferriday","Stroud","Batiste","Nakagawa","Oyelaran","Hjelm","Castellanos",
-  "Duvall","Whitlock","Amador","Ptaszek","Redfeather","Calloway","Sanderlin","Moreau","Krivosheev","Bexar","Ocampo"];
+/* The names everyone in the game is drawn from. New ones go at the end: the
+   focus group and the party leaders pick from the first NAME_FIRST0 and
+   NAME_LAST0 by position, and must not be renamed in a saved game. */
+const NAME_FIRST0=22, NAME_LAST0=20;
+const APPT_FIRST=["Marisol","Dale","Renata","Hollis","Imani","Gordon","Priya","Waylon","Beatriz","Soren","Delphine","Ruben",
+  "Marguerite","Otis","Kanani","Everett","Nadia","Curtis","Alma","Tobias","June","Ezra","Linnea","Kenji","Thanh",
+  "Lupe","Rosalind","Wade","Ingrid","Mateo","Keiko","Clyde","Yesenia","Amara","Harlan","Sunita","Viktor",
+  "Josefina","Dell","Minh","Astrid","Leroy","Oksana","Hector","Winona","Garrett","Mei","Abdi","Colleen","Rafael",
+  "Lindsey","Arturo","Fern","Nikolai","Tamsin","Silas","Noemi","Kekoa","Bridget","Dwight","Leilani","Anselm",
+  "Paloma","Rhett","Anjali","Cormac","Sabine","Elias","Luz","Norah","Emmett","Halima","Vera","Clayton","Maribel",
+  "Quentin","Ione","Jasper","Tess","Gus"];
+const APPT_LAST=["Okonkwo","Vasquez","Ferriday","Stroud","Batiste","Nakagawa","Oyelaran","Hjelm","Castellanos","Duvall",
+  "Whitlock","Amador","Ptaszek","Redfeather","Calloway","Sanderlin","Moreau","Krivosheev","Bexar","Ocampo",
+  "Lindqvist","Halvorsen","Nygaard","Engstrom","Sorensen","Tollefson","Bjornstad","Koskela","Niemi","Ostrander",
+  "Pfeiffer","Hoffstetter","Steinkamp","Brandvold","Krueger","Dietz","Schaefer","Reinholt","Etcheverry",
+  "Arrizabalaga","Echanis","Urrutia","Nguyen","Tran","Pham","Huynh","Truong","Chin","Leong","Huang","Kwan",
+  "Tamura","Okada","Hashimoto","Morishita","Petrov","Kuznetsov","Kalugin","Bondarenko","Melnyk","Shevchenko",
+  "Ramirez","Gutierrez","Cervantes","Mendoza","Villarreal","Zavala","Quintero","Arellano","Escobedo","Trujillo",
+  "Solorio","Barragan","Abdullahi","Warsame","Tesfaye","Gebremedhin","Haile","Kealoha","Faleolo","Taufa","Patel",
+  "Krishnan","Sandhu","Banerjee","Tallman","Whitehorse","Hathaway","Pruitt","Colvin","Mapes","Trask","Barlow",
+  "Tillotson","Haskell","Langdon","Merriman","Stockdale","Thornburg","Wickham","Yarbrough","Ashcraft","Beckett",
+  "Crandall","Doyle","Eldridge","Gentry","Holcomb","Jessup","Kincaid","Loomis","McAllister","Norwood","Pickett",
+  "Radcliffe","Tuttle","Weatherby","Gallagher","Silveira","Abernathy","Hairston","Booker"];
 function apptName(){ return APPT_FIRST[Math.floor(Math.random()*APPT_FIRST.length)]+" "+APPT_LAST[Math.floor(Math.random()*APPT_LAST.length)]; }
+/* A name for a new member of the legislature: not one of those already taken,
+   and not a surname two of them already share. */
+function nameAmong(taken){
+  const last=n=>n.slice(n.indexOf(" ")+1), n={};
+  for(const x of taken)n[last(x)]=(n[last(x)]||0)+1;
+  let nm=apptName(); for(let i=0;i<80&&(taken.has(nm)||(n[last(nm)]||0)>=2);i++)nm=apptName();
+  return nm;
+}
 /* The department each PR party expects to be handed for joining a government,
    and the bloc their appointee comes from. Always a department: a commission
    seat is a fixed term, so there is no chair to hand over. */
@@ -14212,27 +14248,34 @@ const SITUATIONS={
     indicatorEffect:{businessClimate:5},
     moodMag:1,
     groupMood:{businessClass:5,liberal:3,collegeEducated:5,urban:3}},
-  adminStrain:{name:"Administrative Strain", kind:"bad", category:"condition",
-    card:"The machinery of government is buckling. Permits sit, contracts overrun and every program costs more to deliver less.",
-    desc:"The machinery of government is buckling. Permits sit, contracts overrun, agencies duplicate each other's work, and every program costs more to deliver less, because the people who make it run are drowning in coordination.",
-    rules:"Starts when Administrative Overhead passes 85, and grows with how far over it is, peaking around 100.\n\n1. Delivery weakens. Every active policy except revenue and Government Operations moves the statistics up to ~15% less.\n2. Credit dries up. Voters give you less approval for the programs you fund.\n3. Costs rise. Every program area's budget grows up to ~18%.\n\nRaise the Government Operations & Workforce budget, which builds State Capacity and is what actually lowers overhead. Business Deregulation or Civil Service Merit Exams cut red tape directly, or trim lower-priority spending; large programs like the State School Fund add the most. Past 95, Administrative Overload starts on top.",
+  /* ONE CRISIS, TWO STAGES. Strain starts past 85; past 95 it becomes Overload
+     (GAME.adminSevere), which adds a capital drain, a drag on growth and jobs
+     and more anger, and falls back to Strain under 88. adminStageTick moves it
+     between the two; the getters below read the stage it is in. Overload's own
+     part grows with how far past 88 the gauge is (adminOver). */
+  adminStrain:{kind:"bad", category:"condition",
+    get name(){ return GAME.adminSevere?"Administrative Overload":"Administrative Strain"; },
+    get card(){ return GAME.adminSevere
+      ?"Inter-agency coordination has collapsed: DEQ permits have stalled construction and ODHS enrollment is failing."
+      :"The machinery of government is buckling. Permits sit, contracts overrun and every program costs more to deliver less."; },
+    get desc(){ return GAME.adminSevere
+      ?"Inter-agency coordination has collapsed. DEQ's permit backlog has stopped construction, enrollment failures are spreading through ODHS, and employers deciding where to expand have noticed."
+      :"The machinery of government is buckling. Permits sit, contracts overrun, agencies duplicate each other's work, and every program costs more to deliver less, because the people who make it run are drowning in coordination."; },
+    rules:"Starts when Administrative Overhead passes 85, and grows with how far over it is, peaking around 100.\n\n1. Delivery weakens. Every active policy except revenue and Government Operations moves the statistics up to ~15% less.\n2. Credit dries up. Voters give you less approval for the programs you fund.\n3. Costs rise. Every program area's budget grows up to ~18%.\n\nPast 95 it becomes Administrative Overload, which also costs 1 capital a quarter and drags on GDP and jobs until overhead falls below 88.\n\nRaise the Government Operations & Workforce budget, which builds State Capacity and is what actually lowers overhead. Business Deregulation or Civil Service Merit Exams cut red tape directly, or trim lower-priority spending; large programs like the State School Fund add the most.",
+    feeds:()=>({note:GAME.adminSevere
+      ?"This is the worse stage of Administrative Strain, and it costs 1 political capital a quarter. Below 88 that cost and the drag on growth and jobs stop, and it eases back to Administrative Strain."
+      :"Past 95 this becomes Administrative Overload, which also costs 1 political capital a quarter and drags on growth and jobs."}),
     trigger:()=>INDICATORS.adminOverhead.value>85,
     clear:()=>INDICATORS.adminOverhead.value<82, onClear:{capital:1},
     watch:{indicator:"adminOverhead", startAt:85, clearAt:82, badHigh:true},   // starts at 85, which is what the trigger says
-    moodAxes:{govSize:-0.2}, moodMag:1,
-    groupMood:{businessClass:-3, moderate:-2, poor:-2, parents:-2, suburban:-1}},
-  adminCrisis:{name:"Administrative Overload", kind:"bad", category:"condition",
-    card:"Inter-agency coordination has collapsed: DEQ permits have stalled construction and ODHS enrollment is failing.",
-    desc:"Inter-agency coordination has collapsed. DEQ's permit backlog has stopped construction, enrollment failures are spreading through ODHS, and employers deciding where to expand have noticed.",
-    rules:"Starts when Administrative Overhead crosses 95, on top of Administrative Strain: 1 capital a quarter and a visible drag on GDP. It does not correct itself and lasts until overhead falls below 88. Raise the Government Operations & Workforce budget, cut active program spending, or pass Business Deregulation or Civil Service Merit Exams.",
-    trigger:()=>INDICATORS.adminOverhead.value>95,
-    clear:()=>INDICATORS.adminOverhead.value<88, onClear:{capital:2},
-    watch:{indicator:"adminOverhead", startAt:95, clearAt:88, badHigh:true},
-    metricEffect:{gdp:-0.20, unemployment:0.25},
-    indicatorEffect:{businessClimate:-9, inMigration:-6},
-    capitalDrain:-1,
-    moodAxes:{govSize:-0.5, economic:-0.2}, moodMag:2,
-    groupMood:{businessClass:-9, moderate:-7, suburban:-5, rural:-4, homeowners:-3, blueCollar:-2}},
+    get metricEffect(){ const o=adminOver(); return o?{gdp:-0.20*o, unemployment:0.25*o}:{}; },
+    get indicatorEffect(){ const o=adminOver(); return o?{businessClimate:-9*o, inMigration:-6*o}:{}; },
+    get capitalDrain(){ return GAME.adminSevere?-1:0; },
+    get moodAxes(){ const o=adminOver(); return {govSize:-0.2-0.5*o, economic:-0.2*o}; },
+    get moodMag(){ return 1+2*adminOver(); },
+    get groupMood(){ const o=adminOver(), m={businessClass:-3, moderate:-2, poor:-2, parents:-2, suburban:-1};
+      if(o)for(const [g,v] of [["businessClass",-9],["moderate",-7],["suburban",-5],["rural",-4],["homeowners",-3],["blueCollar",-2]])m[g]=(m[g]||0)+v*o;
+      return m; }},
   teacherStrike:{name:"Teacher Strike", kind:"bad", category:"event",
     desc:"Oregon teachers walk out over pay that's lagged inflation — echoing the 2023 Portland strike that kept 45,000 students out of class for three weeks. Schools close, parents scramble for childcare, and the walkout dominates local news. Disputes like this usually settle within weeks, but the political fallout lingers.",
     metricEffect:{eduOutcomes:-2}, moodMag:2, minTurns:1,
@@ -15873,8 +15916,32 @@ function fedHarvestTick(){
 function fedTick(){
   fedHarvestTick();
 }
+/* How much of Overload's own part is in force: 0 outside that stage. */
+function adminOver(){ return GAME.adminSevere?clamp((INDICATORS.adminOverhead.value-88)/14,0.12,1):0; }
+const ADMIN_SEVERE_AT=95, ADMIN_EASE_AT=88;
+/* Moves Administrative Strain between its two stages. "ease" runs before the
+   crises are checked and "worsen" after, so it can start and end in order. */
+function adminStageTick(step){
+  const x=INDICATORS.adminOverhead.value, was=SITUATIONS.adminStrain.name;
+  if(step==="ease"){
+    if(!GAME.adminSevere||x>=ADMIN_EASE_AT)return;
+    GAME.adminSevere=false;
+    GAME.capital=clamp(GAME.capital+2,0,100); GAME.mandateShock=(GAME.mandateShock||0)+3;
+    recordEvent("crisis-end","adminOverload","Crisis eased: Administrative Overload is back to Administrative Strain",{link:"s_adminStrain", event:true});
+    GAME.log.push("✓ Administrative Overload has eased to Administrative Strain — +2 political capital");
+  } else {
+    if(GAME.adminSevere||!GAME.activeSituations.adminStrain||x<=ADMIN_SEVERE_AT)return;
+    GAME.adminSevere=true;
+    recordEvent("crisis","adminOverload","Crisis worsened: Administrative Strain became Administrative Overload",{link:"s_adminStrain"});
+    GAME.log.push(ico('warning')+" Administrative Strain has become Administrative Overload");
+  }
+  // last quarter's reasons carry the name it had then; it is the same crisis
+  const now=SITUATIONS.adminStrain.name;
+  for(const sid in (GAME.blocWhy||{})){ const o=GAME.blocWhy[sid], k=Object.keys(o).find(l=>l.endsWith(" "+was)); if(k){ o[k.slice(0,-was.length)+now]=o[k]; delete o[k]; } }
+}
 function tickSituations(){
   fedTick();
+  adminStageTick("ease");
   for(const sid in (GAME.sitAfter||{})){ const A=GAME.sitAfter[sid], s=SITUATIONS[sid];
     A.left*= (s&&s.fadeOut)||0.6; if(A.left<0.08||GAME.activeSituations[sid])delete GAME.sitAfter[sid]; }
   // condition-triggered situations
@@ -15886,6 +15953,7 @@ function tickSituations(){
     if(!active&&s.trigger&&s.trigger()){startSituation(sid);}
     else if(active&&s.clear&&s.clear()&&durationOk(sid)){endSituation(sid);}
   }
+  adminStageTick("worsen");
   // chronic conditions: never clear randomly — only when the player drives
   // the metric past the "fixed" threshold. Age them so the board can show duration.
   for(const sid in SITUATIONS){
@@ -16712,11 +16780,12 @@ function blocMoodContributors(sid){
   // administration are their own lines, so the list adds up to the approval
   let named=0;
   const law=(lbl,v,lnk)=>{ if(v===null||Math.abs(v)<=0.05)return; named+=v; mc.push({lbl,v,lnk}); };
-  for(const id in POLICIES)law(ico(POLICIES[id].icon)+" "+POLICIES[id].name,blocReaction("policy",POLICIES[id],s),"p_"+id);
-  for(const id in AGENCIES)law(ico(AGENCIES[id].icon)+' '+AGENCIES[id].name,blocReaction("agency",AGENCIES[id],s),"a_"+id);
+  for(const id in POLICIES)law(ico(POLICIES[id].icon)+" "+POLICIES[id].name,netReaction("policy",POLICIES[id],s),"p_"+id);
+  for(const id in AGENCIES)law(ico(AGENCIES[id].icon)+' '+AGENCIES[id].name,netReaction("agency",AGENCIES[id],s),"a_"+id);
   law(ico(LANDUSE.icon)+' '+LANDUSE.name,blocReaction("landuse",LANDUSE,s),"landuse");
   for(const eid of eoLiveList()){ const E=EXEC_ORDERS[eid]; law(ico(E.icon||'doc')+" "+E.name+" (executive order)",(E.blocEffect&&E.blocEffect[sid])||null,"eo_"+eid); }
-  law(ico('columns')+" Expectations of colleges, student aid and forestry",expectationBaseline(sid),null);
+  // an inherited program you repealed still costs you with those who counted on it
+  for(const id of INST_INHERITED)if(!POLICIES[id]&&CATALOG[id])law(ico(CATALOG[id].icon)+" "+CATALOG[id].name+" (repealed)",-programExpectation("policy",CATALOG[id],sid),"p_"+id);
   { const all=policyMoodRaw(sid), left=all-named;
     if(Math.abs(left)>0.15)mc.push({lbl:"Small reactions to your other laws, added up",v:left,lnk:null,law:true});
     const cut=all>0?all*(serviceStrainMult()-1):0;
@@ -16727,6 +16796,33 @@ function blocMoodContributors(sid){
   mc.sort((a,b)=>Math.abs(b.v)-Math.abs(a.v));
   return mc;
 }
+/* The reasons on a group's page: what they come to together, the ten largest,
+   and the rest behind a button. The line that adds up small reactions is a
+   sum, not a reason, so it closes the list whatever its size. */
+const BLOC_REASONS_TOP=10;
+function blocReasonsHTML(sid){
+  const all0=blocMoodContributors(sid), mc=all0.filter(c=>!c.law).concat(all0.filter(c=>c.law));
+  if(!mc.length)return `<div class="ebgroup"><div class="threshline">Nothing is moving this group at the moment.</div></div>`;
+  const pt=v=>{ const x=Math.abs(v).toFixed(1); return (x==="0.0"?"":v<0?"\u2212":"+")+x; };
+  const sum=a=>a.reduce((t,c)=>t+c.v,0);
+  const scale=Math.max(0.5,...mc.map(c=>Math.abs(c.v)));
+  const bar=c=>effectBar(c.lbl,c.v,scale,{color:c.v>=0?'var(--good)':'var(--clay)',link:c.lnk,fmt:v=>(v>=0?'+':'')+v.toFixed(1)+' pts'});
+  const rest=mc.slice(BLOC_REASONS_TOP), open=window._whyAll===sid, all=sum(mc);
+  let h=`<div class="why-sum"><span>Helping you <b style="color:var(--good)">${pt(sum(mc.filter(c=>c.v>0)))}</b></span><span>Hurting you <b style="color:var(--clay)">${pt(sum(mc.filter(c=>c.v<0)))}</b></span><span>Together <b style="color:${all>=0?'var(--good)':'var(--clay)'}">${pt(all)}</b> points</span></div>`;
+  h+=`<div class="ebgroup">${mc.slice(0,BLOC_REASONS_TOP).map(bar).join("")}`;
+  if(rest.length){
+    const one=rest.length===1;
+    h+=`<div class="why-rest${open?"":" hidden"}">${rest.map(bar).join("")}</div>
+      <div class="threshline" style="margin-top:6px">The ten largest reasons are first. The other ${one?"one adds":rest.length+" add"} up to <b>${pt(sum(rest))}</b> points.</div>
+      <button class="fw-more why-more" data-whyall="${sid}" data-n="${mc.length}" aria-expanded="${open}">${open?"Show the ten largest":"Show all "+mc.length+" reasons"}</button>`;
+  }
+  return h+`</div>`;
+}
+document.addEventListener("click",ev=>{ const b=ev.target.closest&&ev.target.closest("[data-whyall]"); if(!b)return;
+  const list=b.parentNode.querySelector(".why-rest"); if(!list)return;
+  const open=list.classList.toggle("hidden")===false;
+  window._whyAll=open?b.dataset.whyall:null;
+  b.setAttribute("aria-expanded",open); b.textContent=open?"Show the ten largest":"Show all "+b.dataset.n+" reasons"; });
 /* 0..1 — economy running hot AND public pay (State School Fund proxy) lagging.
    Drives public-union mood and teacher-strike odds. */
 /* Can the teachers actually strike? A walkout is a union action and it needs a
@@ -20232,8 +20328,10 @@ function emergingCrises(){
   const out=[];
   for(const sid in SITUATIONS){
     const s=SITUATIONS[sid];
-    if(s.kind!=="bad"||GAME.activeSituations[sid])continue;
-    const w=s.watch; if(!w||w.startAt==null)continue;
+    // Administrative Strain has a second stage to warn of once it is running
+    const worse=sid==="adminStrain"&&GAME.activeSituations[sid]&&!GAME.adminSevere;
+    if(s.kind!=="bad"||(GAME.activeSituations[sid]&&!worse))continue;
+    const w=worse?{indicator:"adminOverhead",startAt:ADMIN_SEVERE_AT,clearAt:ADMIN_EASE_AT,badHigh:true}:s.watch; if(!w||w.startAt==null)continue;
     let cur,nm,delta,isBal=w.metric==="balance";
     if(isBal){ cur=GAME.lastBalance; nm="Budget balance"; delta=histDelta("balance"); }
     else if(w.indicator&&INDICATORS[w.indicator]){ cur=INDICATORS[w.indicator].value; nm=INDICATORS[w.indicator].name; delta=histDelta("i_"+w.indicator); }
@@ -20248,7 +20346,7 @@ function emergingCrises(){
     const toward = w.badHigh ? delta : -delta;
     const edge = gap<=band*0.2, closing = gap<=band*0.5 && toward>(isBal?0.05:0.1);
     if(!edge&&!closing)continue;
-    out.push({sid,name:s.name,nm,cur,threshold:w.startAt,gap,isBal});
+    out.push({sid,name:worse?"Administrative Overload":s.name,nm,cur,threshold:w.startAt,gap,isBal});
   }
   return out.sort((a,b)=>a.gap-b.gap).slice(0,4);
 }
@@ -23485,7 +23583,7 @@ function oppPartyName(){
 function oppLeaderName(){
   const id=prOppPartyId()||(!prOn()?GAME.fptpOpp:null);
   if(id){ const L=prOn()?prLeaderOf(id):null; if(L)return prParty(id).name+" leader "+L.n;
-    const i=PR_PARTIES.findIndex(p=>p.id===id); return prParty(id).name+" leader "+APPT_FIRST[(i*5+2)%APPT_FIRST.length]+" "+APPT_LAST[(i*3+7)%APPT_LAST.length]; }
+    const i=PR_PARTIES.findIndex(p=>p.id===id); return prParty(id).name+" leader "+APPT_FIRST[(i*5+2)%NAME_FIRST0]+" "+APPT_LAST[(i*3+7)%NAME_LAST0]; }
   return (GAME.opposition&&GAME.opposition.name)||"the opposition leader";
 }
 /* Parties with seats that are not yours: the ones a government can draw on. */
@@ -26012,13 +26110,14 @@ function caucusSync(){
     C.normOpp=c?t/c:1; }
   return fresh;
 }
-/* A name nobody in the legislature, the cabinet or a pending primary has. */
+/* A name nobody in the legislature, the cabinet or a coming race has. */
 function caucusNewName(){
   const C=GAME.caucus, taken=new Set();
-  if(C){ for(const k in C.m)taken.add(C.m[k].n); for(const k in (C.prim||{}))taken.add(C.prim[k].n); }
+  if(C){ for(const k in C.m)taken.add(C.m[k].n); for(const k in (C.prim||{}))taken.add(C.prim[k].n);
+    for(const k in (C.chal||{}))if(C.m[k]&&C.chal[k].vs===C.m[k].n)taken.add(C.chal[k].n);
+    for(const k in (C.ret||{}))if(C.ret[k].succ)taken.add(C.ret[k].succ); }
   for(const pid in (GAME.appointments||{}))if(GAME.appointments[pid])taken.add(GAME.appointments[pid].name);
-  let nm=apptName(); for(let i=0;i<30&&taken.has(nm);i++)nm=apptName();
-  return nm;
+  return nameAmong(taken);
 }
 function caucusControlCalc(){
   const C=GAME.caucus; if(!C)return CAUCUS_START;
@@ -26784,7 +26883,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="12.4";
+const GAME_VERSION="12.5";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -26863,6 +26962,7 @@ const VERSION_HISTORY=[
   ["12.2","19 December 2026","Election nights say below each chamber's result when it flips, ties, or when either side wins or loses a supermajority. Your Senate seats that were not on the ballot are faded like the opposition's. Passing Simple-Majority Revenue removes the three-fifths line, its odds and the text that cites it. A tied chamber is no longer reported, or treated, as one the opposition holds."],
   ["12.3","19 December 2026","The Opposition is no longer a tab in Campaign HQ. Who you are running against is on Your Re-election, under the forecast. The opposition's momentum has a gauge beside the national mood and the economy, opening a page on what moves it and what it costs you. Under proportional representation the table of parties is on Legislators. Back buttons return you to the page you came from."],
   ["12.4","19 December 2026","From the primaries until election day, Campaign HQ is highlighted in the sidebar with a countdown to the vote."],
+  ["12.5","19 December 2026","Voter group pages show the ten largest reasons first and one net figure for each college program. Administrative Strain and Overload are now one crisis that worsens, and politicians share far fewer names."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -26990,7 +27090,7 @@ document.addEventListener("click",ev=>{ const t=ev.target.closest&&ev.target.clo
 function prMemberAt(seat){ const P=GAME.pr; if(!P||!P.seatOf)return null; const id=P.seatOf[seat]; return id?P.m[id]:null; }
 function prNewName(){
   const P=GAME.pr, taken=new Set(); if(P)for(const id in P.m)taken.add(P.m[id].n);
-  let nm=apptName(); for(let i=0;i<30&&taken.has(nm);i++)nm=apptName(); return nm;
+  return nameAmong(taken);
 }
 /* Views: the party's line, pulled by the wing (seat lean inside the bench),
    and for about one member in six a conviction against it on one issue. */
@@ -33682,24 +33782,47 @@ function getSizeEffects(kind,obj){
 /* WHAT A GROUP EXPECTS FROM THE STATE. The colleges, the Opportunity Grant
    and Oregon Promise are all in force when the game opens, and the Board of
    Forestry is funded. Groups that value them carry a standing expectation:
-   a fixed amount off their approval, whatever you do. Each program then earns
+   a fixed amount off their approval, whatever you do. Each program earns
    back credit in proportion to how far it is funded, from nothing at zero to
-   more than the expectation above half. So a program underfunded still reads
-   as a plus with the people who want it, just a small one, and repealing it
-   costs them the whole expectation rather than sparing them a shortfall.
-   (Measured this way the mood is exactly what it was for any program in
-   force; only repeal is newly, and rightly, a loss.) */
+   twice the expectation at full. The game shows the two as one figure per
+   program (netReaction): about nothing at half funding, a plus above it, a
+   minus below it, and the whole expectation lost once it is repealed. */
 const INST_INHERITED=["higherEd","universities","stateColleges","communityColleges","oregonPromise"];
+function programExpectation(kind,obj,sid){
+  if(!obj)return 0;
+  if(kind==="agency")return (obj.fundBloc&&obj.fundBloc[sid])||0;
+  if(kind!=="policy"||!obj.instTier||INST_INHERITED.indexOf(obj._id)<0)return 0;
+  const sim=SIMULANTS[sid];
+  return ((sim&&sim.instPref&&sim.instPref[obj.instTier])||0)*3;
+}
 function expectationBaseline(sid){
-  const sim=SIMULANTS[sid]; if(!sim)return 0;
+  if(!SIMULANTS[sid])return 0;
   let b=0;
-  for(const id of INST_INHERITED){
-    const p=POLICIES[id]||CATALOG[id]; if(!p||!p.instTier)continue;
-    const pref=sim.instPref&&sim.instPref[p.instTier];
-    if(pref!==undefined)b-=pref*3;
-  }
-  for(const id in AGENCIES){ const a=AGENCIES[id]; if(a.fundBloc&&a.fundBloc[sid]!==undefined)b-=a.fundBloc[sid]; }
+  for(const id of INST_INHERITED)b-=programExpectation("policy",POLICIES[id]||CATALOG[id],sid);
+  for(const id in AGENCIES)b-=programExpectation("agency",AGENCIES[id],sid);
   return b;
+}
+/* The reaction to a program in force, less what the group already expected of
+   it. Anything outside the inherited programs is simply blocReaction. */
+function netReaction(kind,obj,sim){
+  const r=blocReaction(kind,obj,sim);
+  return r===null?null:r-programExpectation(kind,obj,sim.id);
+}
+/* True for a program in force that some group holds an expectation of. */
+function expectationApplies(kind,obj){
+  if(kind==="agency")return !!obj.fundBloc;
+  return kind==="policy"&&INST_INHERITED.indexOf(obj._id)>=0&&!!POLICIES[obj._id];
+}
+/* A save from before 12.5 kept the expectation as a reason of its own. Fold it
+   into the programs, so the next quarter's main reasons compare like with like. */
+function foldOldExpectations(W){
+  for(const sid in (W||{})){ const o=W[sid]; if(!o)continue;
+    const old=Object.keys(o).find(k=>k.indexOf("Expectations of colleges")>=0); if(!old)continue;
+    delete o[old];
+    const less=(kind,obj)=>{ const e=programExpectation(kind,obj,sid), k=ico(obj.icon)+" "+obj.name; if(e&&o[k]!==undefined)o[k]=+(o[k]-e).toFixed(2); };
+    for(const id of INST_INHERITED)if(POLICIES[id])less("policy",POLICIES[id]);
+    for(const id in AGENCIES)less("agency",AGENCIES[id]);
+  }
 }
 /* A reaction that switches on at "from" along the slider and grows to "max" at full. */
 function blocRampMood(p,sid){
@@ -34113,11 +34236,11 @@ function effectsBreakdownHTML(kind,obj){
   //  the knock-on chains is part of the game)
 
   // 4. Voter bloc reactions — only genuinely-affected groups appear
-  const reactions=[];
+  const reactions=[], _expect=expectationApplies(kind,obj);
   if(_tierId){ const b=tierDiffs(_tierId,obj,obj.tierIndex||0,_tierRef).b;
     for(const sid in b)reactions.push({sid,name:SIMULANTS[sid].name,r:b[sid]}); }
   else for(const sid in SIMULANTS){
-    const r=blocReaction(kind,obj,SIMULANTS[sid]);
+    const r=_expect?netReaction(kind,obj,SIMULANTS[sid]):blocReaction(kind,obj,SIMULANTS[sid]);
     if(r!==null&&Math.abs(r)>0.05)reactions.push({sid,name:SIMULANTS[sid].name,r});
   }
   if(reactions.length){
@@ -34129,6 +34252,7 @@ function effectsBreakdownHTML(kind,obj){
         {color:x.r>=0?`var(--good)`:`var(--clay)`,
         link:"v_"+x.sid, fmt:v=>(v>=0?`+`:``)+v.toFixed(1)});
     h+=`</div>`;
+    if(_expect)h+=`<div class="ebnote">Oregon was already funding this when you took office, so the groups that value it expect it. About half funding meets that expectation, and below it they mark you down.</div>`;
   } else {
     h+=`<div class="ebgroup-label">Effect on voter blocs</div><div class="ebnote">No voter group is significantly affected by this on its own.</div>`;
   }
@@ -34956,6 +35080,7 @@ function openDetail(key){
   // approval lives on the Voters page now, on its Approval tab
   if(key==="approval"){settlePending();window._vTab="standing";currentView="voters";detailKey=null;render();return;}
   if(key.startsWith("sit_"))key="s_"+key.slice(4);
+  if(key==="s_adminCrisis")key="s_adminStrain";   // a timeline entry from before 12.5
   settlePending();
   if(currentView!=="detail")detailFrom=(DETAIL_HOME[currentView]?currentView:"board");
   detailKey=key; currentView="detail";
@@ -35368,12 +35493,7 @@ function renderDetail(){
       h+=`<div class="threshline" style="margin:4px 0 12px;font-style:italic">Membership driver: income mobility — voters migrate between Low/Middle/Affluent as disposable income shifts their adjusted earnings across the band thresholds.</div>`;
     // approval contributions from each metric/indicator/policy, mirroring metricMood()
     {
-      const mc=blocMoodContributors(sid);
-      const mscale=Math.max(0.5,...mc.map(c=>Math.abs(c.v)));
-      h+=`<div class="ebgroup-label">What's driving their approval</div><div class="ebgroup">`;
-      for(const c of mc)h+=effectBar(c.lbl,c.v,mscale,{color:c.v>=0?'var(--good)':'var(--clay)',link:c.lnk,fmt:v=>(v>=0?'+':'')+v.toFixed(1)+' pts'});
-      if(!mc.length)h+=`<div class="threshline">No significant metric contributions at this time.</div>`;
-      h+=`</div>`;
+      h+=`<div class="ebgroup-label">What's driving their approval</div>`+blocReasonsHTML(sid);
     }
     // membership influences
     {
@@ -35554,7 +35674,7 @@ function renderDetail(){
             const sc=Math.max(0.5,...live.map(d=>Math.abs(d.v)));
             for(const d of live){
               const good=indDeltaGood(W.indicator,d.v);
-              h+=effectBar(d.name+(good?" — holding it up":" — dragging it down"),d.v,sc,
+              h+=effectBar(d.name+(d.v>0?(good?" — holding it up":" — pushing it up"):(good?" — holding it down":" — dragging it down")),d.v,sc,
                 {color:good?'var(--good)':'var(--clay)',link:d.link,fmt:v=>(v>=0?'+':'')+v.toFixed(1)+' pts'});
             }
             h+=`</div><div class="fnote" style="margin-top:-2px">${nm} currently reads <b>${curTxt}</b>`
@@ -35621,7 +35741,7 @@ function renderDetail(){
       const items=[];
       const magOf=v=>typeof v==="object"?((v.b||0)+(v.c||0)):v;
       for(const k of me){const m=METRICS[k];const val=magOf(s.metricEffect[k]);const good=m&&m.invert?val<0:val>0;
-        items.push({name:m?(ico(m.icon)+' '+m.name):k,val,good,link:m?"m_"+k:null,fmt:v=>(v>=0?'+':'')+v.toFixed(1)+'/q'});}
+        items.push({name:m?(ico(m.icon)+' '+m.name):k,val,good,link:m?"m_"+k:null,fmt:v=>(v>=0?'+':'')+v.toFixed(Math.abs(v)<0.25?2:1)+'/q'});}
       for(const k of ie){const ind=INDICATORS[k];const val=s.indicatorEffect[k];
         items.push({name:ind?(ico(ind.icon)+' '+ind.name):k,val,good:indDeltaGood(k,val),link:"i_"+k,fmt:v=>(v>=0?'+':'')+v.toFixed(1)+' pts'});}
       if(items.length){
@@ -37136,7 +37256,7 @@ function focusPanelIdx(){
   _focusCache={seed, v0:VOTERS[0], idx:out};
   return out;
 }
-function focusName(i){ return APPT_FIRST[(i*7+3)%APPT_FIRST.length]+" "+APPT_LAST[(i*11+5)%APPT_LAST.length]; }
+function focusName(i){ return APPT_FIRST[(i*7+3)%NAME_FIRST0]+" "+APPT_LAST[(i*11+5)%NAME_LAST0]; }
 function focusCounty(v){
   if(!v.cw)return "Oregon";
   let b=0; for(let k=1;k<v.cw.length;k++)if(v.cw[k]>v.cw[b])b=k;
@@ -38795,7 +38915,7 @@ function buildWebEdges(){
       const hits=[];
       for(const sid in SIMULANTS){
         if(SIMULANTS[sid].static)continue;
-        const r=blocReaction(kind,obj,SIMULANTS[sid]);
+        const r=netReaction(kind,obj,SIMULANTS[sid]);
         let rr=r;
         if((rr==null||Math.abs(rr)<=0.45)&&kind==="policy"&&obj.mechanic==="tier"){
           const tb=tierBlocReach(obj,sid); if(Math.abs(tb)>0.45)rr=tb;
@@ -39723,7 +39843,7 @@ function bootWorld(startId){
   LANDUSE.index=WORLD_SEED.lu;
   GAME.legis.house=WORLD_SEED.legis.house; GAME.legis.senate=WORLD_SEED.legis.senate;
   GAME.legis.hHeld=null; GAME.legis.sHeld=null; GAME.legis.favors={}; GAME.caucus=null; GAME.pr=null; GAME.lprom=[]; GAME.lpTrust=1; GAME._iref=null; window._pubSup=null;
-  GAME.activeSituations={}; GAME.situationAge={}; GAME.eventCooldown={}; GAME.grudges=[]; GAME.history={};
+  GAME.activeSituations={}; GAME.situationAge={}; GAME.adminSevere=false; GAME.eventCooldown={}; GAME.grudges=[]; GAME.history={};
   GAME.structuralDebt=0; GAME.deficitStreak=0; GAME.lastBalance=0; GAME.surplusStreak=0; GAME.lawLock={};
   GAME.csfCorpus=2.10; GAME.csfPayout=0.08; GAME.csfElliottMult=1; GAME.csfSaleBooked=false; GAME.esfLottoIn=0; GAME.persRisk="balanced"; GAME.csfRisk="balanced";
   GAME.execOrders={}; GAME.pendingEoEvents=[]; GAME.pendingOppBill=null; GAME.lastOppBill=-99;
@@ -39764,6 +39884,7 @@ function bootWorld(startId){
     if(s.category==="condition"&&!GAME.activeSituations[sid]&&s.trigger&&s.trigger())
       {GAME.activeSituations[sid]=true;GAME.situationAge[sid]=0;}
   }
+  GAME.adminSevere=!!GAME.activeSituations.adminStrain&&INDICATORS.adminOverhead.value>ADMIN_SEVERE_AT;
   // CALIBRATION: anchor each metric so that, at the default policy mix — WITH the
   // inherited chronic and condition crises active — its equilibrium IS its
   // real-world seed value. Policy changes then move the world relative to actual
