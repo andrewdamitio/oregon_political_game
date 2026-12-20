@@ -31,6 +31,7 @@ You need Node and Google Chrome. If Chrome isn't in the usual place, set `CHROME
 | approval-reasons | the reasons on every voter group's page add up to the approval it is moving toward |
 | forecast | the governor's race forecast agrees with the election it forecasts, a resumed save keeps its history, and emergency taxes show on the budget |
 | chamber-results | election night names every flip, tie and supermajority under the seat bar, and the three-fifths line goes when its rule is struck |
+| opposition | Campaign HQ has three tabs, the challenger is on Your Re-election, and opposition momentum has its gauge, its page and the links to it |
 | vote-screens | every vote screen describes the law, the change and each stage, and the notes match the stages |
 | record-page | Your Record shows its tallies, all 19 measures with trends and the timeline, and the end-of-game share opens |
 | share | the share popups draw their cards and their save, copy and social buttons work |
