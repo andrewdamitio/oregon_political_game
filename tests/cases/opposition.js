@@ -23,6 +23,9 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ["caucus","appointments","record"].forEach(function(v){ go(v); document.getElementById("oppLabel").click(); document.getElementById("backBtn").click(); ok(currentView===v,"back from a page opened on "+v+" goes to "+currentView); });
   go("board"); ok(/\(90\)/.test(document.getElementById("bOppLabel").textContent),"no gauge on the Governing Board"); document.getElementById("bOppBlock").click(); ok(detailKey==="oppMomentum","the board's gauge does not open the page");
   GAME.campTab="reelect"; go("camphq"); var a=document.querySelector('.gfc [data-detail="oppMomentum"]'); ok(a,"the forecast does not link to momentum"); if(a){ a.click(); ok(detailKey==="oppMomentum","the forecast's link does not open the page"); }
+  // the sidebar entry is lit from the primaries to each election, and only then
+  for(var q=0;q<GAME.termLengthTurns;q++){ GAME.turn=q; go("voters"); var hb=document.querySelector('nav.rail button[data-view="camphq"]'), lit=hb.classList.contains("camp-on"), away=nextBallotInfo().quartersAway;
+    ok(lit===(away<=CAUCUS_PRIMARY_LEAD),"quarter "+q+": Campaign HQ "+(lit?"lit":"not lit")+", election in "+away); if(lit)ok(hb.dataset.tag===(away?away+"q":"Vote"),"quarter "+q+" tag "+hb.dataset.tag); }
   // proportional representation: the party table is with the legislators
   enterPRMode(); runLegislativeElection(); window._prTab="opp"; go("caucus"); ok(document.querySelector("#main .opp-parties"),"no party table on Legislators");
   go("detail","oppMomentum"); ok(!/undefined|NaN/.test(txt()),"the momentum page breaks under proportional representation"); out.push(txt().split("\n").filter(function(l){return /pressing you/.test(l);})[0]||"");
