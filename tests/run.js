@@ -82,6 +82,14 @@ const CASES=[
     const t=result((await chrome(b+"/"+build("ballot-groups.js","ballotgroups.html")+"?seed=MVY8TEST",{budget:60000})).out)||"";
     const gaps=t.split("\n").filter(l=>/^(GAP|ERR) /.test(l));
     return {ok:/off: 0,/.test(t)&&/errors: \[\]/.test(t), detail:gaps.length?gaps.slice(0,8).join("\n"):(t.match(/group averages.*/)||["no result"])[0]}; }},
+  {name:"approval-reasons", about:"the reasons listed for each group add up to its approval", run:async b=>{
+    const t=result((await chrome(b+"/"+build("approval-reasons.js","reasons.html")+"?seed=MVY8TEST",{budget:90000})).out)||"";
+    const gaps=t.split("\n").filter(l=>/^(GAP|ERR|no |the forecast|county|resuming|an older|complacency|revenue)/.test(l));
+    return {ok:/off: 0,/.test(t)&&/errors: \[\]/.test(t)&&!gaps.length, detail:gaps.length?gaps.slice(0,8).join("\n"):(t.match(/.*off.*/)||["no result"])[0]}; }},
+  {name:"forecast", about:"the vote forecast matches the election, and a resumed save keeps its history", run:async b=>{
+    const t=result((await chrome(b+"/"+build("forecast.js","forecast.html")+"?seed=MVY8TEST",{budget:120000})).out)||"";
+    const gaps=t.split("\n").filter(l=>/^(GAP|ERR|no |the forecast|county|resuming|an older|complacency|revenue)/.test(l));
+    return {ok:/problems: 0,/.test(t)&&/errors: \[\]/.test(t)&&!gaps.length, detail:gaps.length?gaps.slice(0,8).join("\n"):(t.match(/.*problems.*/)||["no result"])[0]}; }},
   {name:"vote-screens", about:"vote screens describe the law, the change and every stage", run:async b=>{
     const t=result((await chrome(b+"/"+build("vote-screens.js","vote.html"),{budget:30000})).out)||"";
     return {ok:/note mismatches: none/.test(t)&&/errors: \[\]/.test(t), detail:(t.match(/staged laws.*/)||["no result"])[0]}; }},
