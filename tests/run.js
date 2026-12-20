@@ -78,6 +78,10 @@ const CASES=[
     const t=result((await chrome(b+"/"+build("situation-pages.js","sitpages.html")+"?seed=MVY8TEST",{budget:30000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR|ORDER|EXTRA) /.test(l));
     return {ok:/inconsistent: 0/.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.join("\n"):(t.match(/pages checked.*/)||["no result"])[0]}; }},
+  {name:"ballot-groups", about:"the groups on a ballot measure add up to its headline poll", run:async b=>{
+    const t=result((await chrome(b+"/"+build("ballot-groups.js","ballotgroups.html")+"?seed=MVY8TEST",{budget:60000})).out)||"";
+    const gaps=t.split("\n").filter(l=>/^(GAP|ERR) /.test(l));
+    return {ok:/off: 0,/.test(t)&&/errors: \[\]/.test(t), detail:gaps.length?gaps.slice(0,8).join("\n"):(t.match(/group averages.*/)||["no result"])[0]}; }},
   {name:"vote-screens", about:"vote screens describe the law, the change and every stage", run:async b=>{
     const t=result((await chrome(b+"/"+build("vote-screens.js","vote.html"),{budget:30000})).out)||"";
     return {ok:/note mismatches: none/.test(t)&&/errors: \[\]/.test(t), detail:(t.match(/staged laws.*/)||["no result"])[0]}; }},

@@ -27,6 +27,7 @@ You need Node and Google Chrome. If Chrome isn't in the usual place, set `CHROME
 | audit | every law, stage, effect and cross-reference is sound, and all pages render without errors |
 | situation-pages | every crisis and bright spot page has one ending box, with its ways out inside it |
 | crisis-loops | no crisis pushes the measure that ends it in the direction that keeps it running |
+| ballot-groups | on every ballot measure, the voter groups' support averages out to the headline poll |
 | vote-screens | every vote screen describes the law, the change and each stage, and the notes match the stages |
 | record-page | Your Record shows its tallies, all 19 measures with trends and the timeline, and the end-of-game share opens |
 | share | the share popups draw their cards and their save, copy and social buttons work |

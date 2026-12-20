@@ -26629,7 +26629,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="11.9";
+const GAME_VERSION="12.0";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -26703,6 +26703,7 @@ const VERSION_HISTORY=[
   ["11.7","30 November 2026","Crisis and bright-spot pages all follow one pattern: a single Are You Ending It? or Are You Keeping It? box holds the verdict, the gauge where there is one, and every way out. No page lists its ways out in a second section. The Structural Deficit Crisis gets its box back, built on the debt it actually ends on."],
   ["11.8","30 November 2026","Crisis cards on the Governing Board and in the sidebar describe the crisis again instead of listing its measures. Open a card to see what ends it. Events still show their countdown."],
   ["11.9","30 November 2026","Every crisis and bright-spot page runs in one order: Are You Ending It? (or Are You Keeping It?) first, then what feeds it and what it does. What Set It Off is gone, since the description says what is happening. Trigger Thresholds and the How It Ends paragraph are gone, since the box and the odds section say the same. The box looks the same everywhere, with a coloured dot for how it is going, and each condition in it shows where it stands now on the right."],
+  ["12.0","19 December 2026","Fixed: on a ballot measure, the voter groups' support now adds up to the headline poll. Taxpayer feeling, outside money and a referendum's broad opposition were counted in the statewide number and the county map and left out of the group cards, so a measure could show 56% yes with every group against it. The headline polls and results are unchanged; what a push on a group is worth now follows its corrected support."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -31841,12 +31842,20 @@ function measureTaxRise(m){
   else if(m.dir==="set"&&m.target!=null)d=m.target-lv;
   return k*d;
 }
+/* An adjustment to the whole vote moves the headline, every county and every
+   voter group together, so the three always tell the same story. */
+function measureShift(bd,sh){
+  const mv=c=>c&&c.yes!=null?Object.assign({},c,{yes:clamp(c.yes+sh,0.01,0.99)}):c;
+  bd.yes=clamp(bd.yes+sh,0.02,0.98);
+  if(Array.isArray(bd.counties))bd.counties=bd.counties.map(mv);
+  if(bd.blocs){ const o={}; for(const sid in bd.blocs)o[sid]=mv(bd.blocs[sid]); bd.blocs=o; }
+}
 function measureBreakdown(m){
   // TAXPAYER AVERSION on top of everything else: raising a tax costs support
   // in proportion to the rise, cutting one earns it
   if(m&&!m._taxed&&TAX_AVERSION[m.id]){
     const bd=measureBreakdown(Object.assign({},m,{_taxed:true})), sh=-measureTaxRise(m);
-    if(sh){ bd.yes=clamp(bd.yes+sh,0.02,0.98); if(Array.isArray(bd.counties))bd.counties=bd.counties.map(c=>c&&c.yes!=null?Object.assign({},c,{yes:clamp(c.yes+sh,0.01,0.99)}):c); }
+    if(sh)measureShift(bd,sh);
     return bd;
   }
   // A REFERENDUM is broad, organised opposition: whatever you do to pull the
@@ -31856,8 +31865,14 @@ function measureBreakdown(m){
     const bd=measureBreakdown(Object.assign({},m,{_raw:true}));
     const base=measureBreakdown(Object.assign({},m,{_raw:true, stance:null, energy:0, blocPull:{}, countyPull:{}, swing:0}));
     // (both already carry the taxpayer step: it runs before this one)
-    if(bd.yes<base.yes){ const y=base.yes-(base.yes-bd.yes)*0.6, sh=y-bd.yes;
-      bd.yes=y; if(Array.isArray(bd.counties))bd.counties=bd.counties.map(c=>c&&c.yes!=null?Object.assign({},c,{yes:clamp(c.yes+sh,0.01,0.99)}):c); }
+    if(bd.yes<base.yes){
+      // each county and group keeps 60% of its own movement, so working one
+      // does not appear to raise the others
+      const ease=(c,b)=>c&&b&&c.yes!=null&&b.yes!=null?Object.assign({},c,{yes:b.yes+(c.yes-b.yes)*0.6}):c;
+      bd.yes=base.yes-(base.yes-bd.yes)*0.6;
+      if(Array.isArray(bd.counties))bd.counties=bd.counties.map((c,i)=>ease(c,(base.counties||[])[i]));
+      if(bd.blocs){ const o={}; for(const sid in bd.blocs)o[sid]=ease(bd.blocs[sid],(base.blocs||{})[sid]); bd.blocs=o; }
+    }
     return bd;
   }
   // OUTSIDE MONEY: the moneyed groups fund the side they favour, as they
@@ -31865,8 +31880,7 @@ function measureBreakdown(m){
   if(m&&!m._money&&!m._noBias&&measureFor(m.id)){
     const bd=measureBreakdown(Object.assign({},m,{_money:true}));
     const sp=measureSpending(m);
-    if(sp.sh>0.0005){ bd.yes=clamp(bd.yes+sp.sh,0.02,0.98);
-      if(Array.isArray(bd.counties))bd.counties=bd.counties.map(c=>c&&c.yes!=null?Object.assign({},c,{yes:clamp(c.yes+sp.sh,0.01,0.99)}):c); }
+    if(sp.sh>0.0005)measureShift(bd,sp.sh);
     bd.spend=sp;
     return bd;
   }
