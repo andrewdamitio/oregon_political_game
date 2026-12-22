@@ -2858,8 +2858,14 @@
   .resume-card .rs-tag{font-family:var(--font-display);font-weight:600;font-size:clamp(17px,3.6vw,24px);letter-spacing:.5em;padding-left:.5em;text-transform:uppercase;color:var(--gold);margin-top:6px}
   .resume-card .rs-rule{width:84px;height:2px;background:var(--ink);margin:20px auto 18px}
   .resume-card .rs-hello{font-family:var(--font-display);font-size:20px;color:var(--ink)}
-  .resume-card .rs-save{display:flex;flex-direction:column;gap:2px;margin:6px 0 26px;font-size:14.5px;color:var(--muted-2)}
-  .resume-card .rs-save #resumeMeta{font-weight:600;color:var(--ink)}
+  .resume-card .rs-ask{margin:6px 0 0;font-size:14.5px;color:var(--ink)}
+  .resume-card .rs-slots{display:flex;flex-direction:column;gap:8px;margin:14px 0 22px;text-align:left}
+  .resume-card .rs-slot{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);background:var(--paper-2)}
+  .resume-card .rs-slot.empty{background:none;border-style:dashed;color:var(--muted-3)}
+  .resume-card .rs-slot-t{flex:1;display:flex;flex-direction:column;gap:1px;font-size:13.5px;color:var(--muted-2)}
+  .resume-card .rs-slot-t b{font-family:var(--font-display);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-3)}
+  .resume-card .rs-slot-t .rs-meta{font-size:15px;font-weight:600;color:var(--ink)}
+  .resume-card .rs-slot .enactbtn{margin:0!important;min-width:104px;padding:9px 16px}
   .resume-card .rs-btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
   .resume-card .rs-btns .enactbtn{min-width:150px;font-size:16px;padding:11px 22px;margin-top:0!important}
   .resume-card .rs-btns #resumeNo{background:transparent!important;color:var(--ink)!important;border:1px solid var(--ink)!important}
@@ -3259,21 +3265,42 @@
   <div class="rs-tag">Oregon</div>
   <div class="rs-rule"></div>
   <div class="rs-hello">Welcome back, Governor.</div>
-  <div class="rs-save"><span id="resumeMeta">—</span><span id="resumeWhen"></span></div>
+  <div class="rs-ask" id="resumeAsk" hidden>Both save slots are in use. Which game should the new one replace?</div>
+  <div class="rs-slots" id="resumeSlots"></div>
   <div class="rs-btns">
-    <button id="resumeYes" class="enactbtn">Resume</button>
     <button id="resumeNo" class="enactbtn ghost">New game</button>
   </div>
 </div></div>
 <script>
+/* TWO SAVE SLOTS. Slot 1 is the key a single save always used, so an older
+   save is simply slot 1. Each game keeps its own slot (GAME.saveSlot) and its
+   autosaves go there. */
+var SAVE_KEYS=["sc_save","sc_save2"];
+function saveSlotRead(i){ try{ return JSON.parse(localStorage.getItem(SAVE_KEYS[i-1])||"null"); }catch(e){ return null; } }
+/* The rows on the resume card: what is in each slot and when it was saved.
+   mode "resume" offers Resume, "replace" offers Replace. */
+function saveSlotsHTML(mode){
+  var h="";
+  for(var i=1;i<=SAVE_KEYS.length;i++){ var sv=saveSlotRead(i);
+    if(!sv){ h+='<div class="rs-slot empty"><div class="rs-slot-t"><b>Slot '+i+'</b><span>Empty</span></div></div>'; continue; }
+    var when="";
+    if(sv.savedAt){ var d=new Date(sv.savedAt), mins=(Date.now()-sv.savedAt)/60000;
+      when = mins<2?"Saved just now" : mins<60?"Saved "+Math.round(mins)+" minutes ago"
+        : d.toDateString()===new Date().toDateString()?"Saved today at "+d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})
+        : "Saved "+d.toLocaleDateString([],{month:"long",day:"numeric"}); }
+    h+='<div class="rs-slot"><div class="rs-slot-t"><b>Slot '+i+'</b><span class="rs-meta">Term '+sv.term+' · Q'+sv.q+' '+sv.year+'</span><span>'+when+'</span></div>'
+      +'<button class="enactbtn'+(mode==="replace"?' ghost':'')+'" data-rslot="'+i+'">'+(mode==="replace"?"Replace":"Resume")+'</button></div>';
+  }
+  return h;
+}
 /* Open the resume card now, before the game draws anything behind it. The
    main script decides the same thing again when it boots and wires the
    buttons; this only gets the card on screen first. */
 (function(){
   try{
-    if(localStorage.getItem("sc_applySave")==="1"||localStorage.getItem("sc_freshGame")==="1")return;
-    var sv=JSON.parse(localStorage.getItem("sc_save")||"null"); if(!sv)return;
-    document.getElementById("resumeMeta").textContent="Term "+sv.term+" \u00b7 Q"+sv.q+" "+sv.year;
+    if(localStorage.getItem("sc_applySave")||localStorage.getItem("sc_freshGame")==="1")return;
+    if(!saveSlotRead(1)&&!saveSlotRead(2))return;
+    document.getElementById("resumeSlots").innerHTML=saveSlotsHTML("resume");
     document.getElementById("resumeModal").classList.remove("hidden");
     document.documentElement.classList.add("resume-first");
   }catch(e){}
@@ -3456,7 +3483,7 @@ function saveGame(btn){
       return out;
     });
     const gClone=JSON.parse(JSON.stringify(GAME)); delete gClone.fading;
-    localStorage.setItem("sc_save", JSON.stringify({
+    localStorage.setItem(SAVE_KEYS[(GAME.saveSlot||1)-1], JSON.stringify({
       v:2, seed:window.RUN_SEED||"", savedAt:Date.now(),
       turn:GAME.turn, term:GAME.term, year:GAME.startYear+Math.floor(GAME.turn/4), q:(GAME.turn%4)+1,
       game:gClone, nm:{value:NATIONAL_MOOD.value,drift:NATIONAL_MOOD.drift}, landuse:LANDUSE.index,
@@ -14556,7 +14583,7 @@ function pushHistory(){
   // so the Voters page can name the main reason a group moved
   { GAME.blocWhyPrev=GAME.blocWhy||null; const now={};
     for(const id in SIMULANTS){ if(SIMULANTS[id].static)continue; const o={};
-      try{ for(const c of blocMoodContributors(id))o[c.lbl]=+c.v.toFixed(2); }catch(e){}
+      try{ for(const c of blocMoodContributors(id))o[plainLabel(c.lbl)]=+c.v.toFixed(2); }catch(e){}
       now[id]=o; }
     GAME.blocWhy=now; }
   rec("nationalMood",{turn:GAME.turn,value:NATIONAL_MOOD.value});
@@ -15640,7 +15667,7 @@ function adminStageTick(step){
   }
   // last quarter's reasons carry the name it had then; it is the same crisis
   const now=SITUATIONS.adminStrain.name;
-  for(const sid in (GAME.blocWhy||{})){ const o=GAME.blocWhy[sid], k=Object.keys(o).find(l=>l.endsWith(" "+was)); if(k){ o[k.slice(0,-was.length)+now]=o[k]; delete o[k]; } }
+  for(const sid in (GAME.blocWhy||{})){ const o=GAME.blocWhy[sid], k=Object.keys(o).find(l=>l===was||l.endsWith(" "+was)); if(k){ o[k.slice(0,-was.length)+now]=o[k]; delete o[k]; } }
 }
 function tickSituations(){
   fedTick();
@@ -20151,7 +20178,7 @@ function startQuarterSequence(){
   const steps=[].concat(GAME.skipReport?[]:[{kind:"report"}], dec, news);
   GAME.briefing={turn:GAME.turn, items, steps, pos:-1};
   // autosave: every quarter starts from a save you can resume
-  if(!GAME.gameOver){ saveGame(); try{ if(localStorage.getItem("sc_save"))toast("Saved \u00b7 "+turnLabel(GAME.turn)); }catch(e){} }
+  if(!GAME.gameOver){ saveGame(); try{ if(localStorage.getItem(SAVE_KEYS[(GAME.saveSlot||1)-1]))toast("Saved \u00b7 "+turnLabel(GAME.turn)); }catch(e){} }
   if(!steps.length){ render(); return; }
   seqNext();
 }
@@ -26580,7 +26607,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="12.6";
+const GAME_VERSION="12.7";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -26661,6 +26688,7 @@ const VERSION_HISTORY=[
   ["12.4","19 December 2026","From the primaries until election day, Campaign HQ is highlighted in the sidebar with a countdown to the vote."],
   ["12.5","19 December 2026","Voter group pages show the ten largest reasons first and one net figure for each college program. Administrative Strain and Overload are now one crisis that worsens, and politicians share far fewer names."],
   ["12.6","20 December 2026","A push to mobilize a voter group no longer vanishes after a quarter. Half of it wears off each quarter, so early pushes are worth very little by election day, and one in the last quarter counts in full."],
+  ["12.7","21 December 2026","Two save slots. The welcome-back card lists both, a new game takes the empty one or asks which to replace, and each game saves to its own."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -33459,9 +33487,11 @@ function expectationApplies(kind,obj){
    into the programs, so the next quarter's main reasons compare like with like. */
 function foldOldExpectations(W){
   for(const sid in (W||{})){ const o=W[sid]; if(!o)continue;
+    // and before 12.7 the labels carried their icons
+    for(const k of Object.keys(o)){ const p=plainLabel(k); if(p!==k){ o[p]=o[k]; delete o[k]; } }
     const old=Object.keys(o).find(k=>k.indexOf("Expectations of colleges")>=0); if(!old)continue;
     delete o[old];
-    const less=(kind,obj)=>{ const e=programExpectation(kind,obj,sid), k=ico(obj.icon)+" "+obj.name; if(e&&o[k]!==undefined)o[k]=+(o[k]-e).toFixed(2); };
+    const less=(kind,obj)=>{ const e=programExpectation(kind,obj,sid), k=obj.name; if(e&&o[k]!==undefined)o[k]=+(o[k]-e).toFixed(2); };
     for(const id of INST_INHERITED)if(POLICIES[id])less("policy",POLICIES[id]);
     for(const id in AGENCIES)less("agency",AGENCIES[id]);
   }
@@ -37038,6 +37068,8 @@ function enthusiasmGap(){
   const worth=((totT>0?yesT/totT:0.5)-yesA/N)*0.66*100;
   return {g, worth, N};
 }
+/* A label as plain text: icons and markup out. */
+function plainLabel(l){ return String(l).replace(/<[^>]+>/g,"").trim(); }
 /* The main reason a group moved since last quarter: the driver whose push
    changed most in the direction they went. */
 function blocMoveReason(id,dir){
@@ -37047,7 +37079,7 @@ function blocMoveReason(id,dir){
   for(const k of new Set([...Object.keys(now),...Object.keys(was)])){
     const d=((now[k]||0)-(was[k]||0))*Math.sign(dir);
     if(d>bv){ bv=d; best=k; } }
-  return best.replace(/<[^>]+>/g,"").trim();
+  return plainLabel(best);
 }
 function renderVoters(){
   const sensLabels={environment:"Environment",homelessness:"Homelessness",education:"Education",
@@ -39428,7 +39460,7 @@ const WORLD_PRISTINE=(()=>{
 })();
 /* Choices the player makes on the welcome screen before the coalition switch
    reboots the world. They belong to the player, not to the world. */
-const WORLD_CARRY=["enforceTermLimit","_coalitionChosen","_mandateChosen"];
+const WORLD_CARRY=["enforceTermLimit","_coalitionChosen","_mandateChosen","saveSlot"];   // saveSlot: the slot this game was given before the opening screen
 function restorePristineWorld(){
   const W=WORLD_PRISTINE;
   // GAME: every field play added goes, every field the literal had comes back
@@ -39631,10 +39663,11 @@ bootWorld(activeStartId());
 let _resumedFromSave=false, _resumePrompted=false;
 // (1) a Resume just reloaded us with the right seed: overlay the saved state
 try{
-  if(localStorage.getItem("sc_applySave")==="1"){
+  const _slot=+localStorage.getItem("sc_applySave")||0;
+  if(_slot){
     localStorage.removeItem("sc_applySave");
-    const _sv=JSON.parse(localStorage.getItem("sc_save")||"null");
-    if(_sv){ resumeSave(_sv); _resumedFromSave=true; }
+    const _sv=saveSlotRead(_slot);
+    if(_sv){ resumeSave(_sv); GAME.saveSlot=_slot; _resumedFromSave=true; }
   }
 }catch(e){}
 // (2) otherwise, if a save exists, offer to resume it
@@ -39642,26 +39675,37 @@ try{
   // the player just chose "new game" from the top bar / sidebar: honour it, don't re-ask
   let freshChoice=false;
   try{ freshChoice=localStorage.getItem("sc_freshGame")==="1"; if(freshChoice)localStorage.removeItem("sc_freshGame"); }catch(e){}
-  let sv=null; try{ sv=JSON.parse(localStorage.getItem("sc_save")||"null"); }catch(e){}
-  if(freshChoice || !sv || GAME.turn>0){ const rm=document.getElementById("resumeModal"); if(rm)rm.classList.add("hidden"); document.documentElement.classList.remove("resume-first"); return; }   // explicit new game, no save, or already resumed above
+  const sv=saveSlotRead(1)||saveSlotRead(2);
+  // a new game goes into an empty slot; with both in use it asks which to replace
+  const free=[1,2].find(i=>!saveSlotRead(i));
+  if(!_resumedFromSave&&GAME.turn===0)GAME.saveSlot=free||1;
+  if(freshChoice&&sv&&!free&&GAME.turn===0){ _resumePrompted=true; resumeCard(true); return; }
+  if(freshChoice || !sv || GAME.turn>0 || _resumedFromSave){ const rm=document.getElementById("resumeModal"); if(rm)rm.classList.add("hidden"); document.documentElement.classList.remove("resume-first"); return; }   // explicit new game, no save, or already resumed above
   _resumePrompted=true;
-  const m=document.getElementById("resumeModal");
-  document.getElementById("resumeMeta").textContent=`Term ${sv.term} · Q${sv.q} ${sv.year}`;
-  { const w=document.getElementById("resumeWhen");
-    if(w&&sv.savedAt){ const d=new Date(sv.savedAt), mins=(Date.now()-sv.savedAt)/60000;
-      w.textContent = mins<2?"Saved just now" : mins<60?`Saved ${Math.round(mins)} minutes ago`
-        : d.toDateString()===new Date().toDateString()?`Saved today at ${d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}`
-        : `Saved ${d.toLocaleDateString([],{month:"long",day:"numeric"})}`; } }
-  m.classList.remove("hidden");
-  const go=(resume)=>{ m.classList.add("hidden");
-    if(resume){ try{ localStorage.setItem("sc_nextSeed",sv.seed||""); localStorage.setItem("sc_applySave","1"); }catch(e){}
-      location.href=location.origin+location.pathname; }
-    else showWelcome(showPlatformModal);   // New Game — the oath screen carries the coalition choice
-  };
-  document.getElementById("resumeYes").onclick=()=>go(true);
-  requestAnimationFrame(()=>setTimeout(()=>document.documentElement.classList.remove("resume-first"),150));
-  document.getElementById("resumeNo").onclick=()=>go(false);
+  resumeCard(false);
 })();
+/* The resume card. Resume reloads into a slot's seed and lays the save over
+   it; New game takes the empty slot, or with both in use turns the card into
+   a choice of which to replace, with Back to return. */
+function resumeCard(replacing){
+  const m=document.getElementById("resumeModal"), list=document.getElementById("resumeSlots"), nb=document.getElementById("resumeNo"), ask=document.getElementById("resumeAsk");
+  const draw=rep=>{
+    list.innerHTML=saveSlotsHTML(rep?"replace":"resume");
+    ask.hidden=!rep; nb.textContent=rep?"Back":"New game";
+    list.querySelectorAll("[data-rslot]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.rslot;
+      if(rep){ m.classList.add("hidden"); GAME.saveSlot=i; showWelcome(showPlatformModal); return; }
+      const sv=saveSlotRead(i); if(!sv)return; m.classList.add("hidden");
+      try{ localStorage.setItem("sc_nextSeed",sv.seed||""); localStorage.setItem("sc_applySave",String(i)); }catch(e){}
+      location.href=location.origin+location.pathname; });
+    nb.onclick=()=>{ if(rep){ draw(false); return; }
+      const free=[1,2].find(i=>!saveSlotRead(i));
+      if(free){ m.classList.add("hidden"); GAME.saveSlot=free; showWelcome(showPlatformModal); }   // the oath screen carries the coalition choice
+      else draw(true); };
+  };
+  draw(!!replacing);
+  m.classList.remove("hidden");
+  requestAnimationFrame(()=>setTimeout(()=>document.documentElement.classList.remove("resume-first"),150));
+}
 {const mb=document.getElementById("hudMenuBtn"), ml=document.getElementById("hudMenuList");
  if(mb&&ml){
    const set=open=>{

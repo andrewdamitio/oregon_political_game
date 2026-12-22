@@ -51,7 +51,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   set(90); saveGame(); var sv=JSON.parse(localStorage.getItem("sc_save")); delete sv.game.adminSevere; sv.game.activeSituations.adminCrisis=true; sv.game.situationAge.adminCrisis=2;
   var lab=ico(POLICIES.universities.icon)+" "+POLICIES.universities.name; sv.game.blocWhy={collegeEducated:{"x Expectations of colleges, student aid and forestry":-9}}; sv.game.blocWhy.collegeEducated[lab]=8;
   resumeSave(sv); ok(GAME.adminSevere&&GAME.activeSituations.adminStrain&&!GAME.activeSituations.adminCrisis,"an older save loses Administrative Overload");
-  var W=GAME.blocWhy.collegeEducated; ok(Object.keys(W).length===1&&near(W[lab],8-want),"an older save's reasons are not converted: "+JSON.stringify(W));
+  var W=GAME.blocWhy.collegeEducated; ok(Object.keys(W).length===1&&near(W[POLICIES.universities.name],8-want),"an older save's reasons are not converted: "+JSON.stringify(W));
   openDetail("s_adminCrisis"); ok(detailKey==="s_adminStrain","an old timeline link goes to "+detailKey);
 
   // --- surnames, over new legislatures and their challengers
