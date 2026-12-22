@@ -18273,6 +18273,7 @@ function creditFactors(){
   const avg=C.bal.length?C.bal.reduce((a,b)=>a+b,0)/C.bal.length:(GAME.lastBalance||0);
   const thr=Math.max(0.1,fiscalCrisisThreshold()), debt=GAME.structuralDebt||0;
   const funded=clamp((130-(GAME.persUAL||28))/130,0.4,1), un=METRICS.unemployment.value;
+  const pread=C.pens!=null?Math.min(1,C.pens):funded;   // what the agency reads (see creditTick)
   const rec=!!GAME.activeSituations.recession;
   let mg=70; const why=[];
   if(GAME.activeSituations.fiscalCrisis){ mg-=20; why.push("a Structural Deficit Crisis"); }
@@ -18288,8 +18289,8 @@ function creditFactors(){
      say:"Averaging "+fmtB(avg,1,true)+" a year over the last "+(C.bal.length>1?C.bal.length+" quarters":"quarter")+" (it looks back one year). Full marks at a 2% surplus."},
     {id:"debt", name:"Debt", w:0.20, v:clamp(100-debt/thr*50,0,100),
      say:debt>0.01?"$"+debt.toFixed(1)+"B of structural debt, "+Math.round(debt/thr*100)+"% of the line where a Structural Deficit Crisis begins.":"No structural debt."},
-    {id:"pensions", name:"Pensions", w:0.15, v:clamp((funded-0.6)/0.3*100,0,100),
-     say:"PERS is "+Math.round(funded*100)+"% funded. Full marks at 90%, none at 60%."},
+    {id:"pensions", name:"Pensions", w:0.15, v:clamp((pread-0.6)/0.3*100,0,100),
+     say:"PERS is "+Math.round(funded*100)+"% funded"+(Math.round(pread*100)!==Math.round(funded*100)?", read as "+Math.round(pread*100)+"%":"")+". The agency counts a gain at once, spreads a loss over two years, and looks past the market's losses during a recession. Full marks at 90%, none at 60%."},
     {id:"economy", name:"Economy", w:0.10, v:clamp((9-un)/5*100-(rec?20:0),0,100),
      say:"Unemployment at "+un.toFixed(1)+"%"+(rec?", in a recession":"")+"."},
     {id:"management", name:"Management", w:0.10, v:clamp(mg,0,100),
@@ -18349,6 +18350,13 @@ function creditTick(){
   else if(d>C.lastDebt+0.001)C.debtRate=+((C.lastDebt*C.debtRate+(d-C.lastDebt)*CREDIT_RATES[C.r])/d).toFixed(4);
   C.lastDebt=d;
   C.draws=+((C.draws||0)*0.8).toFixed(3);
+  // PENSIONS AS THE AGENCY READS THEM. A recession takes its toll on the
+  // fund's returns, and the agency does not mark the state down for the
+  // market: a gain in funding counts at once, a loss is spread over two
+  // years, and while a recession runs no loss is taken in at all.
+  { const funded=clamp((130-(GAME.persUAL||28))/130,0.4,1);
+    if(C.pens==null||funded>=C.pens)C.pens=funded;
+    else if(!GAME.activeSituations.recession)C.pens=+(C.pens+(funded-C.pens)/8).toFixed(4); }
   const disaster=!!GAME.activeSituations.cascadiaQuake;
   const setOutlook=F=>{
     const imp=creditImplied(creditScore(F)), gap=imp-C.r;
@@ -18366,7 +18374,10 @@ function creditTick(){
   let F=creditFactors(); const gap=setOutlook(F);
   const due=forced||t%4===3||(C.outlook==="watch"&&!disaster&&t%4===1);
   if(!due)return;
-  if((C.outlook==="negative"||C.outlook==="watch")&&(t-C.since>=2||(forced&&gap>=3))){ creditMove(1,F); setOutlook(F); }
+  // and a recession is the cycle, not the state: a score one rung down costs
+  // nothing while it runs, only a watch (two rungs or more) does
+  const lookThrough=!!GAME.activeSituations.recession&&C.outlook==="negative";
+  if((C.outlook==="negative"||C.outlook==="watch")&&!lookThrough&&(t-C.since>=2||(forced&&gap>=3))){ creditMove(1,F); setOutlook(F); }
   else if(C.outlook==="positive"&&t-C.since>=4){ creditMove(-1,F); setOutlook(F); }
   else if(t%4===3)GAME.log.push(ico('bank')+" The rating agency affirms Oregon at "+CREDIT_LADDER[C.r]+", outlook "+({stable:"stable",negative:"negative",positive:"positive",watch:"on watch"})[C.outlook]);
 }
@@ -18388,7 +18399,7 @@ function creditCardHTML(){
   for(const f of F)h+=`<div class="credit-f" style="margin:7px 0"><div class="rrow" style="margin:0"><span class="rlabel"><b>${f.name}</b> <span style="color:var(--muted-3)">${Math.round(f.w*100)}% of the score</span></span><span class="rval" style="color:${col(f.v)}">${Math.round(f.v)}</span></div>
       <div class="fbar2"><i style="width:${Math.round(f.v)}%;background:${col(f.v)}"></i></div>
       <div class="fnote" style="margin-top:2px">${f.say}</div></div>`;
-  h+=`</div><div class="fnote" style="margin-top:6px">One rating agency reads these six factors into a score, and the score points to a rating. The rating follows slowly. A score below it brings a negative outlook first, or a watch if it is two rungs below. Reviews come as each fall quarter ends, at once when a quake or a Structural Deficit Crisis hits, and also as each spring quarter ends while on watch. At a review, an outlook that has stood two quarters costs one rung, and a sudden review can cut one at once if the score is three rungs below. A score above the rating for a year earns a rung back. The rating sets what new borrowing costs, from 3.6% at AAA to 8% at BBB\u2212; debt already owed keeps its rate. A downgrade costs political capital and sours business and wealthy voters.</div></div>`;
+  h+=`</div><div class="fnote" style="margin-top:6px">One rating agency reads these six factors into a score, and the score points to a rating. The rating follows slowly. A score below it brings a negative outlook first, or a watch if it is two rungs below. During a recession the agency looks through the cycle: a negative outlook costs nothing until it ends, and the fund's market losses do not count against pensions. Reviews come as each fall quarter ends, at once when a quake or a Structural Deficit Crisis hits, and also as each spring quarter ends while on watch. At a review, an outlook that has stood two quarters costs one rung, and a sudden review can cut one at once if the score is three rungs below. A score above the rating for a year earns a rung back. The rating sets what new borrowing costs, from 3.6% at AAA to 8% at BBB\u2212; debt already owed keeps its rate. A downgrade costs political capital and sours business and wealthy voters.</div></div>`;
   return h;
 }
 function fiscalCrisisThreshold(){
@@ -27498,7 +27509,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="15.8";
+const GAME_VERSION="15.9";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -27611,6 +27622,7 @@ const VERSION_HISTORY=[
   ["15.6","22 December 2026","Federal disaster aid follows the Cascadia quake and pays 55% of its cost to the budget while the emergency runs. The Preparedness Act's retrofits take about two years to build, and the quake counts the protection on the day it strikes. Greater Idaho holds a county vote each May primary, the Downturn's federal stimulus runs six quarters and stops, and in Blackout Winter a summer heat dome brings the blackouts back. In the two PR scenarios, where proportional representation is already law, it no longer adds rural alienation."],
   ["15.7","22 December 2026","Oregon has a credit rating. One rating agency scores six factors (reserves, the budget balance over two years, debt, pensions, the economy and management) and the rating follows the score slowly, through outlooks and reviews. The rating sets the interest on new borrowing, and the Credit Rating card on the State Budget page shows all of it. The Cascadia quake now gets cheaper as it is rebuilt, as it was meant to, and the Greater Idaho votes are described as what they are: measures that make county commissioners meet on moving the state line."],
   ["15.8","22 December 2026","The credit rating's budget balance is averaged over the last year, not two, so a fixed budget shows up sooner. A downgrade or upgrade is now news on its own screen at the start of the next quarter, with the six factors as they stood at the review."],
+  ["15.9","22 December 2026","A recession no longer drags Oregon's credit rating down through the pension fund. The rating agency counts a gain in pension funding at once, spreads a loss over two years, and takes in none of the market's losses while a recession runs. A recession that leaves the score one rung below the rating no longer costs a downgrade, though a watch still does."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;

@@ -208,6 +208,16 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   CR.r=4; CR.lastDebt=0; GAME.structuralDebt=2; creditTick(); var r1=CR.debtRate;
   CR.r=1; GAME.structuralDebt=4; creditTick(); var r2=CR.debtRate, dsv=spendingByArea().debtAdmin; GAME.structuralDebt=0; var dsv0=spendingByArea().debtAdmin;
   ok(near(r1,CREDIT_RATES[4])&&near(r2,(2*CREDIT_RATES[4]+2*CREDIT_RATES[1])/4)&&near(dsv-dsv0,4*r2),"debt is not charged at the rate it was borrowed at: "+r1+" "+r2+" "+(dsv-dsv0).toFixed(3));
+  // a recession: the fund's market losses do not count against pensions while it runs, and a one-rung dip costs nothing
+  var ual0=GAME.persUAL, pens0=CR.pens, pv0=creditFactors()[3].v;
+  GAME.activeSituations.recession=true; GAME.persUAL=ual0+10; GAME.turn=12; creditTick();
+  ok(CR.pens===pens0&&creditFactors()[3].v===pv0,"a recession's market losses count against pensions at once: "+CR.pens+" from "+pens0);
+  CR.r=0; CR.outlook="negative"; CR.since=10; GAME.turn=15; var rr=CR.r; creditTick();
+  ok(CR.r===rr&&CR.outlook==="negative","a recession that leaves the score one rung down still cut the rating: "+CREDIT_LADDER[CR.r]);
+  delete GAME.activeSituations.recession; GAME.turn=16; var before=CR.pens; creditTick(); var fnow=(130-GAME.persUAL)/130;
+  ok(CR.pens<before&&near(CR.pens,before+(fnow-before)/8),"after the recession a pension loss is not spread over two years: "+before+" to "+CR.pens);
+  GAME.persUAL=ual0-6; creditTick(); ok(near(CR.pens,(130-GAME.persUAL)/130),"a gain in pension funding does not count at once");
+  GAME.persUAL=ual0;
   GAME.turn=0; GAME.credit=null;
   GAME.turn=0; scen("bigOne","liberal","majority"); shut();
 
