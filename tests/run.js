@@ -36,7 +36,7 @@ function build(caseFile,name){
 /* A plain file server on the repository, so pages run over http as they do
    on GitHub Pages (a canvas holding the seal can then be exported). */
 function serve(){
-  const types={".html":"text/html",".js":"text/javascript",".webp":"image/webp",".png":"image/png",".jpg":"image/jpeg",".css":"text/css"};
+  const types={".html":"text/html",".js":"text/javascript",".webp":"image/webp",".png":"image/png",".jpg":"image/jpeg",".svg":"image/svg+xml",".css":"text/css"};
   const srv=http.createServer((req,res)=>{ const p=path.join(REPO,decodeURIComponent(req.url.split("?")[0]));
     if(!p.startsWith(REPO)){ res.writeHead(403); res.end(); return; }
     fs.readFile(p,(e,d)=>{ if(e){ res.writeHead(404); res.end(); return; } res.writeHead(200,{"Content-Type":types[path.extname(p)]||"application/octet-stream"}); res.end(d); }); });
