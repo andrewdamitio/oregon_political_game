@@ -102,7 +102,7 @@ const CASES=[
     const t=result((await chrome(b+"/"+build("group-pages.js","grouppages.html")+"?seed=MVY8TEST",{budget:40000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/group page checks.*/)||["no result"])[0]}; }},
-  {name:"save-slots", about:"two save slots: the resume card lists both, a new game takes the empty one or asks, and each game saves to its own", run:async b=>{
+  {name:"save-slots", about:"the title screen and two save slots: Load lists both, an empty slot can be started in, a new game or scenario takes the empty one or asks, and each game saves to its own", run:async b=>{
     const t=result((await chrome(b+"/"+build("save-slots.js","slots.html"),{budget:60000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/save slot checks.*/)||["no result"])[0]}; }},
@@ -110,7 +110,7 @@ const CASES=[
     const t=result((await chrome(b+"/"+build("committees.js","committees.html")+"?seed=MVY8TEST",{budget:60000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/committee checks.*/)||["no result"])[0]}; }},
-  {name:"scenarios", about:"the five scenarios on the opening screen start the world they promise, picking one again undoes it, and a PR game resumes with its one Senate", run:async b=>{
+  {name:"scenarios", about:"the five scenarios on the title screen start the world they promise, New Game undoes them, and a PR game resumes with its one Senate", run:async b=>{
     const t=result((await chrome(b+"/"+build("scenarios.js","scenarios.html")+"?seed=MVY8TEST",{budget:60000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/scenario checks.*/)||["no result"])[0]}; }},

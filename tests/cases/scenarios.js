@@ -1,31 +1,36 @@
-// Scenarios on the opening screen: each one starts the world it promises,
-// picking one again goes back to today's Oregon, the PR ones stand the
-// legislature row aside, and a PR game keeps its one Senate when resumed.
+// Scenarios from the title screen: each one starts the world it promises,
+// New Game goes back to today's Oregon, the PR ones stand the legislature
+// row aside, and a PR game keeps its one Senate when resumed.
 window.addEventListener("error",function(e){ window.__terr=(window.__terr||[]).concat(e.message+" @"+e.lineno); });
 setTimeout(function(){ var out=[], bad=0, n=0;
  var ok=function(x,why){ n++; if(!x){ bad++; out.push("BAD "+why); } };
  var $=function(s){ return document.querySelector(s); };
- var scen=function(k){ $('[data-scen="'+k+'"]').click(); };
+ var titleUp=function(){ return !$("#titleModal").classList.contains("hidden"); };
+ var back=function(){ if(!titleUp())$("#welcomeBack").click(); };
+ var scen=function(k){ back(); $('[data-title="scen"]').click(); $('[data-tscen="'+k+'"]').click(); };
+ var today=function(){ back(); $('[data-title="new"]').click(); };
  try{
   var base={bal:budgetBalance().balance, ra:INDICATORS.ruralAlienation.derive(), rainy:GAME.rainyDay};
   ok(GAME.scenario===""&&base.rainy>1.5&&base.bal>-1.8,"today's Oregon is not the default: "+GAME.scenario+" "+base.bal.toFixed(2));
-  ok(document.querySelectorAll("[data-scen]").length===5&&/optional/.test($(".welcome-scen summary").textContent),"the opening screen does not offer five scenarios");
+  ok(titleUp(),"the page does not open on the title screen");
+  $('[data-title="scen"]').click(); ok(document.querySelectorAll("#titlePanel [data-tscen]").length===5,"Play Scenario does not offer five scenarios");
   document.querySelectorAll("[data-start]")[0].click(); document.querySelectorAll("[data-mandate]")[0].click();
 
   // --- The Deficit Session
   scen("deficit");
-  ok(GAME.scenario==="deficit"&&localStorage.getItem("sc_scenario")==="deficit"&&$('[data-scen="deficit"]').classList.contains("selected"),"choosing the Deficit Session did not take");
+  ok(GAME.scenario==="deficit"&&localStorage.getItem("sc_scenario")==="deficit"&&!titleUp(),"choosing the Deficit Session did not take");
   ok(budgetBalance().balance<-2&&GAME.rainyDay<0.3&&GAME.eduStability<0.2&&GAME.activeSituations.fiscalCrisis,"the Deficit Session: balance "+budgetBalance().balance.toFixed(2)+", reserves "+GAME.rainyDay+"/"+GAME.eduStability);
-  ok(/Scenario: The Deficit Session/.test($(".welcome-scen summary").textContent)&&/\$2B/.test($(".scen-note").textContent),"the scenario is not named on the screen");
-  scen("deficit");
-  ok(GAME.scenario===""&&GAME.rainyDay>1.5&&!GAME.activeSituations.fiscalCrisis&&!$(".scenrow .selected"),"choosing it again does not go back to today's Oregon");
+  ok($(".wm-scen")&&/The Deficit Session/.test($(".wm-scen").textContent)&&/\$2B/.test($(".wm-scen").textContent),"the scenario is not named on the opening screen");
+  $("#welcomeBack").click(); ok(titleUp(),"the back link does not return to the title screen");
+  today();
+  ok(GAME.scenario===""&&GAME.rainyDay>1.5&&!GAME.activeSituations.fiscalCrisis&&!$(".wm-scen"),"New Game does not go back to today's Oregon");
 
   // --- the PR scenarios
   scen("propOregon");
   ok(GAME.prMode&&GAME.prGovMode==="independent"&&LEGIS.house===100&&GAME.pendingCoalition,"Proportional Oregon does not open under PR");
   ok($(".mandrow").classList.contains("locked")&&!$("#welcomeGo").disabled,"the legislature row is not set aside under PR");
   scen("legisChooses"); ok(GAME.prMode&&GAME.prGovMode==="parliament","The Legislature Chooses is not a parliament");
-  scen("legisChooses"); ok(!GAME.prMode&&LEGIS.house===60&&!$(".mandrow").classList.contains("locked")&&!$("#welcomeGo").disabled,"leaving PR does not give the districts back");
+  today(); document.querySelectorAll("[data-start]")[0].click(); document.querySelectorAll("[data-mandate]")[0].click(); ok(!GAME.prMode&&LEGIS.house===60&&!$(".mandrow").classList.contains("locked")&&!$("#welcomeGo").disabled,"leaving PR does not give the districts back");
 
   // --- Greater Idaho
   scen("idaho");
@@ -35,7 +40,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var t0=GAME.turn; GAME.turn=2; var inf=DILEMMAS.greaterIdaho.influence(); GAME.turn=t0; ok(inf>0,"the border question cannot come early: "+inf);
 
   // --- After the Big One: take office and the quake comes as the first quarter ends
-  scen("bigOne"); $("#welcomeGo").click();
+  scen("bigOne"); document.querySelectorAll("[data-start]")[0].click(); document.querySelectorAll("[data-mandate]")[0].click(); $("#welcomeGo").click();
   document.querySelectorAll(".modal").forEach(function(m){ m.classList.add("hidden"); });
   ok(GAME.scenario==="bigOne"&&/Big One/.test(GAME.log.join(" ")),"After the Big One does not say so");
   GAME.turn=1; rollEvents(); ok(GAME.activeSituations.cascadiaQuake,"Cascadia did not strike as the first quarter ended");
