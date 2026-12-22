@@ -3264,7 +3264,7 @@
         <div class="hudmenu-figs"><div><span>Quarterly balance</span><b id="hudMenuBal">—</b></div><div><span>Net reserves</span><b id="hudMenuRes">—</b></div></div>
         <button id="reportBtn"><svg class="ico" aria-hidden="true"><use href="#ic-doc"/></svg><span>This quarter's report</span></button>
         <button id="saveBtn"><svg class="ico" aria-hidden="true"><use href="#ic-floppy"/></svg><span>Save game</span></button>
-        <button id="newGameBtn"><svg class="ico" aria-hidden="true"><use href="#ic-sparkle"/></svg><span>New game</span></button>
+        <button id="titleBtn"><svg class="ico" aria-hidden="true"><use href="#ic-house"/></svg><span>Title screen</span></button>
         <button id="themeToggle"><svg class="ico" aria-hidden="true"><use href="#ic-moon"/></svg><span>Dark mode: <b>off</b></span></button>
         <button id="motionToggle" data-tip="Counting numbers, floating changes and sliding panels. Hover highlighting stays. Follows your device until you change it." title="Counting numbers, floating changes and sliding panels. Hover highlighting stays. Follows your device until you change it."><svg class="ico" aria-hidden="true"><use href="#ic-sparkle"/></svg><span>Animations: <b>on</b></span></button>
         <button id="tutToggle"><svg class="ico" aria-hidden="true"><use href="#ic-bulb"/></svg><span>Tutorial: <b>off</b></span></button>
@@ -14384,7 +14384,7 @@ function _sitAge(sid){ return (GAME.situationAge&&GAME.situationAge[sid])||0; }
     const sc=(v,min)=>Math.round((ours?(v||0):0)*100)+" of 100, needs "+Math.round(min*100);
     return {
       begin:[[ fc("You have passed laws their party opposes",
-                  sc(w.provoke,WALK_PROVOKE_MIN), ours && (w.provoke||0)>=WALK_PROVOKE_MIN),
+                  sc(w.provoke,walkoutProvokeMin()), ours && (w.provoke||0)>=walkoutProvokeMin()),
                fc("Their voters approve of you much less than other voters do",
                   sc(w.isolation,0.2), ours && (w.isolation||0)>0.2),
                ...(prOn()?[]:[fc("Their legislators are united against you",
@@ -24890,6 +24890,9 @@ function walkoutIsolation(side){
    WALK_HEAT_MIN of heat to consider leaving, then rolls each quarter. Once
    they are home they wait WALK_COOLDOWN quarters, about once a session. */
 const WALK_PROVOKE_FROM=1.5, WALK_PROVOKE_MIN=0.08, WALK_HEAT_MIN=0.18, WALK_RATE=0.95, WALK_MAX=0.45, WALK_COOLDOWN=5;
+/* In Greater Idaho the Republican caucus needs only a bill: any move of
+   your agenda away from them is reason enough. */
+function walkoutProvokeMin(){ return GAME.scenario==="idaho"&&walkoutSide()==="right"?0.01:WALK_PROVOKE_MIN; }
 function walkoutNerve(){
   return clamp(1 + (48-overallApproval())/20, 0.15, 1.75);
 }
@@ -24960,6 +24963,13 @@ function walkoutBench(){
   return clamp((d-GAME.walkBench0)/12,0,1);
 }
 const WALK_BENCH_W=0.15;
+/* GREATER IDAHO'S WALKOUT HEAT: the eastern counties' fury, at its height
+   the day you take office and easing as the scenario's alienation does, by
+   3% a quarter. */
+function walkoutIdahoHeat(){ return WALK_IDAHO_HEAT*scenIndShift("ruralAlienation")/IDAHO_ALIENATION; }
+/* Too soon for a walkout: you have no record yet. In Greater Idaho the
+   caucus is ready from the second quarter. */
+function walkoutEarly(){ return GAME.turn<(GAME.scenario==="idaho"?WALK_IDAHO_FROM:4); }
 function walkoutPressure(){
   const side=walkoutSide(), shift=agendaRightwardShift();
   const raw=walkoutRaw(side), base=walkoutBaseline()[side]||{caucus:0,iso:0};
@@ -24974,7 +24984,8 @@ function walkoutPressure(){
   const alone=Math.max(0,raw.iso-base.iso);
   // their legislators count only when it is the other party doing the walking
   const mineSide=GAME.startId==="conservative"?"right":"left", bench=side===mineSide?0:walkoutBench();
-  return {side, heat: caucus*0.38 + provoke*0.44 + alone*0.18 + bench*WALK_BENCH_W + (idaho?WALK_IDAHO_HEAT:0), bench, own:side===mineSide,
+  const eastern=idaho?walkoutIdahoHeat():0;
+  return {side, heat: caucus*0.38 + provoke*0.44 + alone*0.18 + bench*WALK_BENCH_W + eastern, bench, own:side===mineSide, eastern,
           label: side==="right"?"rural alienation":"progressive alienation",
           level: side==="right"?INDICATORS.ruralAlienation.value:50+shift*2.2,
           caucusHeat:caucus, provoke, isolation:alone, nerve:walkoutNerve()};
@@ -25014,14 +25025,14 @@ function walkoutTrigger(side){
   if(walkoutElectionEve()) return false;                         // nobody walks out on the eve of a ballot
   if(GAME.turn < (GAME.walkoutIgnoredUntil||0)) return false;    // you already chose to ignore this round
   if(GAME.turn < (GAME.walkoutCooldownUntil||0)) return false;   // not twice in one session
-  if(GAME.turn < 4) return false;                                // not before you have a record to walk out over
+  if(walkoutEarly()) return false;                               // not before you have a record to walk out over
   const w=walkoutPressure();
   if(w.side !== side) return false;                              // this is not their fight
   if(prOn() && prWalkSeats(side) < prWalkNeeded()) return false;  // not enough of them to empty the Senate
   // A caucus does not leave the state because its voters have gone off you.
   // It leaves over a bill. Without a real provocation on the books there is
   // nothing to walk out ABOUT, however badly you are polling out there.
-  if(w.provoke < WALK_PROVOKE_MIN) return false;
+  if(w.provoke < walkoutProvokeMin()) return false;
   if(w.heat < WALK_HEAT_MIN) return false;                       // this costs them half a year too
   // A REASON, AND THE NERVE TO ACT ON IT. The heat is the reason; your
   // approval is what decides whether shutting the building is worth doing to
@@ -27172,7 +27183,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="13.5";
+const GAME_VERSION="13.6";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -27262,6 +27273,7 @@ const VERSION_HISTORY=[
   ["13.3","22 December 2026","Play Scenario opens its own page: five cards of one size. Each scenario then opens at length, with its drawing where there is one (the Cascadia map for After the Big One, the convoys for Greater Idaho), the legislature you face, and where it starts against today's Oregon."],
   ["13.4","22 December 2026","A scenario's page holds its choices: how you won and what you won with you, with the figures above following each choice, and Play starts the game from there. Greater Idaho is played as a Democrat holding both chambers. Under proportional representation coalition partners can ask for pledges to run on, which go on your platform locked for the term. The selector cards show each scenario's drawing."],
   ["13.5","22 December 2026","The committees panel has a larger, bolder heading."],
+  ["13.6","22 December 2026","Greater Idaho opens with walkout pressure far higher: 34 points of it from the eastern counties alone, easing 3% a quarter, and a walkout possible from the second quarter. The menu's Title screen saves your game and takes you back to the title screen."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -28252,9 +28264,9 @@ function walkoutOutlook(){
   const needH=pr?0:Math.max(0,LEGIS.quorumH-(L.house||0)), needS=pr?0:Math.max(0,LEGIS.quorumS-(L.senate||0));
   // under PR it holds when the parties on their side have a third of the Senate or less
   const held=pr?(prWalkSeats(w.side)<prWalkNeeded()):(!w.own&&r.house.length>=needH&&r.senate.length>=needS);
-  const on=walkoutOn(), cool=GAME.turn<(GAME.walkoutCooldownUntil||0), ignored=GAME.turn<(GAME.walkoutIgnoredUntil||0), early=GAME.turn<4;
+  const on=walkoutOn(), cool=GAME.turn<(GAME.walkoutCooldownUntil||0), ignored=GAME.turn<(GAME.walkoutIgnoredUntil||0), early=walkoutEarly();
   const eve=walkoutElectionEve();
-  const gated=eve||cool||ignored||early||held||w.provoke<WALK_PROVOKE_MIN||w.heat<WALK_HEAT_MIN;
+  const gated=eve||cool||ignored||early||held||w.provoke<walkoutProvokeMin()||w.heat<WALK_HEAT_MIN;
   const chance=on||gated?0:clamp((w.heat-WALK_HEAT_MIN)*WALK_RATE*walkoutNerve(),0,WALK_MAX);
   const level=on?"out":chance>=0.2?"high":chance>0?"risk":(w.heat>=WALK_HEAT_MIN*0.6&&!held)?"watch":"calm";
   return {w, r, needH, needS, held, on, cool, ignored, early, eve, chance, level, pr,
@@ -28289,11 +28301,13 @@ function walkoutBreakdown(){
   walkoutIsolation(w.side); const iso=walkoutIsolation.last||{theirs:50,others:50};
   const parts=[
     {id:"agenda", label:"Your agenda, pushed their way", pts:w.provoke*44, items:share(w.provoke*44,ag),
-      note:"Drift "+Math.max(0,drift).toFixed(1)+" points; walkouts need "+(WALK_PROVOKE_FROM+WALK_PROVOKE_MIN*9).toFixed(1)+", and it is full at "+(WALK_PROVOKE_FROM+9).toFixed(1)},
+      note:"Drift "+Math.max(0,drift).toFixed(1)+" points; walkouts need "+((GAME.scenario==="idaho"&&w.side==="right"?0:WALK_PROVOKE_FROM)+walkoutProvokeMin()*9).toFixed(1)+", and it is full at "+(WALK_PROVOKE_FROM+9).toFixed(1)},
     {id:"voters", label:"Their voters' anger", pts:w.caucusHeat*38, items:share(w.caucusHeat*38,vo)},
     ...(w.own||prOn()?[]:[{id:"bench", label:"Their legislators, rallied by your bills", pts:w.bench*WALK_BENCH_W*100, items:share(w.bench*WALK_BENCH_W*100,be)}]),
     {id:"gap", label:"Their voters left behind", pts:w.isolation*18, items:[],
-      note:"Your coalition's voters average "+Math.round(iso.others)+"%, theirs "+Math.round(iso.theirs)+"%"}];
+      note:"Your coalition's voters average "+Math.round(iso.others)+"%, theirs "+Math.round(iso.theirs)+"%"},
+    ...(w.eastern?[{id:"idaho", label:"Eastern Oregon wants out", pts:w.eastern*100, items:[],
+      note:"The Greater Idaho scenario: highest as you take office, easing 3% a quarter"}]:[])];
   return {w, pressure:w.heat*100, parts, drift};
 }
 const WALK_LEVEL={calm:["Calm","var(--good)"], watch:["Grumbling","var(--gold)"], risk:["Talk of a walkout","var(--clay)"], high:["Buses idling","var(--bad)"], out:["Walked out","var(--bad)"]};
@@ -28329,7 +28343,7 @@ function walkoutWatchHTML(){
     :o.cool?"They walked out recently and will not try again before "+caucusQ(GAME.walkoutCooldownUntil)+"."
     :o.ignored?"They backed down this round, until "+caucusQ(GAME.walkoutIgnoredUntil)+"."
     :o.held?(o.pr?"The parties on their side hold a third of the Senate or less, so they cannot empty it.":"Too many of their members would stay in their seats, so a walkout cannot deny the quorum.")
-    :w.provoke<WALK_PROVOKE_MIN?"Nothing on the books yet for them to walk out over: your agenda has not pushed far enough past what you inherited."
+    :w.provoke<walkoutProvokeMin()?"Nothing on the books yet for them to walk out over: your agenda has not pushed far enough past what you inherited."
     :w.heat<WALK_HEAT_MIN?"Not angry enough yet to spend half a year out of the building."
     :"";   // possible: the formula above says how likely
   if(w.own||why)h+=`<div class="ww-t">${w.own?"<b>Your own party</b> would do the walking: your agenda has moved far from your mandate. ":""}${why}</div>`;
@@ -39952,7 +39966,7 @@ const SCENARIOS={
     mandWhy:"Choose how large a majority you hold."}
 };
 
-const IDAHO_ALIENATION=16, WALK_IDAHO_HEAT=0.12, DEFICIT_GAP=-2.3;
+const IDAHO_ALIENATION=16, WALK_IDAHO_HEAT=0.34, WALK_IDAHO_FROM=2, DEFICIT_GAP=-2.3;
 function activeScenario(){ let s=null; try{ s=localStorage.getItem("sc_scenario"); }catch(e){} return SCENARIOS[s]?s:""; }
 /* A scenario's push on an indicator, fading by 3% a quarter. */
 function scenIndShift(id){ const s=GAME.scenShift&&GAME.scenShift[id]; return s?s*Math.pow(0.97,GAME.turn):0; }
@@ -40509,7 +40523,14 @@ function titleBegin(scen,slot){
 
 {const tt=document.getElementById("tutToggle"); if(tt){ paintTutToggle();
   tt.addEventListener("click",()=>{ if(GAME.tutorial)tutSkipAll(); else { GAME.tutorial={seen:GAME.tutSeen||{}}; setTimeout(tutPageTip,80); } paintTutToggle(); }); }}
-{const ng=document.getElementById("newGameBtn"); if(ng)ng.addEventListener("click",newGame);}
+{const tb=document.getElementById("titleBtn"); if(tb)tb.addEventListener("click",goTitleScreen);}
+/* Back to the title screen: the game is saved to its slot first, so Load
+   Game picks it up where you left it. */
+function goTitleScreen(){
+  if(!GAME.gameOver&&GAME.turn>0&&!window.SANDBOX){ try{ saveGame(); }catch(e){} }
+  try{ localStorage.removeItem("sc_freshGame"); localStorage.removeItem("sc_applySave"); localStorage.removeItem("sc_nextSeed"); }catch(e){}
+  location.href=location.origin+location.pathname;
+}
 {const ss=document.getElementById("hudSeedStat"), sv=document.getElementById("hudSeed");
  if(ss&&sv&&window.RUN_SEED){ sv.textContent=window.RUN_SEED; ss.addEventListener("click",()=>copySeedLink(sv)); }
  else if(ss){ ss.style.display="none"; }}

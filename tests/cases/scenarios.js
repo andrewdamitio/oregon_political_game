@@ -85,6 +85,9 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(INDICATORS.ruralAlienation.value>base.ra+12&&Math.abs(scenIndShift("ruralAlienation")-IDAHO_ALIENATION)<0.01,"Greater Idaho alienation "+INDICATORS.ruralAlienation.value.toFixed(1)+" against "+base.ra.toFixed(1));
   ok(groupGrudge("rural")<0&&GAME.grudges.some(function(g){ return g.target==="c_Harney"; }),"Greater Idaho does not sour rural voters and the eastern counties");
   var wp=walkoutPressure(); ok(wp.side==="right"&&wp.heat>=WALK_IDAHO_HEAT,"the Republican caucus is no warmer to a walkout: "+JSON.stringify(wp.heat));
+  // and it starts high: the eastern counties alone put it past the line, from the second quarter
+  var wb=walkoutBreakdown(); ok(wp.heat>=0.34&&wp.heat>=WALK_HEAT_MIN&&wb.parts.some(function(p){ return p.id==="idaho"&&p.pts>=33; })&&Math.abs(wb.parts.reduce(function(a,p){ return a+p.pts; },0)-wb.pressure)<0.5,"Greater Idaho does not open with high walkout pressure: "+wp.heat.toFixed(2));
+  var t1=GAME.turn; GAME.turn=2; ok(!walkoutEarly(),"a Greater Idaho walkout waits past the second quarter"); GAME.turn=12; ok(walkoutIdahoHeat()<WALK_IDAHO_HEAT*0.75&&walkoutIdahoHeat()>WALK_IDAHO_HEAT*0.6,"the eastern heat does not ease: "+walkoutIdahoHeat().toFixed(3)); GAME.turn=t1;
   var t0=GAME.turn; GAME.turn=2; var inf=DILEMMAS.greaterIdaho.influence(); GAME.turn=t0; ok(inf>0,"the border question cannot come early: "+inf);
   // the convoys come once, between the third and sixth quarter, whatever you have signed
   var at=idahoConvoyAt(), CB=SITUATIONS.convoyBlockade; GAME.convoyFired={};

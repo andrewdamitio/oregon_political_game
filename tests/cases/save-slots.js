@@ -57,6 +57,13 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
   if(stage==="3"){
     ok(GAME.saveSlot===1&&!shown(),"resuming slot 1 left the game in slot "+GAME.saveSlot);
     hideAll(); GAME.turn=3; saveGame(); ok(saveSlotRead(1).turn===3&&saveSlotRead(2).turn===5,"resumed slot 1 saved elsewhere");
+    // the menu goes back to the title screen, saving the game on the way
+    ok($("#titleBtn")&&/Title screen/.test($("#titleBtn").textContent)&&!$("#newGameBtn"),"the menu has no Title screen item");
+    GAME.turn=4; localStorage.setItem("__slotStage","3t"); keep(); $("#titleBtn").click(); return;
+  }
+  if(stage==="3t"){
+    ok(shown()&&!box("load").disabled&&GAME.turn===0,"the menu did not land on the title screen");
+    ok(saveSlotRead(1).turn===4&&saveSlotRead(2).turn===5,"going to the title screen did not save the game: "+saveSlotRead(1).turn);
     // a new game from the menu with both full asks before the oath
     localStorage.setItem("sc_freshGame","1"); localStorage.setItem("__slotStage","4"); keep(); location.reload(); return;
   }
@@ -64,7 +71,7 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
     ok(shown()&&/Both save slots/.test(panel().textContent),"a new game from the menu does not ask which slot to replace");
     panel().querySelector('[data-rslot="2"]').click(); ok(!shown()&&GAME.saveSlot===2,"replacing slot 2 left the game in slot "+GAME.saveSlot);
     play();
-    saveGame(); ok(saveSlotRead(2).turn===0&&saveSlotRead(1).turn===3,"the replacing game wrote over the wrong slot");
+    saveGame(); ok(saveSlotRead(2).turn===0&&saveSlotRead(1).turn===4,"the replacing game wrote over the wrong slot");
     localStorage.removeItem("__slotStage"); localStorage.removeItem("__slotAcc"); localStorage.removeItem("sc_save"); localStorage.removeItem("sc_save2");
   }
  }catch(e){ out.push("ERR stage "+stage+": "+e.message+" "+(e.stack||"").split("\n")[1]); bad++; }
