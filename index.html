@@ -2967,6 +2967,12 @@
   .resume-card .rs-slots{display:flex;flex-direction:column;gap:8px;margin:14px 0 22px;text-align:left}
   .resume-card .rs-slot{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);background:var(--paper-2)}
   .resume-card .rs-slot.empty{background:none;border-style:dashed;color:var(--muted-3)}
+  #slotModal{z-index:120}
+  #slotModal .slot-card{max-width:520px;width:100%}
+  #slotModal .rs-ask{font-size:14.5px;color:var(--ink);margin-top:6px}
+  #slotModal .rs-slots{margin:14px 0 16px}
+  #slotModal .slot-cancel{width:100%;background:var(--paper-2)!important;color:var(--ink)!important;border:1px solid var(--line)!important;box-shadow:none!important}
+  #slotModal .slot-cancel:hover{border-color:var(--ink)!important}
   .resume-card .rs-slot-t{flex:1;display:flex;flex-direction:column;gap:1px;font-size:13.5px;color:var(--muted-2)}
   .resume-card .rs-slot-t b{font-family:var(--font-display);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-3)}
   .resume-card .rs-slot-t .rs-meta{font-size:15px;font-weight:600;color:var(--ink)}
@@ -27209,7 +27215,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="14.1";
+const GAME_VERSION="14.2";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -27305,6 +27311,7 @@ const VERSION_HISTORY=[
   ["13.9","22 December 2026","The Deficit Session's emergency rebalance always opens your second quarter."],
   ["14.0","22 December 2026","Forming a government says whose seats count: a line under the total lists each invited party and whether it has agreed, and a party that has not is named beside the total with how far short it is. Clicking a party's about link no longer invites or uninvites it."],
   ["14.1","22 December 2026","After the Big One: the Cascadia Subduction Zone ruptures as your second quarter ends, not your first."],
+  ["14.2","22 December 2026","With both save slots in use, the choice of which to replace opens as a popup over the screen you are on, with Cancel to stay there."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -40364,8 +40371,29 @@ try{
   const tm=document.getElementById("titleModal");
   if(_resumedFromSave||GAME.turn>0||(freshChoice&&free)){ if(tm)tm.classList.add("hidden"); document.documentElement.classList.remove("resume-first"); return; }
   _resumePrompted=true;
-  titleScreen(freshChoice?"replace":"home",{scen:GAME.scenario});
+  titleScreen("home");
+  if(freshChoice){ const sc=GAME.scenario||""; slotPickPopup(sc,i=>titleBegin(sc,i)); }
 })();
+/* BOTH SLOTS IN USE: which one the new game replaces, asked in a popup over
+   whatever screen you are on, so Cancel leaves you where you were. */
+function slotPickPopup(scen,onPick){
+  let m=document.getElementById("slotModal");
+  if(!m){ m=document.createElement("div"); m.id="slotModal"; m.className="modal hidden";
+    m.innerHTML='<div class="card resume-card slot-card" id="slotCard"></div>'; document.body.appendChild(m); }
+  const card=m.querySelector("#slotCard");
+  card.innerHTML=`<div class="sectionhdr">${ico('floppy')} Both save slots are in use</div>
+    <div class="rs-ask">Which game should the new ${scen&&SCENARIOS[scen]?SCENARIOS[scen].name+" game":"game"} replace? The game in that slot is lost.</div>
+    <div class="rs-slots">${saveSlotsHTML("replace")}</div>
+    <button class="enactbtn ghost slot-cancel" id="slotCancel">Cancel</button>`;
+  const close=()=>{ m.classList.add("hidden"); document.removeEventListener("keydown",onKey,true); };
+  const onKey=e=>{ if(m.classList.contains("hidden"))return; if(e.key==="Escape"){ e.preventDefault(); e.stopPropagation(); close(); } };
+  card.querySelectorAll("[data-rslot]").forEach(b=>b.onclick=()=>{ close(); onPick(+b.dataset.rslot); });
+  card.querySelector("#slotCancel").onclick=close;
+  m.onclick=e=>{ if(e.target===m)close(); };
+  m.classList.remove("hidden");
+  document.addEventListener("keydown",onKey,true);
+  setTimeout(()=>{ try{ card.querySelector("[data-rslot]").focus({preventScroll:true}); }catch(e){} },30);
+}
 /* THE TITLE SCREEN, the first thing on every page load: New Game, Load
    Game and Play Scenario, each opening its choices underneath. The opening
    screen is already drawn behind it; a game only goes there once it has a
@@ -40377,8 +40405,7 @@ function titleScreen(view,opts){
   document.getElementById("titleHello").hidden=!any;
   document.getElementById("titleLoadSub").textContent=titleLoadSub();
   m.querySelector('[data-title="load"]').disabled=!any;
-  const on=view==="replace"?(opts.scen?"scen":"new"):view;
-  m.querySelectorAll("[data-title]").forEach(b=>b.classList.toggle("selected",b.dataset.title===on));
+  m.querySelectorAll("[data-title]").forEach(b=>b.classList.toggle("selected",b.dataset.title===view));
   m.querySelector(".ts-boxes").classList.toggle("picked",view!=="home");
   // the scenario pages fill the title screen; everything else sits under its boxes
   const page=document.getElementById("titlePage"), paged=view==="scen"||view==="scenOne";
@@ -40386,14 +40413,14 @@ function titleScreen(view,opts){
   page.innerHTML=paged?(view==="scen"?scenListHTML(opts):scenPageHTML(opts.scen,opts)):""; page.hidden=!paged;
   let h="";
   if(view==="load")h=`<div class="ts-h">Your saved games</div><div class="rs-slots">${saveSlotsHTML("load")}</div>`;
-  else if(view==="replace")h=`<div class="ts-h">Both save slots are in use</div><div class="rs-ask">Which game should the new ${opts.scen?SCENARIOS[opts.scen].name+" game":"game"} replace?</div><div class="rs-slots">${saveSlotsHTML("replace")}</div>`;
+
   panel.innerHTML=h; panel.hidden=!h;
   // a game needs a slot: the one asked for, an empty one, or one to replace
-  const withSlot=(scen,slot)=>{ const f=slot||[1,2].find(i=>!saveSlotRead(i)); if(f)return titleBegin(scen,f); titleScreen("replace",{scen}); };
+  const withSlot=(scen,slot)=>{ const f=slot||[1,2].find(i=>!saveSlotRead(i)); if(f)return titleBegin(scen,f); slotPickPopup(scen,i=>titleBegin(scen,i)); };
   m.querySelectorAll("[data-title]").forEach(b=>b.onclick=()=>{ const t=b.dataset.title;
     if(t==="new")withSlot("",0); else if(t==="load"){ if(any)titleScreen("load"); } else titleScreen("scen"); });
   panel.querySelectorAll("[data-rslot]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.rslot;
-    if(view==="replace"){ if(opts.direct&&window._scenPick&&window._scenPick.k===opts.scen)scenGo(i); else titleBegin(opts.scen||"",i); return; }
+
     const sv=saveSlotRead(i); if(!sv)return;
     try{ localStorage.setItem("sc_nextSeed",sv.seed||""); localStorage.setItem("sc_applySave",String(i)); }catch(e){}
     location.href=location.origin+location.pathname; });
@@ -40403,7 +40430,7 @@ function titleScreen(view,opts){
   page.querySelectorAll("[data-tsback]").forEach(b=>b.onclick=e=>{ e.preventDefault(); titleScreen(b.dataset.tsback,{slot:opts.slot||0}); });
   // a scenario's page starts the game itself, its choices made
   page.querySelectorAll("[data-tsplay]").forEach(b=>b.onclick=()=>{ if(!scenReady(b.dataset.tsplay))return;
-    const f=opts.slot||[1,2].find(i=>!saveSlotRead(i)); if(f)return scenGo(f); titleScreen("replace",{scen:b.dataset.tsplay, direct:true}); });
+    const f=opts.slot||[1,2].find(i=>!saveSlotRead(i)); if(f)return scenGo(f); slotPickPopup(b.dataset.tsplay,i=>scenGo(i)); });
   if(view==="scenOne"&&SCENARIOS[opts.scen])scenWire(page,opts.scen);
   m.classList.remove("hidden");
   if(paged){ const g=m.querySelector(".title-screen"); g.scrollTop=0; m.scrollTop=0; }
