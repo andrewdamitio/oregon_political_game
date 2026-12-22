@@ -2197,6 +2197,9 @@
   .coal-tally b{font-family:var(--font-data);font-size:19px;color:var(--clay)}
   .coal-tally.ok b{color:var(--moss)}
   .coal-tally span{color:var(--muted-1);font-size:13.5px}
+  .coal-break{font-size:13px;color:var(--muted-1);margin:-4px 0 8px 11px}
+  .coal-hold{display:flex;gap:9px;align-items:flex-start;margin:4px 0 8px;padding:10px 13px;background:var(--tint-bad);border-left:4px solid var(--clay);border-radius:var(--radius);font-size:14px;line-height:1.5;color:var(--ink)}
+  .coal-hold .ico{width:17px;height:17px;flex:none;color:var(--clay);margin-top:2px}
   .coal-status{margin-top:14px;padding-top:12px;border-top:1px solid var(--rule)}
   .coal-row{margin:9px 0}
   .coal-row.gone{color:var(--muted-2);font-size:13.5px;font-style:italic}
@@ -15989,7 +15992,8 @@ function endSituation(sid,solved){
 function rollEvents(){
   // the CASCADIA seed, which exists so the Big One can be looked at without
   // waiting out a one-in-a-hundred run
-  if((window.QUAKE_SEED||GAME.scenario==="bigOne") && GAME.turn===1 && !GAME._quakeShown && !GAME.activeSituations.cascadiaQuake){
+  // After the Big One: it strikes as your second quarter ends
+  if((window.QUAKE_SEED?GAME.turn===1:GAME.scenario==="bigOne"&&GAME.turn===2) && !GAME._quakeShown && !GAME.activeSituations.cascadiaQuake){
     GAME._quakeShown=true; startSituation("cascadiaQuake"); return;
   }
   // the WALKOUT seed, for the same reason: the other party leaves at once
@@ -17688,7 +17692,7 @@ function drawCoalition(next){
     const lastOut=!on&&GAME.coalPick.length+1>=prOtherSeated().length;
     const head='<div class="coal-h"'+(talks?' data-coal="'+p.id+'"':'')+'><span class="coal-sw" style="background:'+p.col+'"></span>'
       +'<span class="coal-n">'+p.name+' <a class="pf-link pf-about" data-pprof="'+p.id+'">about</a></span><span class="coal-s">'+nS+' seats</span>'
-      +'<span class="coal-btn">'+(!talks?"Won't talk":on?(S.agree?"Agreed ✓ · Uninvite":"Uninvite"):lastOut?"Must stay in opposition":"Invite")+'</span></div>';
+      +'<span class="coal-btn">'+(!talks?"Won't talk":on?(S.agree?"Agreed ✓ · Uninvite":'<span style="color:var(--clay)">Not agreed yet</span> · Uninvite'):lastOut?"Must stay in opposition":"Invite")+'</span></div>';
     if(!talks){
       rows+='<div class="coal-p refuse">'+head+'<div class="coal-trust no">'+(walkedOut.indexOf(p.id)>=0?'They walked out of your government this parliament and will not come back.':'Their voters give you <b>'+tr+'%</b>. Below '+COAL_REFUSE_TRUST+'% they will not talk to you.')+'</div></div>';
       continue;
@@ -17740,14 +17744,19 @@ function drawCoalition(next){
     +'<div class="coal-tally'+(have?' ok':'')+'"><span>Your government</span>'
       +'<b>'+seats+' / '+PR_SEATS+'</b>'
       +'<span>'+(have?("a majority, with "+(seats-LEGIS.majH)+" to spare"):("still "+(LEGIS.majH-seats)+" short of "+LEGIS.majH))+'</span></div>'
+    // whose seats count: yours, and each invited party's once it has agreed
+    +(GAME.coalPick.length?'<div class="coal-break">'+[prParty(mine).short+' '+own].concat(GAME.coalPick.map(p=>prParty(p).short+' '+(c[p]||0)+(agreeing.indexOf(p)>=0?' ✓':', not agreed yet'))).join(' · ')+'</div>':'')
+    +(holdouts.length?'<div class="coal-hold">'+ico('warning')+'<span>'+holdouts.map(p=>{ const S=coalSupport(p,coalOfferIds(p),GAME.coalPick);
+        return '<b>'+prParty(p).short+'</b> ('+(c[p]||0)+' seats, '+(S.redOk?'support '+sg(S.total):'its must-have is missing')+')'; }).join(' and ')
+      +(holdouts.length===1?' has not agreed to its offer, so its seats do not count yet.':' have not agreed to their offers, so their seats do not count yet.')
+      +' A party signs once its support reaches 0 with its must-have included: add terms to its offer below.</span></div>':'')
     // The button sits with the tally it depends on, above the benches.
     +(must?'<div class="coal-btns"><button class="enactbtn coal-concede" id="coalConcede" style="margin-top:10px" title="Ends the game: the Senate chooses another governor">Concede ▸</button>':'')
     +'<button class="enactbtn" id="coalGo" style="margin-top:10px"'+(must&&!have?' disabled':'')+'>'
       +(have?(agreeing.length?'Form a government with '+agreeing.map(p=>prParty(p).short).join(" and ")+(bonus?' (◈'+bonus+')':'')+' ▸':'Govern alone with your majority ▸')
            :(must?'Form a government: '+(LEGIS.majH-seats)+' more seats needed':GAME._coalReshuffle&&agreeing.length?'Govern without a majority, with '+agreeing.map(p=>prParty(p).short).join(" and ")+' ▸':'Govern as a minority ▸'))+'</button>'
     +(must?'</div>':'')
-    +(holdouts.length?'<div class="fnote" style="margin-top:6px;color:var(--clay)">'+holdouts.map(p=>prParty(p).short).join(" and ")
-      +(holdouts.length===1?" has not agreed, so its seats do not count yet.":" have not agreed, so their seats do not count yet.")+'</div>':'')
+
     +(must?'<div class="fnote" style="margin-top:6px;color:'+(have?'var(--muted-1)':'var(--clay)')+'">The Senate chooses the governor. Form a government of '+LEGIS.majH+' to stay in office, or concede and it passes to someone else.</div>':have?'':(must
       ? ''
       : '<div class="fnote" style="margin-top:6px;color:var(--clay)">You can refuse to deal. A minority governor keeps the veto and the executive order and passes almost nothing else.</div>'))
@@ -17764,6 +17773,7 @@ function drawCoalition(next){
   modal.classList.remove("hidden");
   modal.scrollTop=keep[0]; card.scrollTop=keep[1];
   card.querySelectorAll('[data-coal]').forEach(el=>el.addEventListener('click',e=>{
+    if(e.target.closest("[data-pprof]"))return;   // "about" opens the party, it does not invite or uninvite it
     const id=e.currentTarget.dataset.coal;
     const i=GAME.coalPick.indexOf(id);
     if(i>=0)GAME.coalPick.splice(i,1);
@@ -27199,7 +27209,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="13.9";
+const GAME_VERSION="14.1";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -27293,6 +27303,8 @@ const VERSION_HISTORY=[
   ["13.7","22 December 2026","In coalition talks each term says what it is: an agency appointment, a commission appointment or a committee chair. A partner's pledged law still to pass stands out in its agreement, with Go to the law beside it."],
   ["13.8","22 December 2026","A scenario's figures are compared against the base case."],
   ["13.9","22 December 2026","The Deficit Session's emergency rebalance always opens your second quarter."],
+  ["14.0","22 December 2026","Forming a government says whose seats count: a line under the total lists each invited party and whether it has agreed, and a party that has not is named beside the total with how far short it is. Clicking a party's about link no longer invites or uninvites it."],
+  ["14.1","22 December 2026","After the Big One: the Cascadia Subduction Zone ruptures as your second quarter ends, not your first."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -39978,8 +39990,8 @@ const SCENARIOS={
     blurb:"Proportional representation is already law, and the Senate also chooses the governor. Oregon elects one Senate of 100 by party vote share, no party wins a majority of it, and you form a coalition before you can govern. You hold office while it holds a majority: if it falls apart, you need a new one or you are out."},
   deficit:{name:"The Deficit Session", tag:"A $2B hole, empty reserves",
     blurb:"A budget hole of more than $2B a year, with the Rainy Day Fund and the Education Stability Fund all but empty and the Structural Deficit Crisis already under way. The legislature calls an emergency rebalance as your first quarter ends, so your second opens on the cuts and revenue that close the gap."},
-  bigOne:{name:"After the Big One", tag:"Cascadia in quarter one",
-    blurb:"The Cascadia Subduction Zone ruptures as your first quarter ends. The rest of the term is a rebuild."},
+  bigOne:{name:"After the Big One", tag:"Cascadia in quarter two",
+    blurb:"The Cascadia Subduction Zone ruptures as your second quarter ends. The rest of the term is a rebuild."},
   idaho:{name:"Greater Idaho", tag:"Eastern Oregon wants out",
     blurb:"Rural alienation is at its peak. Eastern counties are voting to leave for Idaho, rural and timber voters start well behind you, and a Republican minority is quick to walk out over a bill it hates.",
     // the story is a Democratic Salem the east wants out of
@@ -40012,7 +40024,7 @@ function applyScenario(){
     INDICATORS.ruralAlienation.value=INDICATORS.ruralAlienation.derive();
     GAME.log.push(ico('tractor')+" Eastern Oregon's counties are voting to leave for Idaho. Rural alienation stands at "+Math.round(INDICATORS.ruralAlienation.value)+".");
   } else if(id==="bigOne"){
-    GAME.log.push(ico('warning')+" This Oregon is about to meet the Big One: the Cascadia Subduction Zone ruptures as your first quarter ends.");
+    GAME.log.push(ico('warning')+" This Oregon is about to meet the Big One: the Cascadia Subduction Zone ruptures as your second quarter ends.");
   }
 }
 /* The seats each party opened on before this was a choice, so leaving the

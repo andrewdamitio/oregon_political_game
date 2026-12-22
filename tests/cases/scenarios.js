@@ -81,6 +81,12 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   coalReshuffle(function(){}); ok(!coalMenu("centre").some(function(d){ return d.kind==="pledge"; }),"a mid-term reshuffle offers pledges");
   GAME._coalReshuffle=null; GAME.coalPick=null; GAME.coalOffer=null; shut();
   scen("legisChooses","conservative"); ok(GAME.prMode&&GAME.prGovMode==="parliament"&&prMyParty()==="gop"&&vis("coalitionModal"),"The Legislature Chooses is not a parliament");
+  // the talks say whose seats count, and reading about a party does not invite or uninvite it
+  var cc=$("#coalitionCard"); GAME.coalPick=[]; drawCoalition(); cc.querySelector("[data-coal=\"centre\"]").click(); cc.querySelector("[data-coal=\"centre\"] [data-pprof]").click(); shut(); $("#coalitionModal").classList.remove("hidden");
+  ok(GAME.coalPick.indexOf("centre")>=0,"the about link uninvites the party");
+  var agreed=coalSupport("centre",coalOfferIds("centre"),GAME.coalPick).agree;
+  ok(/Oregon Forward/.test(cc.querySelector(".coal-break").textContent)&&(agreed?!cc.querySelector(".coal-hold"):/Oregon Forward.*has not agreed/.test(cc.querySelector(".coal-hold").textContent)),"the talks do not say whose seats count");
+  GAME.coalPick=null; GAME.coalOffer=null; shut();
   today(); document.querySelectorAll("[data-start]")[0].click(); document.querySelectorAll("[data-mandate]")[0].click(); ok(!GAME.prMode&&LEGIS.house===60&&!$(".mandrow").classList.contains("locked")&&!$("#welcomeGo").disabled,"leaving PR does not give the districts back");
 
   // --- Greater Idaho
@@ -102,10 +108,11 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.situationAge.convoyBlockade=1; ok(CB.clear(),"the border convoy does not go home after a quarter");
   delete GAME.situationAge.convoyBlockade; GAME.convoyFired={}; GAME._convoyBorder=false; GAME.turn=t0;
 
-  // --- After the Big One: take office and the quake comes as the first quarter ends
+  // --- After the Big One: take office and the quake comes as the second quarter ends
   scen("bigOne","liberal","majority"); shut();
   ok(GAME.scenario==="bigOne"&&/Big One/.test(GAME.log.join(" ")),"After the Big One does not say so");
-  GAME.turn=1; rollEvents(); ok(GAME.activeSituations.cascadiaQuake,"Cascadia did not strike as the first quarter ended");
+  GAME.turn=1; rollEvents(); ok(!GAME.activeSituations.cascadiaQuake,"Cascadia struck as the first quarter ended");
+  GAME.turn=2; rollEvents(); ok(GAME.activeSituations.cascadiaQuake,"Cascadia did not strike as the second quarter ended");
   GAME.turn=0;
 
   // --- the save names the scenario, and a PR game resumed keeps its Senate of 100
