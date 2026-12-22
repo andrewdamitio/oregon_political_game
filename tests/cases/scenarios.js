@@ -187,8 +187,11 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // --- the credit rating, in today's Oregon: AA+ to start, and it follows its score slowly
   today(); var CR=creditState(), lastLog=function(){ return GAME.log.slice(-3).join(" "); };
   ok(CR.r===CREDIT_START&&CREDIT_LADDER[CR.r]==="AA+"&&creditImplied()===CREDIT_START&&CR.outlook==="stable","today's Oregon does not open at a stable AA+: score "+creditScore().toFixed(1));
-  renderBudget(); var cc=document.querySelector(".credit-card");
-  ok(cc&&/Credit Rating/.test(cc.textContent)&&cc.querySelectorAll(".credit-f").length===6&&/Next review/.test(cc.textContent),"the State Budget page has no credit card with its six factors");
+  // its own tab on the budget page, opened from the tab or the rating tile
+  window._budgetTab="budget"; currentView="budget"; detailKey=null; render(); ok(!document.querySelector(".cr-panel")&&document.querySelectorAll('[data-btab="credit"]').length===2,"the credit rating is not a tab of its own, with a tile that opens it");
+  document.querySelector('.mcard.cr-tile').click(); var cc=document.querySelector(".cr-panel");
+  ok(window._budgetTab==="credit"&&cc&&/AA\+/.test(cc.querySelector(".cr-badge-v").textContent)&&cc.querySelectorAll(".cr-f").length===6&&cc.querySelectorAll(".cr-rung").length===10&&cc.querySelector(".cr-rung.cr-on")&&/Next review/.test(cc.textContent),"the Credit Rating tab does not show the rating, the ladder and the six factors");
+  window._budgetTab="budget";
   // a rating above its score: negative outlook first, and the cut waits for a review two quarters on
   GAME.turn=1; CR.r=0; creditTick(); ok(CR.outlook==="negative"&&CR.r===0&&/negative outlook/.test(lastLog()),"a score below the rating does not bring a negative outlook");
   GAME.turn=2; creditTick(); ok(CR.r===0,"the rating was cut outside a review");

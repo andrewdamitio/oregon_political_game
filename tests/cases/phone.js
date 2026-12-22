@@ -15,6 +15,7 @@ setTimeout(function(){ var out=[], W=window.innerWidth;
   var wm=document.getElementById("welcomeModal"); if(wm&&wm.classList.contains("hidden"))showWelcome(function(){}); scan("opening screen",wm);
   hide();
   ["board","policies","caucus","execorders","appointments","voters","budget","camphq","compass","countymap"].forEach(function(v){ currentView=v; detailKey=null; render(); scan("view "+v); });
+  ["funds","credit"].forEach(function(t){ currentView="budget"; window._budgetTab=t; render(); scan("budget tab "+t); }); window._budgetTab="budget";
   ["p_charterSchools","p_stateSchoolFund","a_corrections","m_gdp","i_localAutonomy","v_renters"].forEach(function(d){ currentView="detail"; detailKey=d; render(); scan("page "+d); });
   // a vote screen
   var key="p_charterSchools", o=snapshotFor(key); POLICIES.charterSchools.tierIndex=3; showPendingFloor(key,o,snapshotFor(key),function(){}); scan("vote screen",document.getElementById("floorModal")); hide(); GAME.pendingFloorChange=null; restoreFrom(key,o);
