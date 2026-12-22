@@ -7,13 +7,23 @@ setTimeout(function(){ var out=[], bad=0, n=0;
  var $=function(s){ return document.querySelector(s); };
  var titleUp=function(){ return !$("#titleModal").classList.contains("hidden"); };
  var back=function(){ if(!titleUp())$("#welcomeBack").click(); };
- var scen=function(k){ back(); $('[data-title="scen"]').click(); $('[data-tscen="'+k+'"]').click(); };
+ var scen=function(k){ back(); $('[data-title="scen"]').click(); $('#titlePage [data-tscen="'+k+'"]').click(); $('#titlePage [data-tsplay]').click(); };
  var today=function(){ back(); $('[data-title="new"]').click(); };
  try{
   var base={bal:budgetBalance().balance, ra:INDICATORS.ruralAlienation.derive(), rainy:GAME.rainyDay};
   ok(GAME.scenario===""&&base.rainy>1.5&&base.bal>-1.8,"today's Oregon is not the default: "+GAME.scenario+" "+base.bal.toFixed(2));
   ok(titleUp(),"the page does not open on the title screen");
-  $('[data-title="scen"]').click(); ok(document.querySelectorAll("#titlePanel [data-tscen]").length===5,"Play Scenario does not offer five scenarios");
+  $('[data-title="scen"]').click(); ok(document.querySelectorAll("#titlePage [data-tscen]").length===5&&$(".title-screen").classList.contains("paged"),"Play Scenario does not open a page of five scenarios");
+  // each scenario has its own page: the legislature, where it starts against today's Oregon, and its drawing if it has one
+  var page=function(k){ $('#titlePage [data-tsback="scen"]')&&$('#titlePage [data-tsback="scen"]').click(); $('#titlePage [data-tscen="'+k+'"]').click(); return $("#titlePage"); };
+  var pd=page("deficit"), diff=function(p){ return [].map.call(p.querySelectorAll(".ts-stats tr.diff td:first-child"),function(x){ return x.textContent; }).join("|"); };
+  ok(pd.querySelectorAll(".ts-stats tbody tr").length===6&&/Budget balance/.test(diff(pd))&&/Rainy Day/.test(diff(pd))&&!pd.querySelector(".ts-art")&&pd.querySelector('[data-tsplay="deficit"]'),"the Deficit Session page: "+diff(pd));
+  var pb=page("bigOne"); ok(pb.querySelector(".ts-art svg.quake-map")&&/House of 60/.test(pb.textContent),"After the Big One has no Cascadia drawing or no districts");
+  var pi=page("idaho"); ok(pi.querySelector('.ts-art img[src*="convoy"]')&&/Rural alienation/.test(diff(pi)),"Greater Idaho has no convoy drawing, or its alienation does not differ: "+diff(pi));
+  var pp=page("propOregon"); ok(/One Senate of 100/.test(pp.textContent)&&!pp.querySelector(".ts-art"),"Proportional Oregon does not describe its Senate");
+  var pl=page("legisChooses"); ok(/chooses the governor/.test(pl.textContent),"The Legislature Chooses does not say who chooses the governor");
+  $('#titlePage [data-tsback="scen"]').click(); $('#titlePage [data-tsback="home"]').click(); ok(!$(".title-screen").classList.contains("paged"),"the scenario pages do not go back to the title screen");
+  $('[data-title="new"]').click();
   document.querySelectorAll("[data-start]")[0].click(); document.querySelectorAll("[data-mandate]")[0].click();
 
   // --- The Deficit Session

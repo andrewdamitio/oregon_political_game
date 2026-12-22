@@ -110,7 +110,7 @@ const CASES=[
     const t=result((await chrome(b+"/"+build("committees.js","committees.html")+"?seed=MVY8TEST",{budget:60000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/committee checks.*/)||["no result"])[0]}; }},
-  {name:"scenarios", about:"the five scenarios on the title screen start the world they promise, New Game undoes them, and a PR game resumes with its one Senate", run:async b=>{
+  {name:"scenarios", about:"Play Scenario's pages, and the five scenarios start the world they promise, New Game undoes them, and a PR game resumes with its one Senate", run:async b=>{
     const t=result((await chrome(b+"/"+build("scenarios.js","scenarios.html")+"?seed=MVY8TEST",{budget:60000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/scenario checks.*/)||["no result"])[0]}; }},

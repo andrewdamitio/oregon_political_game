@@ -37,7 +37,8 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
     ok(panel().querySelectorAll("[data-rslot]").length===1&&/Empty/.test(panel().textContent)&&/Term 1/.test(panel().textContent),"Load does not show one save and one empty slot");
     ok(panel().querySelector('[data-rnew="2"]')&&panel().querySelector('[data-rscen="2"]'),"the empty slot cannot be chosen");
     panel().querySelector('[data-rscen="2"]').click();
-    ok(/slot 2/.test(panel().textContent)&&panel().querySelectorAll("[data-tscen]").length===5&&box("scen").classList.contains("selected"),"a scenario for the empty slot does not open the five scenarios");
+    var pg=$("#titlePage"); ok(!pg.hidden&&/slot 2/.test(pg.textContent)&&pg.querySelectorAll("[data-tscen]").length===5,"a scenario for the empty slot does not open the five scenarios");
+    pg.querySelector('[data-tsback="home"]').click(); ok(pg.hidden&&!$(".title-screen").classList.contains("paged"),"the scenario page does not go back to the title screen");
     box("load").click(); panel().querySelector('[data-rnew="2"]').click();
     ok(!shown()&&GAME.saveSlot===2,"starting in the empty slot left the game in slot "+GAME.saveSlot);
     play();
@@ -48,7 +49,7 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
     // both full: two Resume rows; New Game and a scenario both ask which to replace
     box("load").click(); ok(panel().querySelectorAll("[data-rslot]").length===2&&/Resume/.test(panel().querySelector("[data-rslot]").textContent),"Load does not offer both saves");
     box("new").click(); ok(shown()&&/Both save slots/.test(panel().textContent)&&/Replace/.test(panel().querySelector("[data-rslot]").textContent),"New Game does not ask which to replace");
-    box("scen").click(); panel().querySelector('[data-tscen="idaho"]').click();
+    box("scen").click(); $('#titlePage [data-tscen="idaho"]').click(); $('#titlePage [data-tsplay]').click();
     ok(shown()&&/Greater Idaho/.test(panel().textContent)&&/Replace/.test(panel().querySelector("[data-rslot]").textContent),"a scenario with both slots full does not ask which to replace");
     box("load").click(); ok(/Resume/.test(panel().querySelector("[data-rslot]").textContent),"Load does not go back to the saves");
     keep(); localStorage.setItem("__slotStage","3"); panel().querySelector('[data-rslot="1"]').click(); return;   // resume the older save in slot 1
