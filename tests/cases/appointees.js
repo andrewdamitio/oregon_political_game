@@ -1,0 +1,80 @@
+// Appointees and your legislators, by ideology: members judge an appointee
+// by their own views on what the post runs, the appointee's position read off
+// the ideology of the group they come from. Confirming one moves them by how
+// far they agree; removing one early moves them the other way, harder.
+window.addEventListener("error",function(e){ window.__terr=(window.__terr||[]).concat(e.message+" @"+e.lineno); });
+setTimeout(function(){ var out=[], bad=0, n=0;
+ var ok=function(x,why){ n++; if(!x){ bad++; out.push("BAD "+why); } };
+ var hide=function(){ document.querySelectorAll(".modal").forEach(function(m){ m.classList.add("hidden"); }); };
+ var near=function(a,b){ return Math.abs(a-b)<0.02; };
+ try{
+  document.querySelectorAll("[data-start]")[0].click(); document.querySelectorAll("[data-mandate]")[0].click(); document.getElementById("welcomeGo").click(); hide();
+  caucusSync(); GAME.capital=80;
+
+  // --- where an appointee stands, from their group's ideology
+  ok(apptIssuePos("conservative","crime")===-1&&apptIssuePos("liberal","climate")===1&&Math.abs(apptIssuePos("moderate","crime"))<0.2,"positions: conservative on crime "+apptIssuePos("conservative","crime")+", liberal on climate "+apptIssuePos("liberal","climate"));
+  ok(Object.keys(APPT_POST_ISSUES).every(function(p){ return APPT_POSTS[p]&&APPT_POST_ISSUES[p].every(function(x){ return ISSUES[x[0]]&&ISSUE_AXES[x[0]]; }); })&&Object.keys(APPT_POSTS).every(function(p){ return APPT_POST_ISSUES[p]; }),"a post has no issues, or an issue no axes");
+
+  // --- by views, not by group: a reformer and a tough-on-crime member split over a conservative at Corrections
+  var keys=Object.keys(GAME.caucus.m).filter(function(k){ return GAME.caucus.m[k].p==="mine"; });
+  var ka=keys[0], kb=keys[1], a=GAME.caucus.m[ka], b=GAME.caucus.m[kb], va=a.v.crime, vb=b.v.crime;
+  a.v.crime={pos:1,int:1}; b.v.crime={pos:-0.6,int:1};
+  ok(caucusApptViewOf(a,"conservative","corrections")===-1&&near(caucusApptViewOf(b,"conservative","corrections"),0.6),"views of a conservative at Corrections: "+caucusApptViewOf(a,"conservative","corrections")+", "+caucusApptViewOf(b,"conservative","corrections"));
+  var t=caucusApptTies("conservative",null,"yours","corrections");
+  ok(t.angered.indexOf(ka)>=0&&t.pleased.indexOf(kb)>=0&&t.on==="crime","the reformer is not angered or the tough-on-crime member not pleased");
+  ok(/Judged on crime/.test(caucusTiesHTML(t,"yours"))&&/strongly/.test(caucusTiesHTML(t,"yours")),"the ties line does not say what they judge or how strongly: "+caucusTiesHTML(t,"yours"));
+  a.v.crime={pos:1,int:0.5};
+  ok(near(caucusApptViewOf(a,"conservative","corrections"),-0.5),"a member who cares less reacts less: "+caucusApptViewOf(a,"conservative","corrections"));
+  ok(caucusApptViewOf(a,"moderate","corrections")>-APPT_LIKE,"a moderate angers a reformer");
+  a.v.crime=va; b.v.crime=vb;
+
+  // --- the confirmation lands by how far each member agrees
+  // a removable post, and a group from its pool that some of your members strongly agree with
+  var pid=null, grp=null, fans=[];
+  Object.keys(APPT_POSTS).filter(apptCanRemove).some(function(p){ return APPT_POSTS[p].pool.some(function(g){
+    var fs=keys.filter(function(k){ return caucusApptViewOf(GAME.caucus.m[k],g,p)>=APPT_STRONG; });
+    if(fs.length){ pid=p; grp=g; fans=fs; return true; } return false; }); });
+  ok(!!pid,"no removable post with a group your members strongly agree with");
+  out.push("  using "+pid+" ("+apptPostIssueWords(pid)+"), a "+grp+" pick: "+fans.length+" strong fans");
+  var foes=keys.filter(function(k){ return caucusApptViewOf(GAME.caucus.m[k],grp,pid)<=-APPT_LIKE; });
+  var f=GAME.caucus.m[fans[0]], L0=f.L, rf=caucusApptViewOf(f,grp,pid);
+  GAME.appointments[pid]={name:"Test Appointee", trait:"safePick", group:grp, foe:null, side:"yours", loyalty:0.5, since:GAME.turn, term:GAME.turn+12};
+  caucusApptLanded(pid);
+  ok(near(f.L-L0,rf*1.5),"a fan's loyalty moved "+(f.L-L0).toFixed(2)+" on confirmation, for a view of "+rf);
+  ok(caucusHist(f).some(function(x){ return /You appointed Test Appointee/.test(x.nm)&&x.now>0; }),"the fan's record does not name the appointment");
+  var parts=caucusTargetParts(f,fans[0]).map(function(p){ return p[0]; });
+  ok(parts.indexOf("Appointees who share their politics")>=0,"the fan's loyalty does not list the appointee: "+parts.join("; "));
+
+  // --- removing them early: fans resent it, more than the appointment pleased them; foes welcome it
+  GAME.turn=Math.max(GAME.turn,1);
+  var L1=f.L, g1=f.g||0, eff=caucusApptRemoveEffects(pid,GAME.appointments[pid]);
+  ok(eff.resent.some(function(x){ return x[0]===fans[0]; })&&eff.resent.length>=fans.length,"the removal preview does not count the fans: "+eff.resent.length);
+  var foe=foes.length?GAME.caucus.m[foes[0]]:null, Lf=foe?foe.L:0, rfo=foe?caucusApptViewOf(foe,grp,pid):0;
+  ok(!foes.length||eff.welcome.some(function(x){ return x[0]===foes[0]; }),"the removal preview does not count those who disagree");
+  openApptPanel(pid);
+  ok(/Removing them/.test(document.getElementById("apptPanelCard").innerHTML)&&/would resent it/.test(document.getElementById("apptPanelCard").innerHTML),"the appointee panel does not say who would resent the removal");
+  hide(); var logN=GAME.log.length;
+  ok(apptRemove(pid),"the removal did not go through");
+  ok(near(f.L-L1,-rf*APPT_RM_RESENT)&&(f.g||0)<g1,"a fan's loyalty moved "+(f.L-L1).toFixed(2)+" on removal, for a view of "+rf);
+  ok(Math.abs(f.L-L1)>Math.abs(rf*1.5),"the removal does not hurt more than the appointment pleased");
+  ok(!foe||near(foe.L-Lf,-rfo*APPT_RM_WELCOME),"a member who disagreed moved "+(foe?(foe.L-Lf).toFixed(2):"")+" on removal");
+  ok(caucusHist(f).some(function(x){ return /You removed Test Appointee/.test(x.nm)&&x.now<0; }),"the fan's record does not name the removal");
+  ok(GAME.log.slice(logN).some(function(l){ return /Removing Test Appointee: \d+ of your members resent it/.test(l); }),"no log line for the removal");
+
+  // --- holdovers: nobody in the first year, half after
+  var h={name:"Old Hand", group:grp, side:"sitting"}, T=GAME.turn;
+  GAME.turn=2; var e1=caucusApptRemoveEffects(pid,h);
+  GAME.turn=6; var e2=caucusApptRemoveEffects(pid,h), full=caucusApptRemoveEffects(pid,{name:"x",group:grp,side:"yours"});
+  GAME.turn=T;
+  ok(!e1.resent.length&&!e1.welcome.length,"clearing a holdover in the first year moves somebody");
+  ok(e2.resent.length===full.resent.length&&e2.resent.every(function(x,i){ return near(x[1],full.resent[i][1]*0.5); }),"a holdover after the first year does not count half");
+
+  // --- the faction lists offer chairs by politics, with a group to draw from
+  var html=caucusApptListsHTML(fans.slice(0,4),[],"mine","they");
+  var tags=(html.match(/data-cgroups="([^"]+)"/g)||[]).map(function(s){ return s.slice(14,-1); });
+  ok(tags.every(function(x){ var g=x.split("|")[0]; return SIMULANTS[g]; }),"a chair offers no group to draw from: "+tags.join(" "));
+ }catch(e){ out.push("ERR "+e.message+" "+(e.stack||"").split("\n")[1]); bad++; }
+ out.push("appointee checks: "+n+", problems: "+bad);
+ out.push("errors: "+JSON.stringify(window.__terr||[]));
+ var t2=document.createElement("textarea"); t2.id="__dom"; t2.textContent=out.join("\n"); document.body.appendChild(t2);
+},3000);

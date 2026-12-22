@@ -114,6 +114,10 @@ const CASES=[
     const t=result((await chrome(b+"/"+build("exec-orders.js","execorders.html")+"?seed=MVY8TEST",{budget:30000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/executive order checks.*/)||["no result"])[0]}; }},
+  {name:"appointees", about:"your legislators judge an appointee by their own views on what the post runs, at confirmation and harder when you remove one early",  run:async b=>{
+    const t=result((await chrome(b+"/"+build("appointees.js","appointees.html")+"?seed=MVY8TEST",{budget:30000})).out)||"";
+    const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
+    return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/appointee checks.*/)||["no result"])[0]}; }},
   {name:"scenarios", about:"Play Scenario's seven pages hold their choices and start the game, the Downturn and Blackout Winter open in their crises, Greater Idaho is a Democratic start, PR talks lock pledges onto the platform, Greater Idaho holds a county vote each May, federal aid follows the quake and the Downturn stimulus runs six quarters, the Preparedness Act builds up, a heat dome brings Blackout Winter's blackouts back, the PR scenarios add no rural alienation, the credit rating follows its score through outlooks and reviews, and a PR game resumes with its one Senate", run:async b=>{
     const t=result((await chrome(b+"/"+build("scenarios.js","scenarios.html")+"?seed=MVY8TEST",{budget:60000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));

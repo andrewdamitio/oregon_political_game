@@ -9322,6 +9322,7 @@ function apptRemove(postId){
   const cost=apptRemoveCost(postId);
   if(!window.SANDBOX && GAME.capital<cost)return false;
   GAME.capital=clamp(GAME.capital-cost,0,CAPITAL_MAX);
+  if(typeof caucusApptRemoved==="function")caucusApptRemoved(postId,h);
   delete GAME.appointments[postId];
   GAME.log.push(ico('ban')+" "+h.name+" removed from "+APPT_POSTS[postId].name+" — "+(POLICIES.cabinetGovernment?"the department answers to you":"a resignation arranged"));
   render(); return true;
@@ -26323,63 +26324,130 @@ function caucusMakeup(row,n){
     const over=row[1][k]-(S.size||0); if(over>=0.06)out.push({b, name:S.name, share:row[1][k], over}); }
   return out.sort((a,b)=>b.over-a.over).slice(0,n||4);
 }
-/* How one appointee lands in one district: +1 pleased, -1 angered, 0
-   neither. A district holding both the appointee's group and its rival goes
-   with whichever of the two it has more of, so nobody is both at once. Your
-   members are not pleased by the other party's pick, and only your own
-   members hold the rival group against you. */
-function caucusApptVerdict(m,mk,a){
-  const gOn=a.group&&(m.p==="mine"?a.side!=="opposition":true), fOn=a.foe&&m.p==="mine";
-  const g=gOn?mk.find(x=>x.b===a.group):null, f=fOn?mk.find(x=>x.b===a.foe):null;
-  if(g&&f)return g.over>=f.over?1:-1;
-  return g?1:f?-1:0;
+/* APPOINTEES BY IDEOLOGY. Members judge an appointee by their politics on
+   what the post runs: Corrections is crime, DEQ is climate, Forestry is
+   forests. The appointee's position on each issue is read off the ideology of
+   the group they come from, on the same four axes the voter groups carry
+   (positive is right): a conservative at Corrections is tough on crime, a
+   liberal at DEQ is for climate action, a moderate is near the middle of
+   everything. A member's reaction is their own position on each issue,
+   weighted by how much they care, against the appointee's: -1 to 1. */
+const APPT_POST_ISSUES={
+  oha:[["taxes",0.5],["abortion",0.4]], dhs:[["homeless",0.5],["taxes",0.5]], ode:[["schools",1]],
+  odot:[["transit",1]], deq:[["climate",1],["business",0.4]], forestry:[["forests",1]], corrections:[["crime",1]],
+  ohcs:[["homeless",0.6],["rent",0.6]], puc1:[["climate",0.7],["business",0.4]], puc2:[["climate",0.7],["business",0.4]],
+  puc3:[["climate",0.7],["business",0.4]], bizOregon:[["business",0.8],["taxes",0.4]], oprd:[["forests",0.6]],
+  hecc:[["schools",0.6]], das:[["labor",0.7],["taxes",0.4]], odfw:[["forests",0.8]], olcc:[["business",0.6],["crime",0.3]],
+  lottery:[["business",0.5]]
+};
+/* Each issue on the ideology axes, positive is the conservative side. */
+const ISSUE_AXES={crime:{social:1}, immigration:{social:1}, abortion:{social:1}, guns:{social:1},
+  climate:{environment:1}, forests:{environment:1}, transit:{environment:0.6,govSize:0.4},
+  schools:{social:0.5,govSize:0.5}, homeless:{social:0.5,economic:0.5}, rent:{economic:1}, labor:{economic:1},
+  business:{economic:0.6,govSize:0.4}, taxes:{economic:0.5,govSize:0.5}, housing:{social:0.5,govSize:0.5}};
+// a group 0.6 from the middle on an axis is at the end of the issue
+const APPT_IDEO_SCALE=0.6;
+// how strongly a member must agree or disagree to be pleased or angered at
+// all, and to feel it strongly. A member who does not much care about what
+// the post runs tops out near 0.5, so the strong ones are those who care.
+const APPT_LIKE=0.2, APPT_STRONG=0.6;
+/* Where a group's appointee stands on an issue: 1 progressive, -1 conservative. */
+function apptIssuePos(group,i){
+  const io=SIMULANTS[group]&&SIMULANTS[group].ideology, ax=ISSUE_AXES[i]; if(!io||!ax)return 0;
+  let s=0; for(const k in ax)s+=ax[k]*(io[k]||0);
+  return clamp(-s/APPT_IDEO_SCALE,-1,1);
 }
-/* Appointees from the groups a district is made of please its member. */
+/* The issues a post runs, by name: "crime", "climate and business rules". */
+function apptPostIssueWords(pid){
+  const l=(APPT_POST_ISSUES[pid]||[]).map(([i])=>ISSUES[i].name.toLowerCase());
+  return l.length>1?l.slice(0,-1).join(", ")+" and "+l[l.length-1]:(l[0]||"");
+}
+/* One member's view of an appointee from this group in this post. */
+function caucusApptViewOf(m,group,pid){
+  const list=APPT_POST_ISSUES[pid]; if(!list||!m||!m.v||!group)return 0;
+  let r=0, tw=0; for(const [i,w] of list){ tw+=w; const v=m.v[i]; if(v)r+=w*v.int*v.pos*apptIssuePos(group,i); }
+  return clamp(tw?r/tw:0,-1,1);
+}
+/* Appointees whose politics a member shares please them; those they
+   disagree with anger them. A holdover was nobody's choice. */
 function caucusApptSplit(m,row){
-  const mk=caucusMakeup(row,6); let b=0, f=0;
+  let b=0, f=0;
   const sore=m.p==="mine"&&(!!m.f||(m.L!=null&&m.L<caucusAngryAt()));
   for(const pid in (GAME.appointments||{})){ const a=GAME.appointments[pid];
-    if(!a||a.side==="sitting")continue;          // a holdover was nobody's choice
-    const v=caucusApptVerdict(m,mk,a);
+    if(!a||a.side==="sitting")continue;
+    const r=caucusApptViewOf(m,a.group,pid), k=Math.min(1,Math.abs(r)/APPT_STRONG);
     // an angry member, or one in a faction, is watching who you appoint
-    if(v>0)b+= m.p==="mine" ? (sore?5:3) : (a.side==="opposition"?5:1);
-    if(v<0)f+=3; }
-  return [Math.min(m.p==="mine"?(sore?14:9):10,b), -Math.min(9,f)];
+    if(r>=APPT_LIKE){ if(m.p==="mine")b+=(sore?2.5:1.5)*k; else if(a.side==="opposition")b+=3*k; }
+    if(r<=-APPT_LIKE&&m.p==="mine")f+=1.5*k; }
+  return [+Math.min(m.p==="mine"?(sore?10:6):8,b).toFixed(1), -(+Math.min(6,f).toFixed(1))];
 }
-/* Who a nominee or appointee pleases and angers, and which factions line
-   up behind or against them. */
-function caucusApptTies(group,foe,side){
-  const out={pleased:[],angered:[],facFor:[],facAgainst:[]};
-  if(prOn()||!GAME.caucus||side==="sitting")return out;
+/* Who a nominee or appointee pleases and angers, and which factions line up
+   behind or against them. Your own pick pleases your members who share their
+   politics on what the post runs; a pick from the other party courts theirs.
+   Your members who disagree are angered either way. */
+function caucusApptTies(group,foe,side,pid){
+  const out={pleased:[],angered:[],strongFor:0,strongAgainst:0,facFor:[],facAgainst:[],on:apptPostIssueWords(pid)};
+  if(prOn()||!GAME.caucus||side==="sitting"||!APPT_POST_ISSUES[pid])return out;
   const opp=side==="opposition";
-  for(const k in GAME.caucus.m){ const m=GAME.caucus.m[k], row=caucusRow(k); if(!row)continue;
-    const v=caucusApptVerdict(m,caucusMakeup(row,6),{group,foe,side});
-    if(v>0&&((m.p==="opp")===opp))out.pleased.push(k);
-    if(v<0)out.angered.push(k); }
+  for(const k in GAME.caucus.m){ const m=GAME.caucus.m[k]; if(!m.v)continue;
+    const r=caucusApptViewOf(m,group,pid);
+    if(r>=APPT_LIKE&&((m.p==="opp")===opp)){ out.pleased.push(k); if(r>=APPT_STRONG)out.strongFor++; }
+    if(r<=-APPT_LIKE&&m.p==="mine"){ out.angered.push(k); if(r<=-APPT_STRONG)out.strongAgainst++; } }
   for(const fk in (GAME.caucus.facs||{})){ const ks=GAME.caucus.facs[fk].keys;
     const p=ks.filter(k=>out.pleased.includes(k)).length, a=ks.filter(k=>out.angered.includes(k)).length;
     if(p&&p*2>=ks.length)out.facFor.push(fk);
     if(a&&a*2>=ks.length)out.facAgainst.push(fk); }
   return out;
 }
-/* A confirmation is news in the districts the same day: the members it
-   pleases or angers feel it now, not over the next few quarters. (Their
-   standing target already carries it; this moves them most of the way there
-   at once and puts it in their file.) */
+/* A confirmation is news in the districts the same day: each member it
+   pleases or angers moves by how strongly they agree or disagree, and it goes
+   in their file. */
 function caucusApptLanded(pid){
   if(prOn()||!GAME.caucus)return;
   const a=GAME.appointments&&GAME.appointments[pid]; if(!a||a.side==="sitting")return;
-  const t=caucusApptTies(a.group,a.foe,a.side), C=GAME.caucus, what=a.name+" to "+APPT_POSTS[pid].name;
+  const t=caucusApptTies(a.group,a.foe,a.side,pid), C=GAME.caucus, what=a.name+" to "+APPT_POSTS[pid].name;
   let up=0, down=0, court=0;
-  for(const k of t.pleased){ const m=C.m[k]; if(!m)continue;
-    if(m.p==="mine"){ caucusNote(m,"_ap"+pid,"You appointed "+what,3); m.L=clamp(m.L+2,0,100); up++; }
-    else { caucusNote(m,"_ap"+pid,"You appointed "+what,3); m.L=clamp(m.L-2,0,100); court++; } }
-  for(const k of t.angered){ const m=C.m[k]; if(!m)continue;
-    caucusNote(m,"_ap"+pid,"You appointed "+what,-3); m.L=clamp(m.L-2,0,100); down++; }
+  for(const k of t.pleased){ const m=C.m[k]; if(!m)continue; const r=caucusApptViewOf(m,a.group,pid);
+    caucusNote(m,"_ap"+pid,"You appointed "+what,+(r*3).toFixed(1));
+    if(m.p==="mine"){ m.L=clamp(m.L+r*1.5,0,100); up++; } else { m.L=clamp(m.L-r*2,0,100); court++; } }
+  for(const k of t.angered){ const m=C.m[k]; if(!m)continue; const r=caucusApptViewOf(m,a.group,pid);
+    caucusNote(m,"_ap"+pid,"You appointed "+what,+(r*3).toFixed(1)); m.L=clamp(m.L+r*1.5,0,100); down++; }
   caucusControlCalc();
   const bits=[]; if(up)bits.push("pleases "+up+" of your members"); if(court)bits.push("courts "+court+" "+oppPartyName()+" member"+(court===1?"":"s")); if(down)bits.push("angers "+down);
   if(t.facFor.length)bits.push("the "+t.facFor.map(caucusFactionName).join(" and the ")+" "+(t.facFor.length===1?"is":"are")+" behind it");
-  if(bits.length)GAME.log.push(ico('people')+" "+a.name+"'s appointment "+bits.join(", ")+".");
+  if(bits.length)GAME.log.push(ico('people')+" "+a.name+"'s appointment "+bits.join(", ")+(t.on?", on "+t.on:"")+".");
+}
+/* REMOVING SOMEBODY EARLY. Your members who share the appointee's politics
+   on what the post runs resent it, more than the appointment ever pleased
+   them; those who disagree welcome it. Firing the other party's appointee
+   rallies their members back to their own party. A holdover counts half,
+   and clearing holdovers in your first year is what every new governor does,
+   so it moves nobody. */
+const APPT_RM_RESENT=3, APPT_RM_WELCOME=2;
+function caucusApptRemoveEffects(pid,h){
+  const out={resent:[], welcome:[], rally:[]};
+  if(prOn()||!GAME.caucus||!h||!APPT_POST_ISSUES[pid])return out;
+  if(h.side==="sitting"&&GAME.turn<4)return out;
+  const k=h.side==="sitting"?0.5:1;
+  for(const key in GAME.caucus.m){ const m=GAME.caucus.m[key]; if(!m.v)continue;
+    const r=caucusApptViewOf(m,h.group,pid); if(Math.abs(r)<APPT_LIKE)continue;
+    if(m.p==="mine"){ if(r>0)out.resent.push([key,-r*APPT_RM_RESENT*k]); else out.welcome.push([key,-r*APPT_RM_WELCOME*k]); }
+    else if(h.side==="opposition"&&r>0)out.rally.push([key,r*APPT_RM_WELCOME*k]); }
+  return out;
+}
+function caucusApptRemoved(pid,h){
+  const e=caucusApptRemoveEffects(pid,h), C=GAME.caucus; if(!C)return;
+  const what=h.name+" from "+APPT_POSTS[pid].name;
+  // in the grudge, so it shows in their file and fades over about a year; on
+  // the other bench a grudge against you is loyalty to their own party
+  for(const [key,dl] of e.resent.concat(e.welcome)){ const m=C.m[key], g=+(dl*1.6).toFixed(1);
+    m.g=clamp((m.g||0)+g,-30,30); caucusNote(m,"_rm"+pid,"You removed "+what,g); m.L=clamp(m.L+dl,0,100); }
+  for(const [key,dl] of e.rally){ const m=C.m[key], g=-(+(dl*1.6).toFixed(1));
+    m.g=clamp((m.g||0)+g,-30,30); caucusNote(m,"_rm"+pid,"You removed "+what,g); m.L=clamp(m.L+dl,0,100); }
+  caucusControlCalc();
+  const bits=[]; if(e.resent.length)bits.push(e.resent.length+" of your members resent it"); if(e.welcome.length)bits.push(e.welcome.length+" welcome it");
+  if(e.rally.length)bits.push(e.rally.length+" "+oppPartyName()+" member"+(e.rally.length===1?"":"s")+" rally to their party");
+  if(bits.length)GAME.log.push(ico('people')+" Removing "+h.name+": "+bits.join(", ")+", on "+apptPostIssueWords(pid)+".");
 }
 function caucusMostlyTrait(keys){
   const c={}; keys.forEach(k=>caucusTraitsOf(k).forEach(t=>c[t.label]=(c[t.label]||0)+1));
@@ -26388,13 +26456,14 @@ function caucusMostlyTrait(keys){
 }
 function caucusTiesHTML(t,side){
   if(prOn())return "—";
-  if(side==="sitting")return "A holdover: your members hold nothing for or against them.";
+  if(side==="sitting")return "A holdover: nobody chose them, so serving they move nobody.";
   const opp=side==="opposition", out=[];
+  if(t.on)out.push(`<span class="acmp-note">Judged on ${t.on}</span>`);
   if(t.facFor.length)out.push(`<b style="color:var(--moss)">Backed by ${t.facFor.map(caucusFactionName).join(", ")}</b>`);
-  if(t.pleased.length)out.push(`<span style="color:var(--moss)">${opp?"Courts "+t.pleased.length+" "+oppPartyName()+" member"+(t.pleased.length>1?"s":""):"Pleases "+t.pleased.length+" of your members"}${caucusMostlyTrait(t.pleased)}</span>`);
+  if(t.pleased.length)out.push(`<span style="color:var(--moss)">${opp?"Courts "+t.pleased.length+" "+oppPartyName()+" member"+(t.pleased.length>1?"s":""):"Pleases "+t.pleased.length+" of your members"}${t.strongFor?", "+t.strongFor+" strongly":""}${caucusMostlyTrait(t.pleased)}</span>`);
   if(t.facAgainst.length)out.push(`<b style="color:var(--clay)">Opposed by ${t.facAgainst.map(caucusFactionName).join(", ")}</b>`);
-  if(t.angered.length)out.push(`<span style="color:var(--clay)">Angers ${t.angered.length} of your members${caucusMostlyTrait(t.angered)}</span>`);
-  return out.join("<br>")||"Nobody in the legislature either way";
+  if(t.angered.length)out.push(`<span style="color:var(--clay)">Angers ${t.angered.length} of your members${t.strongAgainst?", "+t.strongAgainst+" strongly":""}${caucusMostlyTrait(t.angered)}</span>`);
+  return out.slice(t.on?1:0).length?out.join("<br>"):"Nobody in the legislature either way";
 }
 function caucusProjFor(key){ return ((GAME.caucus&&GAME.caucus.proj)||[]).filter(p=>p.until>GAME.turn&&(p.k===key||(p.keys&&p.keys.includes(key)))); }
 function caucusProjBoost(key){ return caucusProjFor(key).reduce((a,p)=>a+p.boost,0); }
@@ -26472,9 +26541,9 @@ function caucusTargetParts(m,key){
   const pr=caucusProjBoost(key); if(pr)parts.push([m.p==="mine"?"District projects":"Your projects in their district",m.p==="mine"?pr:-pr]);
   const ap=row?caucusApptSplit(m,row):[0,0];
   if(m.p==="mine"){
-    if(ap[0])parts.push(["Appointees their district likes",ap[0]]);
-    if(ap[1])parts.push(["Appointees their district resents",ap[1]]);
-  } else if(ap[0])parts.push(["Your appointees their district likes",-ap[0]]);
+    if(ap[0])parts.push(["Appointees who share their politics",ap[0]]);
+    if(ap[1])parts.push(["Appointees whose politics they oppose",ap[1]]);
+  } else if(ap[0])parts.push(["Your appointees who share their politics",-ap[0]]);
   return parts;
 }
 function caucusTarget(m,key){
@@ -27479,7 +27548,7 @@ function caucusOppToolsHTML(k){
       h+=`<div>Help them in their own primary (◈1 at a time): if their leadership backs someone against them, each ◈ cuts that challenger's odds. They warm to you, 4 less loyal to their leadership on the first ◈ and 1.5 on each after; your ${chN} members each lose 1 the first time.</div>
         <div class="cm-note">${co.chance?`If the primary were today: <b>${Math.round(co.chance*100)}%</b> chance their leadership backs a challenger, who would win <b>${Math.round(co.odds*(1-cut)*100)}%</b>${hp?` (${Math.round(co.odds*100)}% without your ◈${hp.spent})`:""}.`:`Loyal enough (${Math.round(m.L)}) that their leadership would leave them alone today; below ${OPP_PRIM_AT} it may not.`}</div>
         <button class="fcard-btn" data-cohelp="${k}" ${!window.SANDBOX&&GAME.capital<1?"disabled":""}>${hp?"More · ◈1 → cuts the challenger's odds "+Math.round(next*100)+"%":"Back them in their primary · ◈1"}</button>`; } }
-  h+=`<div class="cm-note" style="margin-top:8px">Also: pass the laws they break with their party on (their views, below), fund a district project, or appoint from the groups their district is made of.</div></div>`;
+  h+=`<div class="cm-note" style="margin-top:8px">Also: pass the laws they break with their party on (their views, below), fund a district project, or appoint people who share their views on what the post runs.</div></div>`;
   return h;
 }
 function caucusProjectSpend(){
@@ -27508,38 +27577,48 @@ function caucusFund(target){
   render();
 }
 function caucusTitle(key){ const m=GAME.caucus&&GAME.caucus.m[key]; return m?(m.ch==="house"?"Rep. ":"Sen. ")+m.n:key; }
-/* The chairs a set of groups could fill: posts whose pool includes one of
-   them, removable ones first. Never a chair you filled yourself within the
-   last year: that is a firing to please one faction, not an opening. */
-function caucusChairs(groups){
-  return Object.keys(APPT_POSTS).filter(pid=>APPT_POSTS[pid].pool.some(g=>groups.includes(g)))
-    .map(pid=>{ const h=apptHolder(pid);
-      return {pid, h, theirs:!!(h&&h.side!=="sitting"&&groups.includes(h.group)), vacant:!h, canRm:!h||apptCanRemove(pid)}; })
-    .filter(c=>c.canRm&&!c.theirs&&!(c.h&&c.h.side!=="sitting"&&c.h.side!=="partner"&&GAME.turn-(c.h.since||0)<4))
-    .sort((a,b)=>(b.vacant-a.vacant));
+/* The chairs a set of members could be pleased with: posts where some group
+   in the pool would give them an appointee whose politics they share, by a
+   clear margin over whoever sits there now, removable ones first. Never a
+   chair you filled yourself within the last year: that is a firing to please
+   one faction, not an opening. Each comes with the group to draw from. */
+function caucusBestGroup(ms,pid){
+  // a set of members averages its views, so it needs less than one member does
+  let best=null, bv=0.3;
+  for(const g of APPT_POSTS[pid].pool){ const v=ms.reduce((s,m)=>s+caucusApptViewOf(m,g,pid),0)/ms.length; if(v>=bv){ bv=v; best=g; } }
+  return {g:best, v:bv};
+}
+function caucusChairs(keys){
+  const ms=keys.map(k=>GAME.caucus&&GAME.caucus.m[k]).filter(m=>m&&m.v); if(!ms.length)return [];
+  return Object.keys(APPT_POSTS).filter(pid=>APPT_POST_ISSUES[pid])
+    .map(pid=>{ const h=apptHolder(pid), b=caucusBestGroup(ms,pid);
+      const now=h?ms.reduce((s,m)=>s+caucusApptViewOf(m,h.group,pid),0)/ms.length:0;
+      return {pid, h, g:b.g, gain:b.v-now, vacant:!h, canRm:!h||apptCanRemove(pid)}; })
+    .filter(c=>c.g&&c.canRm&&c.gain>=0.3&&!(c.h&&c.h.side!=="sitting"&&c.h.side!=="partner"&&GAME.turn-(c.h.since||0)<4))
+    .sort((a,b)=>(b.vacant-a.vacant)||(b.gain-a.gain));
 }
 /* Appointees a set of members likes and dislikes: who sits now, and the
-   chairs where you could give them one they like. keys: the members;
-   groups: the groups their districts are made of. */
+   chairs where you could give them one they like. keys: the members. */
 function caucusApptListsHTML(keys,groups,side,they){
   const like=[], dislike=[];
   for(const pid in (GAME.appointments||{})){ const a=GAME.appointments[pid]; if(!a||a.side==="sitting")continue;
-    const t=caucusApptTies(a.group,a.foe,a.side);
+    const t=caucusApptTies(a.group,a.foe,a.side,pid);
     const p=keys.filter(k=>t.pleased.includes(k)).length, x=keys.filter(k=>t.angered.includes(k)).length;
     if(p&&p*2>=keys.length)like.push(pid);
     if(x&&x*2>=keys.length)dislike.push(pid); }
-  const tag=groups.join(",")+"|"+side;
-  const row=(pid,btn)=>{ const a=GAME.appointments[pid]; const cost=apptCanRemove(pid)?apptRemoveCost(pid):null;
-    return `<div class="cf-ch"><span>${a.name}<i>${APPT_POSTS[pid].name}</i></span>${btn&&cost!=null?`<button class="cf-chbtn" data-cchair="${pid}" data-cgroups="${tag}">Replace${cost?" · ◈"+cost:""}</button>`:""}</div>`; };
-  const open=caucusChairs(groups).filter(c=>!like.includes(c.pid)).slice(0,2);
+  const ms=keys.map(k=>GAME.caucus&&GAME.caucus.m[k]).filter(m=>m&&m.v);
+  const tagFor=pid=>{ const b=ms.length?caucusBestGroup(ms,pid):{g:null}; return b.g?b.g+"|"+side:null; };
+  const row=(pid,btn)=>{ const a=GAME.appointments[pid]; const cost=apptCanRemove(pid)?apptRemoveCost(pid):null, tag=btn?tagFor(pid):null;
+    return `<div class="cf-ch"><span>${a.name}<i>${APPT_POSTS[pid].name}, on ${apptPostIssueWords(pid)}</i></span>${tag&&cost!=null?`<button class="cf-chbtn" data-cchair="${pid}" data-cgroups="${tag}">Replace${cost?" · ◈"+cost:""}</button>`:""}</div>`; };
+  const open=caucusChairs(keys).filter(c=>!like.includes(c.pid)&&!dislike.includes(c.pid)).slice(0,2);
   let h=`<div class="cf-chairs"><div class="cf-ch-h">Appointees ${they} like</div>`;
   h+=like.length?like.map(pid=>row(pid,false)).join(""):`<div class="cf-ch none">None yet.</div>`;
   if(open.length)h+=`<div class="cf-ch-h">Chairs you could fill to please them</div>`;
   h+=open.map(c=>{ const cost=c.vacant?0:apptRemoveCost(c.pid);
     // replacing somebody is not free of consequence: say who, what it costs, and who likes them
-    const liked=c.vacant?0:caucusApptTies(c.h.group,c.h.foe,c.h.side).pleased.filter(k=>GAME.caucus.m[k]&&GAME.caucus.m[k].p==="mine").length;
+    const liked=c.vacant?0:caucusApptRemoveEffects(c.pid,c.h).resent.length;
     const last=c.vacant?"":c.h.name.split(" ").slice(-1)[0];
-    return `<div class="cf-ch"><span>${APPT_POSTS[c.pid].name}<i>${c.vacant?"vacant":"now "+c.h.name+(c.h.side==="sitting"?", a holdover":"")+(liked?`, liked by ${liked} of your members`:"")}</i></span><button class="cf-chbtn" data-cchair="${c.pid}" data-cgroups="${tag}">${c.vacant?"Fill with one":"Replace "+last+(cost?" · ◈"+cost:" · free")}</button></div>`; }).join("");
+    return `<div class="cf-ch"><span>${APPT_POSTS[c.pid].name}<i>${c.vacant?"vacant":"now "+c.h.name+(c.h.side==="sitting"?", a holdover":"")+(liked?`, removal resented by ${liked} of your members`:"")}</i></span><button class="cf-chbtn" data-cchair="${c.pid}" data-cgroups="${c.g}|${side}">${c.vacant?"Fill with one":"Replace "+last+(cost?" · ◈"+cost:" · free")}</button></div>`; }).join("");
   if(dislike.length)h+=`<div class="cf-ch-h dis">Appointees ${they} dislike</div>`+dislike.map(pid=>row(pid,true)).join("");
   return h+`</div>`;
 }
@@ -27650,7 +27729,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.9";
+const GAME_VERSION="17.0";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -27774,6 +27853,7 @@ const VERSION_HISTORY=[
   ["16.7","December 22, 2026","The game's text is American throughout. Dates in this history put the month first, quoted words take double quotes, and the save date always reads month first. DMV lines, not queues; two weeks, not a fortnight; a mark under the forecast range, not a tick; the Medicaid renewal pile is a backlog; licensed psilocybin stores."],
   ["16.8","December 22, 2026","Executive orders and your party. An order that leans against your party costs every one of your legislators loyalty when you sign it, up to 8 points for the furthest, fading over about a year. A member whose seat leans the other way feels half. An order that leans your way gives back a fifth as much. Orders with no left or right lean, such as the drought emergency, move nobody. The order's page shows the figure before you sign."],
   ["16.9","December 22, 2026","Your legislators react to an executive order by their own views. Each left or right order touches the issues members already hold positions on, such as crime for the fentanyl priority and immigration for the sanctuary directive, and each member reacts by where they stand and how much they care. A Democrat who is tough on crime warms to a crackdown, and one who wants sentencing reform resents it. Resentment costs up to 8 loyalty, agreement gives back a fifth as much, and both fade over about a year. The order's page says how many would resent it and how many would warm to it."],
+  ["17.0","December 22, 2026","Your legislators judge appointees by ideology. Each post runs issues members hold views on: Corrections is crime, DEQ is climate, Forestry is forests. An appointee's position comes from the politics of the group they are drawn from, so a conservative at Corrections is tough on crime. A confirmation moves each member by how far they agree, about twice as much for those who care about the issue, and a moderate moves almost nobody. Removing an appointee early moves them the other way and harder: those who shared the appointee's politics resent it, those who opposed them welcome it, and firing the other party's appointee rallies their members to their own party. A holdover counts half, and clearing holdovers in your first year moves nobody. The appointee's page says who would resent a removal before you make it, and the faction lists offer chairs by politics."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -28904,7 +28984,7 @@ function renderCaucus(){
       <li><b>Appointees:</b> each pleases members whose districts belong to the group they come from (+3, up to +9) and angers those whose districts oppose it (−3, up to −9).</li>
       <li><b>Primary challenge:</b> ◈1 at a time against any member of your party. The first gives the challenger 20%, each after adds more, never past 90%. The member resents it, more so if they survive; a winner owes you the seat.</li>
     </ul>
-    <p><b>The other party</b> is scored on loyalty to its own leadership. Moving their issues their way, projects in their districts and appointees from their groups wear it down; the less they have, the less of their party's discipline they bring against you. They fight among themselves too, forming factions that carry a quarter less discipline. Courting them costs your own bench ${CAUCUS_STING_OPP} loyalty.</p>
+    <p><b>The other party</b> is scored on loyalty to its own leadership. Moving their issues their way, projects in their districts and appointees who share their views wear it down; the less they have, the less of their party's discipline they bring against you. They fight among themselves too, forming factions that carry a quarter less discipline. Courting them costs your own bench ${CAUCUS_STING_OPP} loyalty.</p>
     <ul class="rb-ul">
       <li><b>Committee co-chair</b> (◈${COCHAIR_COST}, up to ${COCHAIR_MAX}, where you hold the chamber): ${COCHAIR_PULL} less loyal to their leadership while they hold it; your members in that chamber lose 1.</li>
       <li><b>Stand down</b> (◈${STAND_COST}, once a cycle per seat): your party fields nobody there, and they are ${STAND_PULL} less loyal to their leadership until the election; your members lose 1.</li>
@@ -38868,7 +38948,7 @@ function apptCompareHTML(id){
     return cell(bv[k],`${x.w.floor.expect.toFixed(0)} of ${x.w.floor.total}, needs ${x.w.floor.need}<div class="acmp-note" style="color:${col}">${window.SANDBOX?"carries in sandbox":x.odds+"% as it stands"}</div><div class="acmp-note">${apptVoteSplit(x.w)}</div>`);
   }).join("")+`</tr>`;
   h+=`<tr><th>Pleases</th>`+cols.map(x=>`<td>${SIMULANTS[x.c.group]?SIMULANTS[x.c.group].name:"—"}</td>`).join("")+`</tr>`;
-  if(!prOn())h+=`<tr><th title="Legislators: a nominee pleases your members whose districts are made of the group they come from, and angers the ones whose districts are made of the group they are against">Legislators</th>`+cols.map(x=>`<td class="acmp-ties">${caucusTiesHTML(caucusApptTies(x.c.group,x.c.foe,x.c.side),x.c.side)}</td>`).join("")+`</tr>`;
+  if(!prOn())h+=`<tr><th title="Legislators: a nominee pleases your members who share their politics on what the post runs, and angers the ones who disagree, each by how much they care about it">Legislators</th>`+cols.map(x=>`<td class="acmp-ties">${caucusTiesHTML(caucusApptTies(x.c.group,x.c.foe,x.c.side,id),x.c.side)}</td>`).join("")+`</tr>`;
   h+=`<tr><th>Angers</th>`+cols.map(x=>`<td>${x.c.foe&&SIMULANTS[x.c.foe]?SIMULANTS[x.c.foe].name:"—"}</td>`).join("")+`</tr>`;
   h+=`<tr><th></th>`+cols.map(x=>`<td><button class="fcard-btn" data-apptnom="${id}:${x.i}" ${floorLockWord()?"disabled":""}>${floorLockWord()||"Nominate"}</button></td>`).join("")+`</tr>`;
   const ovNow=Math.round(INDICATORS.adminOverhead.value);
@@ -38890,7 +38970,7 @@ function openApptPanel(id){
       <div class="ebgroup prop-facts">
         <div class="prop-row"><span class="prop-k">Delivery</span><span class="prop-v">${apptMultHTML(apptChairMult(id))} ${apptEffectLine(id,h.trait,true)}</span></div>
         <div class="prop-row"><span class="prop-k">Interests</span><span class="prop-v">${apptGroupLine(h)||"—"}</span></div>
-        ${prOn()?"":`<div class="prop-row"><span class="prop-k">Legislators</span><span class="prop-v">${caucusTiesHTML(caucusApptTies(h.group,h.foe,h.side),h.side)}</span></div>`}
+        ${prOn()?"":`<div class="prop-row"><span class="prop-k">Legislators</span><span class="prop-v">${caucusTiesHTML(caucusApptTies(h.group,h.foe,h.side,id),h.side)}</span></div>`}
         <div class="prop-row"><span class="prop-k">Tenure</span><span class="prop-v">${post.body==="commission"&&!POLICIES.cabinetGovernment?`A fixed term on the ${post.seat}. You cannot cut it short.`:"Serves at your pleasure."}${left!=null?` ${left} quarter${left===1?"":"s"} left.`:""}${settling?` <b style="color:var(--clay)">Weaker for ${settling} more quarter${settling===1?"":"s"}</b> while they reorganize the department, then ${apptMultHTML(clamp(1+(T.eff||0)+cabinetBonus(),APPT_MULT_MIN,APPT_MULT_MAX))}.`:""}</span></div>
       </div>`;
     x+=apptRunsHTML(id);
@@ -38898,6 +38978,11 @@ function openApptPanel(id){
     const rmOk=canRm&&(GAME.capital>=rmCost||window.SANDBOX);
     const rmWhy=!canRm?"A fixed term: they stay until it ends. Cabinet Government would make this seat removable."
       :rmOk?"The chair falls vacant and a slate of three is drawn.":`You need ◈${rmCost} to remove them.`;
+    if(canRm&&!prOn()){ const re=caucusApptRemoveEffects(id,h), bits=[];
+      if(re.resent.length)bits.push(`<b style="color:var(--clay)">${re.resent.length} of your members would resent it</b>`);
+      if(re.welcome.length)bits.push(`<b style="color:var(--moss)">${re.welcome.length} would welcome it</b>`);
+      if(re.rally.length)bits.push(`${re.rally.length} ${oppPartyName()} member${re.rally.length===1?"":"s"} would rally to their party`);
+      x+=`<div class="ebgroup prop-facts"><div class="prop-row"><span class="prop-k">Removing them</span><span class="prop-v">${bits.length?bits.join(", ")+`, by their views on ${apptPostIssueWords(id)}. It fades over about a year.`:(h.side==="sitting"&&GAME.turn<4?"A holdover in your first year: clearing them moves nobody.":"Nobody in the legislature either way.")}</span></div></div>`; }
     x+=`<div class="apanel-act"><button class="fcard-btn" data-apptclose>Keep</button><button class="fcard-btn${canRm?" danger":""}" data-apptrm="${id}" ${rmOk?"":"disabled"} title="${rmWhy}">${canRm&&rmCost?`◈${rmCost} `:""}Remove</button><span class="acmp-key">${rmWhy}</span></div>`;
   } else {
     x+=`<h2 class="prop-who">Vacant</h2>
