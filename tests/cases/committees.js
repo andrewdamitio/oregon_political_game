@@ -122,7 +122,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // --- a coalition agreement gives a partner gavels; their chairs go by the partner's trust; taking one back costs it
   var mp=prMyParty(), cnt=GAME.legis.prCounts, others=PR_PARTIES.map(function(p){ return p.id; }).filter(function(p){ return p!==mp&&cnt[p]>0&&COAL_GAVELS[p]; });
   var pid=others.slice().sort(function(a,b){ return cnt[b]-cnt[a]; })[0], gc=COAL_GAVELS[pid][0];
-  ok(coalMenu(pid).filter(function(d){ return d.kind==="gavel"; }).length===3&&coalMenu(pid).some(function(d){ return d.id==="gavel_"+gc&&/Chair of the/.test(d.label); }),"the coalition menu offers no gavels");
+  ok(coalMenu(pid).filter(function(d){ return d.kind==="gavel"; }).length===3&&coalMenu(pid).some(function(d){ return d.id==="gavel_"+gc&&/^Committee chair: the /.test(d.label); }),"the coalition menu offers no gavels");
   var offers={}; others.forEach(function(p){ offers[p]=coalDefaultOffer(p); }); offers[pid]=offers[pid].concat(["gavel_"+gc]);
   formCoalition(others,offers,[]);
   var G=cmteSeats("house"), gm=G.ch[gc]&&GAME.pr.m[G.ch[gc].k];
