@@ -52,6 +52,10 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(GAME.scenario==="deficit"&&localStorage.getItem("sc_scenario")==="deficit"&&!titleUp()&&!vis("welcomeModal")&&vis("platformModal"),"the Deficit Session does not go straight to the platform");
   ok(GAME.startId==="liberal"&&GAME.startMandate==="majority"&&GAME.legis.house===33&&GAME.enforceTermLimit===false&&!CATALOG.termLimitRepeal,"the page's choices did not carry into the game: "+GAME.startMandate+" "+GAME.enforceTermLimit);
   ok(budgetBalance().balance<-2&&GAME.rainyDay<0.3&&GAME.eduStability<0.2&&GAME.activeSituations.fiscalCrisis,"the Deficit Session: balance "+budgetBalance().balance.toFixed(2)+", reserves "+GAME.rainyDay+"/"+GAME.eduStability);
+  // the rebalance is called as the first quarter ends: the second opens on the board
+  shut(); ok(GAME.turn===0&&!GAME.pendingAusterity,"the Deficit Session opens on the board already"); doEndTurn();
+  ok(GAME.turn===1&&GAME.pendingAusterity&&GAME.pendingAusterity.target>0,"the Deficit Session rebalance does not open the second quarter");
+  shut(); GAME.pendingAusterity=null;
   today();
   ok(GAME.scenario===""&&GAME.rainyDay>1.5&&!GAME.activeSituations.fiscalCrisis&&!$(".wm-scen")&&vis("welcomeModal"),"New Game does not go back to today's Oregon");
 
