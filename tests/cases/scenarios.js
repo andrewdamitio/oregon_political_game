@@ -21,11 +21,11 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(titleUp(),"the page does not open on the title screen");
   $('[data-title="scen"]').click(); ok(document.querySelectorAll("#titlePage [data-tscen]").length===Object.keys(SCENARIOS).length&&Object.keys(SCENARIOS).length===7&&$(".title-screen").classList.contains("paged"),"Play Scenario does not open a page of seven scenarios");
   // the cards carry the drawings, and every card keeps the same space for one
-  ok(document.querySelectorAll("#titlePage .ts-scen .ts-thumb").length===7&&$('#titlePage [data-tscen="idaho"] .ts-thumb img[src*="convoy"]')&&$('#titlePage [data-tscen="bigOne"] .ts-thumb svg.quake-map')&&$('#titlePage [data-tscen="downturn"] .ts-thumb img[src*="mill"]')&&$('#titlePage [data-tscen="blackout"] .ts-thumb img[src*="ice"]')&&!$('#titlePage [data-tscen="deficit"] .ts-thumb').children.length,"the scenario cards do not show their drawings");
+  ok(document.querySelectorAll("#titlePage .ts-scen .ts-thumb").length===7&&$('#titlePage [data-tscen="idaho"] .ts-thumb img[src*="convoy"]')&&$('#titlePage [data-tscen="bigOne"] .ts-thumb svg.quake-map')&&$('#titlePage [data-tscen="downturn"] .ts-thumb img[src*="mill"]')&&$('#titlePage [data-tscen="blackout"] .ts-thumb img[src*="ice"]')&&$('#titlePage [data-tscen="deficit"] .ts-thumb img[src*="desk"]')&&$('#titlePage [data-tscen="propOregon"] .ts-thumb img[src*="hemicycle"]')&&$('#titlePage [data-tscen="legisChooses"] .ts-thumb img[src*="chamber"]'),"the scenario cards do not show their drawings");
   // each scenario has its own page: the legislature, where it starts against today's Oregon, its drawing, and its choices
   var page=function(k){ $('#titlePage [data-tsback="scen"]')&&$('#titlePage [data-tsback="scen"]').click(); $('#titlePage [data-tscen="'+k+'"]').click(); return $("#titlePage"); };
   var pd=page("deficit"), diff=function(p){ return [].map.call(p.querySelectorAll(".ts-stats tr.diff td:first-child"),function(x){ return x.textContent; }).join("|"); };
-  ok(pd.querySelectorAll(".ts-stats tbody tr").length===7&&/Budget balance/.test(diff(pd))&&/Rainy Day/.test(diff(pd))&&!pd.querySelector(".ts-art")&&pd.querySelector('[data-tsplay="deficit"]'),"the Deficit Session page: "+diff(pd));
+  ok(pd.querySelectorAll(".ts-stats tbody tr").length===7&&/Budget balance/.test(diff(pd))&&/Rainy Day/.test(diff(pd))&&pd.querySelector(".ts-art img")&&pd.querySelector('[data-tsplay="deficit"]'),"the Deficit Session page: "+diff(pd));
   var play=function(){ return $('#titlePage [data-tsplay]'); };
   ok(pd.querySelectorAll("[data-spart]").length===2&&pd.querySelectorAll("[data-smand]").length===3&&play().disabled&&$('#titlePage [data-smand="majority"]').disabled,"the Deficit Session page does not wait for how you won");
   $('#titlePage [data-spart="conservative"]').click();
@@ -39,7 +39,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok($('#titlePage [data-spart="liberal"]').classList.contains("selected")&&$('#titlePage [data-spart="conservative"]').disabled&&$('#titlePage [data-smand="minority"]').disabled&&!$('#titlePage [data-smand="supermajority"]').disabled&&/govern as a Democrat/.test(pi.textContent),"Greater Idaho is not fixed as a Democrat with both chambers");
   $('#titlePage [data-spart="conservative"]').click(); ok(GAME.startId==="liberal","Greater Idaho can be played as a Republican");
   // the PR scenarios have no legislature to choose: the seats come from the vote
-  var pp=page("propOregon"); ok(/One Senate of 100/.test(pp.textContent)&&!pp.querySelector(".ts-art")&&!pp.querySelector("[data-smand]")&&/no majority to choose/.test(pp.textContent),"Proportional Oregon offers a legislature to choose");
+  var pp=page("propOregon"); ok(/One Senate of 100/.test(pp.textContent)&&pp.querySelector(".ts-art img")&&!pp.querySelector("[data-smand]")&&/no majority to choose/.test(pp.textContent),"Proportional Oregon offers a legislature to choose");
   $('#titlePage [data-spart="liberal"]').click(); ok(!play().disabled,"Proportional Oregon does not start once the party is chosen");
   var pl=page("legisChooses"); ok(/chooses the governor/.test(pl.textContent)&&!pl.querySelector("[data-smand]"),"The Legislature Chooses does not say who chooses the governor");
   var same="Oregon elects one Senate of 100 by party vote share, no party wins a majority of it, and you form a coalition before you can govern.";
