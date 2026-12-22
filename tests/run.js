@@ -106,7 +106,7 @@ const CASES=[
     const t=result((await chrome(b+"/"+build("save-slots.js","slots.html"),{budget:60000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/save slot checks.*/)||["no result"])[0]}; }},
-  {name:"committees", about:"committee gavels in each chamber, the roles beside members' names, a bill held or buried in committee, asking for a gavel, and the PR chamber", run:async b=>{
+  {name:"committees", about:"committee gavels in each chamber, the roles beside members' names, a bill held or buried in committee, passing gavels from the committees panel, and coalition gavels in the PR chamber", run:async b=>{
     const t=result((await chrome(b+"/"+build("committees.js","committees.html")+"?seed=MVY8TEST",{budget:60000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/committee checks.*/)||["no result"])[0]}; }},

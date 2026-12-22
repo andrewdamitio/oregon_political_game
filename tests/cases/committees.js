@@ -1,6 +1,7 @@
 // Committees: the gavels in each chamber, the roles next to members' names,
 // a bill held or buried in committee and what it costs to move, asking the
-// Speaker for a gavel, a chamber changing hands, and the PR chamber.
+// passing gavels from the committees panel, a chamber changing hands, and
+// the PR chamber, where a coalition agreement can give a partner gavels.
 window.addEventListener("error",function(e){ window.__terr=(window.__terr||[]).concat(e.message+" @"+e.lineno); });
 setTimeout(function(){ var out=[], bad=0, n=0;
  var ok=function(x,why){ n++; if(!x){ bad++; out.push("BAD "+why); } };
@@ -33,7 +34,8 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(tags.length===9&&tags.indexOf("Speaker of the House")>=0&&tags.indexOf("Chair, Revenue")>=0,"roster roles: "+tags.join(", "));
   var row=document.querySelector('.crow[data-cseat="'+T.ch.revenue.k+'"] .cr-who b');
   ok(row&&/Chair, Revenue/.test(row.textContent),"the Revenue chair's row does not say so");
-  ok(document.querySelectorAll(".cmt-tab tbody tr").length===9&&document.querySelectorAll(".cmt-tab thead th").length===3,"the committees table is not nine rows by two chambers");
+  ok(document.querySelectorAll(".cmb .cmb-row").length===9&&document.querySelectorAll(".cmb [data-cmpass]").length===8,"the committees panel under the map is not nine gavels with eight to pass");
+  ok(document.querySelector(".cmap-row .cmb")&&!document.querySelector("[data-cmsel]"),"the committees panel is not under the map, or a picker is open");
   window._caucusSel=T.ch.revenue.k; go("caucus");
   ok(/Chair, Revenue/.test((document.querySelector(".cm-rolel")||{}).textContent||"")&&/Chairs the House Revenue Committee/.test(document.getElementById("cmemFile").innerText),"the chair's file does not name the post");
 
@@ -58,15 +60,31 @@ setTimeout(function(){ var out=[], bad=0, n=0;
     ok(GAME.capital===c1-CMTE_PULL_COST&&(cm.g||0)<g0&&!document.querySelector(".cmte-row.bury"),"pulling the bill: capital "+(c1-GAME.capital)+", chair "+g0+" to "+cm.g); hide(); GAME.pendingFloor=null; }
   CMTE_IDS.forEach(function(c){ GAME.caucus.m[T.ch[c].k].L=80; });
 
-  // --- asking the Speaker for a gavel
-  var cand=Object.keys(GAME.caucus.m).filter(function(k){ return k[0]==="h"&&GAME.caucus.m[k].p==="mine"&&!cmteRoles("house")[k]; })[0];
-  var was=T.ch.education.k, wg=GAME.caucus.m[was].g||0, c2=GAME.capital;
-  window._caucusSel=cand; go("caucus");
-  var sel=document.querySelector('[data-cmsel="'+cand+'"]'); ok(sel,"no gavel ask on a member's file");
-  if(sel){ sel.value="education"; document.querySelector('[data-cmname="'+cand+'"]').click();
+  // --- passing a gavel from the panel: the new chair +10 at once, the old one -12, their factions +/-2, once a quarter
+  var M=GAME.caucus.m, cand=Object.keys(M).filter(function(k){ return k[0]==="h"&&M[k].p==="mine"&&!M[k].ind&&!cmteRoles("house")[k]; })[0];
+  var was=T.ch.education.k, rest=Object.keys(M).filter(function(k){ return k!==cand&&k!==was&&M[k].p==="mine"&&!M[k].ind; });
+  Object.keys(M).forEach(function(k){ M[k].f=null; });
+  M[cand].f=M[rest[0]].f="h:guns:0"; M[was].f=M[rest[1]].f="h:taxes:1";
+  var L0=M[cand].L=60, W0=M[was].L=80, F1=M[rest[0]].L=70, F2=M[rest[1]].L=70, c2=GAME.capital;
+  window._cmPick=null; go("caucus");
+  document.querySelector('[data-cmpass="house|education"]').click();
+  var sel=document.querySelector('[data-cmsel="house|education"]'); ok(sel&&sel.querySelector('option[value="'+cand+'"]'),"the picker does not offer a member without a post");
+  if(sel){ sel.value=cand; document.querySelector('[data-cmdo="house|education"]').click();
     T=cmteSeats("house");
-    ok(T.ch.education.k===cand&&GAME.capital===c2-CMTE_NAME_COST&&(GAME.caucus.m[was].g||0)<wg,"the gavel did not change hands as asked");
-    ok(/Chair, Education/.test(document.querySelector('.crow[data-cseat="'+cand+'"] .cr-who b').textContent),"the new chair's row does not say so"); }
+    ok(T.ch.education.k===cand&&T.ch.education.you!=null&&GAME.capital===c2-CMTE_NAME_COST,"the gavel did not change hands as asked");
+    ok(Math.abs(M[cand].L-(L0+CMTE_NAME_GAIN))<0.01&&Math.abs(M[was].L-(W0-CMTE_NAME_LOSS))<0.01,"new chair "+L0+" to "+M[cand].L+", old chair "+W0+" to "+M[was].L);
+    ok(Math.abs(M[rest[0]].L-(F1+CMTE_FAC_RIPPLE))<0.01&&Math.abs(M[rest[1]].L-(F2-CMTE_FAC_RIPPLE))<0.01,"the factions did not feel it: "+M[rest[0]].L+" "+M[rest[1]].L);
+    ok(/Chair, Education/.test(document.querySelector('.crow[data-cseat="'+cand+'"] .cr-who b').textContent)&&/appointed by you/.test(document.querySelector(".cmb").textContent),"the new chair's row does not say so");
+    ok(document.querySelector('[data-cmpass="house|revenue"]').disabled&&/next quarter/.test(document.querySelector(".cmb-warn").textContent),"a second gavel can change hands this quarter");
+    var c4=GAME.capital; cmteNameChair(rest[2],"revenue"); ok(GAME.capital===c4&&cmteSeats("house").ch.revenue.k!==rest[2],"a second pass went through");
+    // a chair you appointed hears your bills while wavering; one you did not sits on them
+    var at2=caucusAngryAt(); M[cand].L=at2+5; var other=T.ch.revenue.k; M[other].L=at2+5;
+    ok(cmteStance(M[cand],"mine",T.ch.education).st==="hear"&&cmteStance(M[other],"mine",T.ch.revenue).st==="hold","a wavering appointee: "+cmteStance(M[cand],"mine",T.ch.education).st+", another: "+cmteStance(M[other],"mine",T.ch.revenue).st);
+    M[cand].L=at2-5; ok(cmteStance(M[cand],"mine",T.ch.education).st==="bury","an angry appointee still hears your bills");
+    Object.keys(M).forEach(function(k){ if(M[k].p==="mine")M[k].L=80; M[k].f=null; });
+    GAME.turn++; ok(!document.querySelector('[data-cmpass="house|revenue"]')||cmteSeats("house").moved!==GAME.turn,"the quarter did not open a new pass"); GAME.turn--; }
+  // the file says what they chair, and no longer asks for gavels
+  window._caucusSel=rest[3]; go("caucus"); ok(/pass them a gavel in Committees/.test(document.getElementById("cmemFile").innerText)&&!document.querySelector("[data-cmname]"),"a member's file still asks for gavels");
 
   // --- the co-chair offer names a real committee
   ok(!/Committee/.test(ISSUES.guns.name)&&cmteName(issueCommittee("guns"))==="Judiciary","guns is not a Judiciary issue");
@@ -80,7 +98,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
     ok(GAME.capital===c3-d.e.cost,"dealing with the chair did not cost ◈"+d.e.cost); hide(); GAME.pendingFloor=null;
     var e4=cmteStatus(d.id,"enact",whipCount(d.id,"enact",1,0)).filter(function(x){ return x.ch===d.e.ch; })[0]; ok(e4.state==="paid","a paid bill is not cleared: "+e4.state); }
   window._caucusTab="mine"; window._caucusSel=null; go("caucus");
-  ok(!document.querySelector("[data-cmsel]")&&/hold the House gavels/.test(document.getElementById("main").innerText),"the minority can still hand out gavels, or the table does not say who holds them");
+  ok(!document.querySelector("[data-cmpass]")&&/hold the House gavels/.test(document.getElementById("main").innerText)&&/cannot change who chairs/.test(document.getElementById("main").innerText),"the minority can still pass gavels, or the panel does not say who holds them");
 
   // --- sandbox skips committees
   window.SANDBOX=true; ok(cmteStatus("salesTax","enact",whipCount("salesTax","enact",1,0)).length===0,"sandbox still goes to committee"); window.SANDBOX=false;
@@ -89,8 +107,32 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   enterPRMode(); runLegislativeElection(); prEnsure();
   var P=cmteSeats("house"); ok(P&&P.lead&&GAME.pr.m[P.lead.k]&&CMTE_IDS.every(function(c){ return P.ch[c]&&GAME.pr.m[P.ch[c].k]; }),"the PR chamber has no gavels");
   window._prTab=null; window._prParty=null; window._prSel=null; go("caucus");
-  ok(document.querySelectorAll(".cmt-tab thead th").length===2&&/Senate President/.test(document.getElementById("main").innerText),"the PR committees table is not one chamber");
+  ok(document.querySelectorAll(".cmb .cmb-row").length===9&&/Senate President/.test(document.querySelector(".cmb").textContent),"the PR committees panel is not one chamber on the government tab");
   var sh=cmteStatus("salesTax","enact",whipCount("salesTax","enact",1,0)); ok(sh.length===1&&sh[0].ch==="house","a PR bill does not go to one committee: "+sh.length);
+
+  // --- a coalition agreement gives a partner gavels; their chairs go by the partner's trust; taking one back costs it
+  var mp=prMyParty(), cnt=GAME.legis.prCounts, others=PR_PARTIES.map(function(p){ return p.id; }).filter(function(p){ return p!==mp&&cnt[p]>0&&COAL_GAVELS[p]; });
+  var pid=others.slice().sort(function(a,b){ return cnt[b]-cnt[a]; })[0], gc=COAL_GAVELS[pid][0];
+  ok(coalMenu(pid).filter(function(d){ return d.kind==="gavel"; }).length===3&&coalMenu(pid).some(function(d){ return d.id==="gavel_"+gc&&/Chair of the/.test(d.label); }),"the coalition menu offers no gavels");
+  var offers={}; others.forEach(function(p){ offers[p]=coalDefaultOffer(p); }); offers[pid]=offers[pid].concat(["gavel_"+gc]);
+  formCoalition(others,offers,[]);
+  var G=cmteSeats("house"), gm=G.ch[gc]&&GAME.pr.m[G.ch[gc].k];
+  ok(G.hold==="gov"&&gm&&gm.party===pid,"the promised "+gc+" gavel did not go to "+pid+": "+(gm&&gm.party));
+  ok(CMTE_IDS.filter(function(c){ return c!==gc; }).every(function(c){ var x=G.ch[c]&&GAME.pr.m[G.ch[c].k]; return x&&x.party===mp; })&&GAME.pr.m[G.lead.k].party===mp,"the other gavels are not your party's");
+  GAME.coalition.mood[pid]=80; ok(cmteStance(gm,"ally",G.ch[gc]).st==="hear","a content partner's chair does not hear your bills");
+  GAME.coalition.mood[pid]=45; ok(cmteStance(gm,"ally",G.ch[gc]).st==="hold","an uneasy partner's chair does not sit on them");
+  GAME.coalition.mood[pid]=10; ok(cmteStance(gm,"ally",G.ch[gc]).st==="bury","an angry partner's chair does not bury them");
+  window._prTab="gov"; window._prSel=null; window._prParty=null; window._cmPick=null; go("caucus");
+  ok(/coalition gavel/.test(document.querySelector(".cmb").textContent)&&/trust/.test(document.querySelector(".cmb").textContent),"the panel does not mark the partner's gavel");
+  GAME.coalition.mood[pid]=70; GAME.capital=60;
+  var mine1=prSeated().filter(function(m){ return m.party===mp&&!cmteRoles("house")[m.id]; })[0];
+  cmteNameChair(mine1.id,gc); G=cmteSeats("house");
+  ok(G.ch[gc].k===mine1.id&&GAME.coalition.gavelTaken[gc]===pid&&Math.abs(GAME.coalition.mood[pid]-(70-COAL_GAVEL_TAKE))<0.01,"taking the gavel back: chair "+G.ch[gc].k+", trust "+GAME.coalition.mood[pid]);
+  ok(coalitionCheck(pid).some(function(r){ return r.d.id==="gavel_"+gc&&!r.ok; }),"taking the gavel back does not break the agreement");
+  GAME.turn++; var back=prSeated().filter(function(m){ return m.party===pid&&!cmteRoles("house")[m.id]; })[0];
+  cmteNameChair(back.id,gc); G=cmteSeats("house");
+  ok(G.ch[gc].k===back.id&&!GAME.coalition.gavelTaken[gc]&&coalitionCheck(pid).every(function(r){ return r.d.id!=="gavel_"+gc||r.ok; }),"giving the gavel back does not keep the promise again");
+  GAME.turn--;
  }catch(e){ out.push("ERR "+e.message+" "+(e.stack||"").split("\n")[1]); bad++; }
  out.push("committee checks: "+n+", problems: "+bad);
  out.push("errors: "+JSON.stringify(window.__terr||[]));
