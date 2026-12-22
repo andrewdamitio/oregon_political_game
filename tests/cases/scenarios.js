@@ -61,6 +61,8 @@ setTimeout(function(){ var out=[], bad=0, n=0;
 
   // --- the PR scenarios: the government is formed before the platform
   scen("propOregon","liberal");
+  // PR was settled before you took office, so it adds no rural alienation here
+  ok(POLICIES.propRep&&!("ruralAlienation" in POLICIES.propRep.indicatorEffects)&&Math.abs(INDICATORS.ruralAlienation.derive()-base.ra)<0.5&&/adds no rural alienation/.test(POLICIES.propRep.desc),"Proportional Oregon starts with extra rural alienation: "+INDICATORS.ruralAlienation.derive().toFixed(1)+" against "+base.ra.toFixed(1));
   ok(GAME.prMode&&GAME.prGovMode==="independent"&&LEGIS.house===100,"Proportional Oregon does not open under PR");
   ok(vis("coalitionModal")&&!vis("platformModal")&&GAME._coalPlatform,"the platform comes before forming a government");
   // a partner can ask for pledges to run on, and they go on the platform locked
@@ -88,6 +90,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(/Oregon Forward/.test(cc.querySelector(".coal-break").textContent)&&(agreed?!cc.querySelector(".coal-hold"):/Oregon Forward.*has not agreed/.test(cc.querySelector(".coal-hold").textContent)),"the talks do not say whose seats count");
   GAME.coalPick=null; GAME.coalOffer=null; shut();
   today(); document.querySelectorAll("[data-start]")[0].click(); document.querySelectorAll("[data-mandate]")[0].click(); ok(!GAME.prMode&&LEGIS.house===60&&!$(".mandrow").classList.contains("locked")&&!$("#welcomeGo").disabled,"leaving PR does not give the districts back");
+  ok(CATALOG.propRep&&CATALOG.propRep.indicatorEffects.ruralAlienation===8&&/rural alienation rises and stays up/.test(CATALOG.propRep.desc),"passing PR in today's Oregon no longer costs rural alienation");
 
   // --- Greater Idaho
   scen("idaho",null,"supermajority");
@@ -107,13 +110,41 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   CB.onStart(); GAME.situationAge.convoyBlockade=0; ok(GAME._convoyBorder&&!CB.clear()&&!CB.trigger(),"the border convoy ends at once, or comes twice");
   GAME.situationAge.convoyBlockade=1; ok(CB.clear(),"the border convoy does not go home after a quarter");
   delete GAME.situationAge.convoyBlockade; GAME.convoyFired={}; GAME._convoyBorder=false; GAME.turn=t0;
+  // a county vote each May primary: it passes while alienation is at the line, and two failures end the movement
+  var near=function(a,b){ return Math.abs(a-b)<0.002; };
+  var RA=INDICATORS.ruralAlienation, shOf=function(){ return scenIndShift("ruralAlienation"); };
+  GAME.turn=2; RA.value=80; rollScenarioBeats(); ok(!GAME.idahoVotes,"a county votes outside the May primary");
+  GAME.turn=1; var s1=shOf(), cm=countyGrudge("Umatilla"), rg=groupGrudge("rural"); rollScenarioBeats();
+  ok(GAME.idahoVotes&&GAME.idahoVotes.passed[0]==="Umatilla"&&Math.abs(shOf()-s1-3)<0.02&&countyGrudge("Umatilla")<cm-5&&groupGrudge("rural")<rg-2.5&&/Umatilla County votes to leave/.test(GAME.log.join(" ")),"a county vote over the line does not pass and deepen the anger: "+(shOf()-s1).toFixed(2));
+  GAME.turn=5; RA.value=IDAHO_VOTE_LINE-1; var s5=shOf(); rollScenarioBeats();
+  ok(GAME.idahoVotes.fails===1&&!GAME.idahoVotes.over&&Math.abs(shOf()-s5*0.6)<0.02&&/Gilliam County votes to stay/.test(GAME.log.join(" ")),"a county vote under the line does not fail: "+shOf().toFixed(2)+" from "+s5.toFixed(2));
+  GAME.turn=9; rollScenarioBeats(); GAME.turn=13; RA.value=80; rollScenarioBeats();
+  ok(GAME.idahoVotes.over&&GAME.idahoVotes.i===3&&GAME.idahoVotes.passed.length===1&&/movement is over/.test(GAME.log.join(" ")),"two failed votes do not end the movement: "+JSON.stringify(GAME.idahoVotes));
+  GAME.turn=t0;
 
   // --- After the Big One: take office and the quake comes as the second quarter ends
   scen("bigOne","liberal","majority"); shut();
   ok(GAME.scenario==="bigOne"&&/Big One/.test(GAME.log.join(" ")),"After the Big One does not say so");
   // events roll as a quarter ends, before the turn advances: turn 0 is the first quarter ending
+  // the Preparedness Act: the quick part counts at once, the retrofits build over two years, a cut lands at once
+  ok(GAME.prepBuilt===0&&!POLICIES.cascadiaPrep&&sitMitigation("cascadiaQuake")===1,"a new game starts with Cascadia protection: "+GAME.prepBuilt);
+  _applyEnact("cascadiaPrep"); POLICIES.cascadiaPrep.value=1;
+  var m0=sitMitigation("cascadiaQuake"); tickCascadiaPrep(); var m1=sitMitigation("cascadiaQuake");
+  for(var q=0;q<8;q++)tickCascadiaPrep(); var m9=sitMitigation("cascadiaQuake");
+  ok(near(m0,1-PREP_QUICK*CASCADIA_PREP_MITIGATION)&&near(m1,1-(PREP_QUICK+(1-PREP_QUICK)*PREP_BUILD_RATE)*CASCADIA_PREP_MITIGATION)&&near(m9,1-CASCADIA_PREP_MITIGATION)&&GAME.prepBuilt===1&&/retrofits are finished/.test(GAME.log.join(" ")),"the Preparedness Act does not build up: "+[m0,m1,m9].join(" "));
+  POLICIES.cascadiaPrep.value=0.5; tickCascadiaPrep(); ok(GAME.prepBuilt===0.5&&near(sitMitigation("cascadiaQuake"),1-0.5*CASCADIA_PREP_MITIGATION),"a cut to the Preparedness Act does not land at once");
+  GAME.prepBuilt=null; ok(near(sitMitigation("cascadiaQuake"),0.9),"an older save does not count its Preparedness Act as built");
+  GAME.prepBuilt=0.5;
   GAME.turn=0; rollEvents(); ok(!GAME.activeSituations.cascadiaQuake,"Cascadia struck as the first quarter ended");
   GAME.turn=1; rollEvents(); ok(GAME.activeSituations.cascadiaQuake,"Cascadia did not strike as the second quarter ended");
+  // the protection is what was built on the day: funding it afterward does not shrink the quake
+  var qm=sitMitigation("cascadiaQuake"); POLICIES.cascadiaPrep.value=1; GAME.prepBuilt=1;
+  ok(GAME.quakeTurn===1&&near(qm,0.9)&&sitMitigation("cascadiaQuake")===qm,"the quake's protection moves after it strikes: "+qm+" then "+sitMitigation("cascadiaQuake"));
+  // the disaster declaration comes the quarter after, and pays 55% of what the quake costs the budget
+  ok(!GAME.activeSituations.fedDisasterAid&&!(revenueBySource().fedDisasterAid>0),"federal aid arrives with the quake");
+  GAME.turn=2; rollScenarioBeats(); var aid=revenueBySource().fedDisasterAid, qc=quakeBudgetCost();
+  ok(GAME.activeSituations.fedDisasterAid&&qc>1&&near(aid,FED_AID_SHARE*qc*clamp(GAME.fedIndex,0.6,1.1))&&eventLength(SITUATIONS.fedDisasterAid)+1===eventLength(SITUATIONS.cascadiaQuake),"federal disaster aid does not follow the quake: aid "+aid+" of "+qc);
+  renderBudget(); ok(/Federal Disaster Aid/.test((document.querySelector(".budget-ledger")||{}).textContent||""),"the ledger does not show the disaster aid");
   GAME.turn=0;
 
   // --- The Downturn: a recession on day one that runs six quarters, the unemployment system buckling as the first quarter ends
@@ -122,15 +153,32 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(eventLength(SITUATIONS.recession)===DOWNTURN_REC_LEN,"the Downturn recession is not six quarters");
   GAME.turn=0; rollEvents(); ok(GAME.activeSituations.unemploymentSystemFailure,"the unemployment system does not buckle as the first quarter ends");
   delete GAME.activeSituations.unemploymentSystemFailure; GAME.pendingNotice=null; shut();
+  // Washington's stimulus as the second quarter ends: its own revenue line for six quarters, then the cliff
+  ok(!(revenueBySource().fedStimulus>0),"the stimulus is paid before it is passed");
+  GAME.turn=1; rollScenarioBeats(); var st=revenueBySource().fedStimulus;
+  ok(GAME.activeSituations.fedStimulus&&Math.abs(st-FED_STIMULUS)<0.001&&eventLength(SITUATIONS.fedStimulus)===6,"the Downturn stimulus does not arrive as the second quarter ends: "+st);
+  renderBudget(); var led=(document.querySelector(".budget-ledger")||{}).textContent||"";
+  ok(/Federal Stimulus/.test(led)&&!/Federal Disaster Aid/.test(led),"the ledger does not show the stimulus alone");
+  GAME.situationAge.fedStimulus=5; tickSituations();
+  ok(!GAME.activeSituations.fedStimulus&&!(revenueBySource().fedStimulus>0)&&/stimulus has run out/.test(GAME.log.join(" ")),"the stimulus does not stop after six quarters");
+  GAME.turn=0;
   // --- Blackout Winter: blackouts and an oil shock on day one, ransomware as the first quarter ends, and winters that bring the blackouts back
   scen("blackout","liberal","majority"); shut();
   ok(GAME.scenario==="blackout"&&GAME.activeSituations.gridEmergency&&GAME.activeSituations.oilShock&&INDICATORS.infraStrain.value>=BLACKOUT_STRAIN_LINE&&scenIndShift("infraStrain")===BLACKOUT_STRAIN,"Blackout Winter does not open in blackouts on a strained grid: "+Math.round(INDICATORS.infraStrain.value));
   ok(INDICATORS.infraStrain.drivers().some(function(d){ return /Blackout Winter/.test(d.name); }),"the grid strain does not say where it came from");
   GAME.turn=0; rollEvents(); ok(GAME.activeSituations.cyberattack,"ransomware does not hit as the first quarter ends");
   var rnd=Math.random; Math.random=function(){ return 0.01; }; delete GAME.activeSituations.gridEmergency;
+  (GAME.eventCooldown=GAME.eventCooldown||{}).heatDome=99;   // the winter roll alone: the heat dome is checked below
   GAME.turn=2; rollEvents(); var midYear=!!GAME.activeSituations.gridEmergency; delete GAME.activeSituations.gridEmergency;
   GAME.turn=3; rollEvents(); var winter=!!GAME.activeSituations.gridEmergency; Math.random=rnd;
   ok(winter&&!midYear,"the blackouts do not come back as winter opens: winter "+winter+", summer "+midYear);
+  // a summer heat dome brings them back while the strain is over the line, and not once it is under
+  delete GAME.activeSituations.gridEmergency; delete GAME.activeSituations.heatDome; GAME.turn=2;
+  INDICATORS.infraStrain.value=BLACKOUT_STRAIN_LINE+5; startSituation("heatDome"); var hot=!!GAME.activeSituations.gridEmergency;
+  delete GAME.activeSituations.gridEmergency; delete GAME.activeSituations.heatDome;
+  INDICATORS.infraStrain.value=BLACKOUT_STRAIN_LINE-5; startSituation("heatDome"); var cool=!!GAME.activeSituations.gridEmergency;
+  delete GAME.activeSituations.heatDome; GAME.eventCooldown.heatDome=0;
+  ok(hot&&!cool&&/blackouts are back in summer/.test(GAME.log.join(" ")),"a heat dome on a strained grid does not bring the blackouts back: over the line "+hot+", under "+cool);
   GAME.turn=0; scen("bigOne","liberal","majority"); shut();
 
   // --- the save names the scenario, and a PR game resumed keeps its Senate of 100

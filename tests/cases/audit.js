@@ -27,7 +27,7 @@ setTimeout(function(){ var out=[], add=function(cat,msg){ out.push("["+cat+"] "+
     for(var k in (s.indicatorEffect||{})) if(!isI(k)) add("ref","situation "+sid+" indicatorEffect."+k+" is not a gauge"+(isM(k)?" (it is a statistic)":""));
     for(var k in (s.blocEffect||{})) if(!isB(k)) add("ref","situation "+sid+" blocEffect."+k+" is not a voter group"); }
   (EVENT_POOL||[]).forEach(function(e){ if(!SITUATIONS[e.id])add("ref","event pool entry "+e.id+" has no situation"); });
-  for(var sid in SITUATIONS){ var s=SITUATIONS[sid]; if(s.category==="event"&&!(EVENT_POOL||[]).some(function(e){return e.id===sid}))add("design","event "+sid+" is not in the event pool (can it ever start?)"); }
+  for(var sid in SITUATIONS){ var s=SITUATIONS[sid]; if(s.category==="event"&&!s.scheduled&&!(EVENT_POOL||[]).some(function(e){return e.id===sid}))add("design","event "+sid+" is not in the event pool (can it ever start?)"); }
   // ---- 2. text checks over every description
   var descs=[]; for(var id in laws)descs.push(["law "+id,laws[id].desc]); for(var aid in AGENCIES)descs.push(["agency "+aid,AGENCIES[aid].desc]); for(var sid in SITUATIONS)descs.push(["situation "+sid,SITUATIONS[sid].desc]);
   for(var k in M)descs.push(["statistic "+k,M[k].desc]); for(var k in I)descs.push(["gauge "+k,I[k].desc]);
