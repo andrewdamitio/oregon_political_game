@@ -2914,7 +2914,9 @@
   .title-screen .ts-ptitle{font-size:clamp(40px,8vw,72px)}
   .title-screen .ts-sgrid{display:grid;grid-template-columns:repeat(6,1fr);grid-auto-rows:1fr;gap:12px;width:min(980px,100%);margin:10px 0 4px}
   .title-screen .ts-sgrid .ts-scen{grid-column:span 2;max-width:none;width:100%;min-width:0}
-  .title-screen .ts-sgrid .ts-scen:nth-child(4){grid-column:2/span 2}
+  /* three to a row; a last row of one or two sits in the middle */
+  .title-screen .ts-sgrid .ts-scen:last-child:nth-child(3n+1){grid-column:3/span 2}
+  .title-screen .ts-sgrid .ts-scen:nth-last-child(2):nth-child(3n+1){grid-column:2/span 2}
   .title-screen .ts-scen{display:flex;flex-direction:column;align-items:flex-start;gap:2px;cursor:pointer;text-align:left}
   .title-screen .ts-scen .sc-name{margin-bottom:0}
   .title-screen .ts-scen .sc-blurb{flex:1}
@@ -2922,11 +2924,11 @@
   .title-screen .ts-scen .ts-more{font-family:var(--font-display);font-size:13px;letter-spacing:.5px;color:var(--slate-blue);margin-top:10px}
   @media (max-width:900px){
     .title-screen .ts-sgrid{grid-template-columns:repeat(4,1fr)}
-    .title-screen .ts-sgrid .ts-scen,.title-screen .ts-sgrid .ts-scen:nth-child(4){grid-column:span 2}
-    .title-screen .ts-sgrid .ts-scen:nth-child(5){grid-column:2/span 2} }
+    .title-screen .ts-sgrid .ts-scen,.title-screen .ts-sgrid .ts-scen:last-child:nth-child(3n+1),.title-screen .ts-sgrid .ts-scen:nth-last-child(2):nth-child(3n+1){grid-column:span 2}
+    .title-screen .ts-sgrid .ts-scen:last-child:nth-child(odd){grid-column:2/span 2} }
   @media (max-width:600px){
     .title-screen .ts-sgrid{grid-template-columns:1fr;grid-auto-rows:auto}
-    .title-screen .ts-sgrid .ts-scen,.title-screen .ts-sgrid .ts-scen:nth-child(4),.title-screen .ts-sgrid .ts-scen:nth-child(5){grid-column:auto} }
+    .title-screen .ts-sgrid .ts-scen,.title-screen .ts-sgrid .ts-scen:last-child:nth-child(3n+1),.title-screen .ts-sgrid .ts-scen:nth-last-child(2):nth-child(3n+1),.title-screen .ts-sgrid .ts-scen:last-child:nth-child(odd){grid-column:auto} }
   /* one scenario, at length */
   .title-screen .ts-stag{font-family:var(--font-display);font-size:clamp(15px,3vw,19px);font-weight:600;letter-spacing:.35em;text-transform:uppercase;color:var(--gold)}
   .title-screen .ts-art{margin:4px 0}
@@ -4362,6 +4364,7 @@ const INDICATORS={
       // the whole, but smaller than the grid: new lanes and bridge work, not wire
       if(POLICIES.modeSplit)v-=clamp(0.35-effLevelOf(POLICIES.modeSplit),0,0.35)*9;
       v+=indPolicyBoost("infraStrain")+sitIndicatorPush("infraStrain")+execIndicatorPush("infraStrain");
+      v+=scenIndShift("infraStrain");
       return clamp(v,0,100);
     },
     drivers:()=>{
@@ -4376,6 +4379,7 @@ const INDICATORS={
       d.push({name:ico('road')+" Transportation revenue",v:-(INDICATORS.transportFunding.value-62)*0.10,link:"i_transportFunding"});
       d.push({name:ico('bike')+" Transit share (takes load off)",v:-clamp((METRICS.transitShare.value-8)/12,0,1)*7,link:"m_transitShare"});
       if(AGENCIES.odot)d.push({name:ico(AGENCIES.odot.icon)+" "+AGENCIES.odot.name,v:-((AGENCIES.odot.funding??0.5)-0.5)*22,link:"a_odot"});
+      if(scenIndShift("infraStrain"))d.push({name:ico('plug')+" A grid already past its limit (Blackout Winter)",v:scenIndShift("infraStrain")});
       if(POLICIES.modeSplit)d.push({name:ico('road')+" Highway build-out (ODOT mix)",v:-clamp(0.35-effLevelOf(POLICIES.modeSplit),0,0.35)*9,link:"p_modeSplit"});
       for(const pid in POLICIES){const p=POLICIES[pid];
         if(p.indicatorEffects&&p.indicatorEffects.infraStrain){const v=p.indicatorEffects.infraStrain*effLevelOf(p);
@@ -15844,6 +15848,8 @@ function tickSituations(){
 function eventLength(s){
   if(!s)return 1;
   if(s.fixedLen)return s.fixedLen;
+  // The Downturn's opening recession runs longer than the usual one
+  if(s===SITUATIONS.recession&&GAME.scenario==="downturn"&&GAME.turn<=DOWNTURN_REC_LEN)return DOWNTURN_REC_LEN;
   const m=Math.max(1,s.minTurns||0), p=s.endChance||0.65; let k=0;
   while(Math.pow(1-p,k+1)>0.5)k++;
   return m+k;
@@ -15998,9 +16004,23 @@ function endSituation(sid,solved){
 function rollEvents(){
   // the CASCADIA seed, which exists so the Big One can be looked at without
   // waiting out a one-in-a-hundred run
-  // After the Big One: it strikes as your second quarter ends
-  if((window.QUAKE_SEED?GAME.turn===1:GAME.scenario==="bigOne"&&GAME.turn===2) && !GAME._quakeShown && !GAME.activeSituations.cascadiaQuake){
+  // Events roll as a quarter ends, before the turn advances: turn 0 is the
+  // first quarter ending. After the Big One strikes as the second ends.
+  if((window.QUAKE_SEED||GAME.scenario==="bigOne") && GAME.turn===1 && !GAME._quakeShown && !GAME.activeSituations.cascadiaQuake){
     GAME._quakeShown=true; startSituation("cascadiaQuake"); return;
+  }
+  // The Downturn: the unemployment system buckles as the first quarter ends,
+  // unless Government Operations was funded past the line in time
+  if(GAME.scenario==="downturn"&&GAME.turn===0&&!GAME._uiShown&&!GAME.activeSituations.unemploymentSystemFailure){
+    GAME._uiShown=true; const e=EVENT_POOL.find(x=>x.id==="unemploymentSystemFailure");
+    if(!e||!e.gate||e.gate()){ startSituation("unemploymentSystemFailure"); return; } }
+  // Blackout Winter: ransomware as the first quarter ends, and the blackouts
+  // likely to come back each winter while the grid stays strained
+  if(GAME.scenario==="blackout"){
+    if(GAME.turn===0&&!GAME._cyberShown&&!GAME.activeSituations.cyberattack){ GAME._cyberShown=true; startSituation("cyberattack"); return; }
+    // as a fall quarter ends, so the blackouts open the winter
+    if(GAME.turn%4===3&&!GAME.activeSituations.gridEmergency
+       &&Math.random()<BLACKOUT_WINTER_P*(INDICATORS.infraStrain.value>=BLACKOUT_STRAIN_LINE?1:1/3)){ startSituation("gridEmergency"); return; }
   }
   // the WALKOUT seed, for the same reason: the other party leaves at once
   if(window.WALKOUT_SEED && GAME.turn<=1 && !GAME._walkoutShown && !walkoutOn() && !POLICIES.quorumReform){
@@ -27215,7 +27235,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="14.2";
+const GAME_VERSION="14.3";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -27312,6 +27332,7 @@ const VERSION_HISTORY=[
   ["14.0","22 December 2026","Forming a government says whose seats count: a line under the total lists each invited party and whether it has agreed, and a party that has not is named beside the total with how far short it is. Clicking a party's about link no longer invites or uninvites it."],
   ["14.1","22 December 2026","After the Big One: the Cascadia Subduction Zone ruptures as your second quarter ends, not your first."],
   ["14.2","22 December 2026","With both save slots in use, the choice of which to replace opens as a popup over the screen you are on, with Cancel to stay there."],
+  ["14.3","22 December 2026","Two new scenarios. The Downturn opens in a national recession that runs six quarters, with unemployment past 7% and the unemployment system set to buckle as the first quarter ends. Blackout Winter opens in rolling blackouts and an oil price shock, ransomware hits as the first quarter ends, and the blackouts are likely to return every winter while the grid stays strained. A scenario page now lists infrastructure strain with its starting figures. After the Big One strikes as the second quarter ends again, as its page says; 14.1 had moved it a quarter too late."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -40004,10 +40025,19 @@ const SCENARIOS={
     // the story is a Democratic Salem the east wants out of
     party:"liberal", mands:["supermajority","majority"],
     partyWhy:"Eastern counties voting to leave a state run from a Democratic Salem is the story here, so you govern as a Democrat, with the Republicans in the minority.",
-    mandWhy:"Choose how large a majority you hold."}
+    mandWhy:"Choose how large a majority you hold."},
+  downturn:{name:"The Downturn", tag:"A recession on day one",
+    blurb:"A national recession has reached Oregon before your first quarter: orders are down at the ports, the mills are cutting shifts, and unemployment is past 7%. The reserves are full, but income-tax revenue falls with every quarter the downturn lasts, and the state's unemployment system is about to buckle under the claims."},
+  blackout:{name:"Blackout Winter", tag:"The grid runs out of room",
+    blurb:"The first cold snap found the grid's limit: the utilities are shedding load in rotating outages, gas prices are spiking, and ransomware is already inside the state's systems. Until the strain on the grid comes down, the blackouts are likely to return every winter."}
 };
 
 const IDAHO_ALIENATION=16, WALK_IDAHO_HEAT=0.34, WALK_IDAHO_FROM=2, DEFICIT_GAP=-2.3;
+/* The Downturn: a recession that runs six quarters, not the usual three.
+   Blackout Winter: the grid starts 20 points more strained, and each winter
+   brings blackouts at 35% while strain stays at 60 or more, a third of that
+   once it is below. */
+const DOWNTURN_REC_LEN=6, DOWNTURN_UNEMP=7.2, BLACKOUT_STRAIN=20, BLACKOUT_WINTER_P=0.35, BLACKOUT_STRAIN_LINE=50;
 function activeScenario(){ let s=null; try{ s=localStorage.getItem("sc_scenario"); }catch(e){} return SCENARIOS[s]?s:""; }
 /* A scenario's push on an indicator, fading by 3% a quarter. */
 function scenIndShift(id){ const s=GAME.scenShift&&GAME.scenShift[id]; return s?s*Math.pow(0.97,GAME.turn):0; }
@@ -40032,6 +40062,21 @@ function applyScenario(){
     GAME.log.push(ico('tractor')+" Eastern Oregon's counties are voting to leave for Idaho. Rural alienation stands at "+Math.round(INDICATORS.ruralAlienation.value)+".");
   } else if(id==="bigOne"){
     GAME.log.push(ico('warning')+" This Oregon is about to meet the Big One: the Cascadia Subduction Zone ruptures as your second quarter ends.");
+  } else if(id==="downturn"){
+    // the nation, Oregon and the market all start in the slump
+    GAME.natCycle=-0.55; GAME.econCycle=-0.1; GAME.marketLevel=-0.15;
+    startSituation("recession");
+    METRICS.unemployment.value=DOWNTURN_UNEMP;
+    METRICS.gdp.value=Math.min(METRICS.gdp.value,0.5);
+    createGrudge("m_unemployment",0.5,0.85,"Plants and mills laying off");
+    GAME.lastBalance=budgetBalance().balance;
+    GAME.log.push(ico('chart-down')+" This Oregon opens in a national recession, with unemployment at "+METRICS.unemployment.value.toFixed(1)+"%.");
+  } else if(id==="blackout"){
+    GAME.scenShift={infraStrain:BLACKOUT_STRAIN};
+    INDICATORS.infraStrain.value=INDICATORS.infraStrain.derive();
+    startSituation("gridEmergency"); startSituation("oilShock");
+    createGrudge("m_electricRate",0.4,0.9,"Utilities buying emergency power");
+    GAME.log.push(ico('plug')+" This Oregon opens in rolling blackouts, with Infrastructure Strain at "+Math.round(INDICATORS.infraStrain.value)+".");
   }
 }
 /* The seats each party opened on before this was a choice, so leaving the
@@ -40468,7 +40513,8 @@ function scenSnapshot(k,P){
   const bal=budgetBalance().balance, res=(GAME.rainyDay||0)+(GAME.eduStability||0);
   const stats=[["Budget balance",fmtB(bal,1,true)+" a year"],["Rainy Day and Education Stability Funds",fmtB(res,1)],
     ["Unemployment",fmtMetric(METRICS.unemployment)],["GDP growth",fmtMetric(METRICS.gdp)],
-    ["Homelessness (index)",fmtMetric(METRICS.homelessness)],["Rural alienation (index)",String(Math.round(INDICATORS.ruralAlienation.derive()))]];
+    ["Homelessness (index)",fmtMetric(METRICS.homelessness)],["Rural alienation (index)",String(Math.round(INDICATORS.ruralAlienation.derive()))],
+    ["Infrastructure strain (index)",String(Math.round(INDICATORS.infraStrain.derive()))]];
   let legis;
   if(prOn()&&GAME.legis&&GAME.legis.prCounts){ const c=GAME.legis.prCounts, ps=Object.keys(c).filter(p=>c[p]>0&&p!=="ind").sort((a,b)=>c[b]-c[a]);
     legis=`One Senate of ${PR_SEATS}, filled by party vote: ${ps.map(p=>prParty(p).name+" "+c[p]).join(", ")}. A majority is ${LEGIS.majH} and no party has one, so you form a coalition before you govern.`

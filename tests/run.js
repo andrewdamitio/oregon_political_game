@@ -110,7 +110,7 @@ const CASES=[
     const t=result((await chrome(b+"/"+build("committees.js","committees.html")+"?seed=MVY8TEST",{budget:60000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/committee checks.*/)||["no result"])[0]}; }},
-  {name:"scenarios", about:"Play Scenario's pages hold their choices and start the game, Greater Idaho is a Democratic start, PR talks lock pledges onto the platform, and a PR game resumes with its one Senate", run:async b=>{
+  {name:"scenarios", about:"Play Scenario's seven pages hold their choices and start the game, the Downturn and Blackout Winter open in their crises, Greater Idaho is a Democratic start, PR talks lock pledges onto the platform, and a PR game resumes with its one Senate", run:async b=>{
     const t=result((await chrome(b+"/"+build("scenarios.js","scenarios.html")+"?seed=MVY8TEST",{budget:60000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/scenario checks.*/)||["no result"])[0]}; }},

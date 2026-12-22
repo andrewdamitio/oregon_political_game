@@ -19,13 +19,13 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var base={bal:budgetBalance().balance, ra:INDICATORS.ruralAlienation.derive(), rainy:GAME.rainyDay};
   ok(GAME.scenario===""&&base.rainy>1.5&&base.bal>-1.8,"today's Oregon is not the default: "+GAME.scenario+" "+base.bal.toFixed(2));
   ok(titleUp(),"the page does not open on the title screen");
-  $('[data-title="scen"]').click(); ok(document.querySelectorAll("#titlePage [data-tscen]").length===5&&$(".title-screen").classList.contains("paged"),"Play Scenario does not open a page of five scenarios");
+  $('[data-title="scen"]').click(); ok(document.querySelectorAll("#titlePage [data-tscen]").length===Object.keys(SCENARIOS).length&&Object.keys(SCENARIOS).length===7&&$(".title-screen").classList.contains("paged"),"Play Scenario does not open a page of seven scenarios");
   // the cards carry the drawings, and every card keeps the same space for one
-  ok(document.querySelectorAll("#titlePage .ts-scen .ts-thumb").length===5&&$('#titlePage [data-tscen="idaho"] .ts-thumb img[src*="convoy"]')&&$('#titlePage [data-tscen="bigOne"] .ts-thumb svg.quake-map')&&!$('#titlePage [data-tscen="deficit"] .ts-thumb').children.length,"the scenario cards do not show their drawings");
+  ok(document.querySelectorAll("#titlePage .ts-scen .ts-thumb").length===7&&$('#titlePage [data-tscen="idaho"] .ts-thumb img[src*="convoy"]')&&$('#titlePage [data-tscen="bigOne"] .ts-thumb svg.quake-map')&&!$('#titlePage [data-tscen="deficit"] .ts-thumb').children.length,"the scenario cards do not show their drawings");
   // each scenario has its own page: the legislature, where it starts against today's Oregon, its drawing, and its choices
   var page=function(k){ $('#titlePage [data-tsback="scen"]')&&$('#titlePage [data-tsback="scen"]').click(); $('#titlePage [data-tscen="'+k+'"]').click(); return $("#titlePage"); };
   var pd=page("deficit"), diff=function(p){ return [].map.call(p.querySelectorAll(".ts-stats tr.diff td:first-child"),function(x){ return x.textContent; }).join("|"); };
-  ok(pd.querySelectorAll(".ts-stats tbody tr").length===6&&/Budget balance/.test(diff(pd))&&/Rainy Day/.test(diff(pd))&&!pd.querySelector(".ts-art")&&pd.querySelector('[data-tsplay="deficit"]'),"the Deficit Session page: "+diff(pd));
+  ok(pd.querySelectorAll(".ts-stats tbody tr").length===7&&/Budget balance/.test(diff(pd))&&/Rainy Day/.test(diff(pd))&&!pd.querySelector(".ts-art")&&pd.querySelector('[data-tsplay="deficit"]'),"the Deficit Session page: "+diff(pd));
   var play=function(){ return $('#titlePage [data-tsplay]'); };
   ok(pd.querySelectorAll("[data-spart]").length===2&&pd.querySelectorAll("[data-smand]").length===3&&play().disabled&&$('#titlePage [data-smand="majority"]').disabled,"the Deficit Session page does not wait for how you won");
   $('#titlePage [data-spart="conservative"]').click();
@@ -111,9 +111,27 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // --- After the Big One: take office and the quake comes as the second quarter ends
   scen("bigOne","liberal","majority"); shut();
   ok(GAME.scenario==="bigOne"&&/Big One/.test(GAME.log.join(" ")),"After the Big One does not say so");
-  GAME.turn=1; rollEvents(); ok(!GAME.activeSituations.cascadiaQuake,"Cascadia struck as the first quarter ended");
-  GAME.turn=2; rollEvents(); ok(GAME.activeSituations.cascadiaQuake,"Cascadia did not strike as the second quarter ended");
+  // events roll as a quarter ends, before the turn advances: turn 0 is the first quarter ending
+  GAME.turn=0; rollEvents(); ok(!GAME.activeSituations.cascadiaQuake,"Cascadia struck as the first quarter ended");
+  GAME.turn=1; rollEvents(); ok(GAME.activeSituations.cascadiaQuake,"Cascadia did not strike as the second quarter ended");
   GAME.turn=0;
+
+  // --- The Downturn: a recession on day one that runs six quarters, the unemployment system buckling as the first quarter ends
+  scen("downturn","liberal","majority"); shut();
+  ok(GAME.scenario==="downturn"&&GAME.activeSituations.recession&&METRICS.unemployment.value>=7&&GAME.natCycle<-0.4&&budgetBalance().balance<-2.5&&(GAME.rainyDay||0)>1.5,"The Downturn does not open in a recession with full reserves: "+budgetBalance().balance.toFixed(2));
+  ok(eventLength(SITUATIONS.recession)===DOWNTURN_REC_LEN,"the Downturn recession is not six quarters");
+  GAME.turn=0; rollEvents(); ok(GAME.activeSituations.unemploymentSystemFailure,"the unemployment system does not buckle as the first quarter ends");
+  delete GAME.activeSituations.unemploymentSystemFailure; GAME.pendingNotice=null; shut();
+  // --- Blackout Winter: blackouts and an oil shock on day one, ransomware as the first quarter ends, and winters that bring the blackouts back
+  scen("blackout","liberal","majority"); shut();
+  ok(GAME.scenario==="blackout"&&GAME.activeSituations.gridEmergency&&GAME.activeSituations.oilShock&&INDICATORS.infraStrain.value>=BLACKOUT_STRAIN_LINE&&scenIndShift("infraStrain")===BLACKOUT_STRAIN,"Blackout Winter does not open in blackouts on a strained grid: "+Math.round(INDICATORS.infraStrain.value));
+  ok(INDICATORS.infraStrain.drivers().some(function(d){ return /Blackout Winter/.test(d.name); }),"the grid strain does not say where it came from");
+  GAME.turn=0; rollEvents(); ok(GAME.activeSituations.cyberattack,"ransomware does not hit as the first quarter ends");
+  var rnd=Math.random; Math.random=function(){ return 0.01; }; delete GAME.activeSituations.gridEmergency;
+  GAME.turn=2; rollEvents(); var midYear=!!GAME.activeSituations.gridEmergency; delete GAME.activeSituations.gridEmergency;
+  GAME.turn=3; rollEvents(); var winter=!!GAME.activeSituations.gridEmergency; Math.random=rnd;
+  ok(winter&&!midYear,"the blackouts do not come back as winter opens: winter "+winter+", summer "+midYear);
+  GAME.turn=0; scen("bigOne","liberal","majority"); shut();
 
   // --- the save names the scenario, and a PR game resumed keeps its Senate of 100
   saveGame(); var sv=saveSlotRead(GAME.saveSlot||1);
