@@ -66,6 +66,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // PR was settled before you took office, so it adds no rural alienation here
   ok(POLICIES.propRep&&!("ruralAlienation" in POLICIES.propRep.indicatorEffects)&&Math.abs(INDICATORS.ruralAlienation.derive()-base.ra)<0.5&&/adds no rural alienation/.test(POLICIES.propRep.desc),"Proportional Oregon starts with extra rural alienation: "+INDICATORS.ruralAlienation.derive().toFixed(1)+" against "+base.ra.toFixed(1));
   ok(GAME.prMode&&GAME.prGovMode==="independent"&&LEGIS.house===100,"Proportional Oregon does not open under PR");
+  { var pm=eoMembersOfMine(), sp=eoPartySpread("eoDetainers"); ok(pm.length>10&&pm.every(function(m){ return m.party===prMyParty()&&m.v&&m.v.immigration; })&&sp.hurt>0&&sp.n===pm.length,"under PR your list members do not react to an order by their views: "+pm.length+" members, "+sp.hurt+" resent"); }
   ok(vis("coalitionModal")&&!vis("platformModal")&&GAME._coalPlatform,"the platform comes before forming a government");
   // a partner can ask for pledges to run on, and they go on the platform locked
   ok(coalMenu("left").some(function(d){ return d.id==="pledge_buildHousing"&&d.kind==="pledge"; })&&/pledge to run on/.test($("#coalitionCard").textContent),"the talks offer no pledges to run on");

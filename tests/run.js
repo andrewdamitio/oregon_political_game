@@ -110,7 +110,7 @@ const CASES=[
     const t=result((await chrome(b+"/"+build("committees.js","committees.html")+"?seed=MVY8TEST",{budget:60000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/committee checks.*/)||["no result"])[0]}; }},
-  {name:"exec-orders", about:"an executive order that leans against your party costs your legislators loyalty, one that leans your way gives back a fifth, and the order page says so", run:async b=>{
+  {name:"exec-orders", about:"your legislators react to a left or right executive order by their own views: resentment in full, agreement at a fifth, and the order page says how many", run:async b=>{
     const t=result((await chrome(b+"/"+build("exec-orders.js","execorders.html")+"?seed=MVY8TEST",{budget:30000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/executive order checks.*/)||["no result"])[0]}; }},

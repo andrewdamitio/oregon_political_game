@@ -5213,34 +5213,67 @@ function eoUpholdOdds(id){
   const st=eoState(id); if(st&&st.resigns)p-=0.10*st.resigns;
   return clamp(p,0.20,0.96);
 }
-/* YOUR PARTY ON AN ORDER. How far an order leans, read off the ideological
-   groups it moves: positive is right, negative is left. An order that leans
-   against your party costs every one of your legislators loyalty when you
-   sign it, more the further it leans; one that leans your way gives back a
-   fifth as much, because members want the law they voted for, not an order
-   that went around them. A member whose seat leans the other way feels half
-   of it. Under 4 the order is not a left or right one and nobody reacts. */
-const EO_PARTY_MIN=4, EO_PARTY_RATE=0.6, EO_PARTY_MAX=8, EO_PARTY_WARM=0.2;
-function eoLean(id){
-  const b=((EXEC_ORDERS[id]||{}).blocEffect)||{};
-  return (b.conservative||0)+(b.libertarian||0)*0.5-(b.liberal||0)-(b.socialist||0);
+/* YOUR PARTY ON AN ORDER. A left or right order touches issues your
+   legislators hold views on, the same issues their votes on bills come
+   from: +1 is the progressive direction, -1 the conservative. Each member
+   reacts by their own position on those issues and how much they care, so a
+   Democrat who is tough on crime is not the one who resents a crackdown.
+   Resentment lands in full, up to 8 loyalty for a member wholly against it;
+   agreement gives back a fifth as much, because members want the law they
+   voted for, not an order that went around them. Both fade over about a
+   year. Orders listed nowhere here are not left or right ones and move
+   nobody. The public-sector union members are handled on their own. */
+const EO_ISSUES={
+  eoFentanyl:[["crime",-0.6]], eoFentanylEmergency:[["crime",-0.4]], eoDeprioritize:[["crime",1]], eoCommutations:[["crime",1]],
+  eoSanctuary:[["immigration",1]], eoDetainers:[["immigration",-1]],
+  eoHomelessEmergency:[["homeless",0.8]], eoCampClearing:[["homeless",-1]],
+  eoClimateDirective:[["climate",0.8]], eoSalvageLogging:[["forests",-0.8]],
+  eoRegFreeze:[["business",-1]], eoDeqFastTrack:[["business",-0.8],["housing",0.4]],
+  eoHoldback:[["taxes",-0.7],["labor",-0.5]], eoHiringFreeze:[["taxes",-0.4],["labor",-0.4]]
+};
+const EO_PARTY_MAX=8, EO_PARTY_WARM=0.2;
+function eoMembersOfMine(){
+  if(prOn()){ prEnsure(); return prSeated().filter(m=>m.party===prMyParty()); }
+  if(!GAME.caucus)return [];
+  return Object.values(GAME.caucus.m).filter(m=>m.p==="mine");
 }
-function eoPartyEffect(id){
-  const L=eoLean(id), a=Math.abs(L), mine=GAME.startId==="conservative"?1:-1;
-  if(a<EO_PARTY_MIN)return 0;
-  const size=Math.min(EO_PARTY_MAX,(a-2)*EO_PARTY_RATE);
-  return +(Math.sign(L)===mine?size*EO_PARTY_WARM:-size).toFixed(1);
+/* One member's reaction, -1 to 1, before the asymmetry. */
+function eoMemberView(id,m){
+  const list=EO_ISSUES[id]; if(!list||!m||!m.v)return 0;
+  let s=0; for(const [i,w] of list){ const v=m.v[i]; if(v)s+=v.int*v.pos*w; }
+  return clamp(s,-1,1);
+}
+function eoMemberPts(id,m){
+  const s=eoMemberView(id,m);
+  return +(s<0?s*EO_PARTY_MAX:s*EO_PARTY_MAX*EO_PARTY_WARM).toFixed(1);
+}
+/* Who in your party would resent an order and who would warm to it. */
+function eoPartySpread(id){
+  const out={hurt:0, worst:0, warm:0, best:0, n:0};
+  if(!EO_ISSUES[id])return out;
+  for(const m of eoMembersOfMine()){ const p=eoMemberPts(id,m); out.n++;
+    if(p<=-0.5){ out.hurt++; out.worst=Math.min(out.worst,p); }
+    else if(p>=0.3){ out.warm++; out.best=Math.max(out.best,p); } }
+  return out;
+}
+/* The side an order takes on its main issue, in the words the members use. */
+function eoSideWord(id){
+  const list=EO_ISSUES[id]; if(!list)return "";
+  const [i,w]=list.slice().sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))[0];
+  return ISSUES[i].view[w>0?1:0].toLowerCase();
 }
 function eoPartyReact(id){
-  const pts=eoPartyEffect(id), E=EXEC_ORDERS[id]; if(!pts||!E)return;
-  const lab="Signed the "+E.name;
-  if(prOn()){ prEnsure(); for(const m of prSeated()){ if(m.party!==prMyParty())continue;
-      m.g=clamp((m.g||0)+pts,-20,20); caucusNote(m,"_eo|"+id,lab,pts); m.L=clamp(m.L+pts*0.5,0,100); } }
-  else if(GAME.caucus){ for(const k in GAME.caucus.m){ const m=GAME.caucus.m[k]; if(m.p!=="mine")continue;
-      const p=m.x?pts*0.5:pts;
-      m.g=clamp((m.g||0)+p,-30,30); caucusNote(m,"_eo|"+id,lab,p); m.L=clamp(m.L+p*0.5,0,100); }
-    caucusControlCalc(); }
-  if(pts<0)GAME.log.push(ico('people')+" Your "+myPartyName()+" legislators resent the "+E.name+": it cuts against what they stand for ("+pts.toFixed(1)+" loyalty, fading over about a year).");
+  const E=EXEC_ORDERS[id]; if(!E||!EO_ISSUES[id])return;
+  const lab="Signed the "+E.name, pr=prOn(), cap=pr?20:30;
+  let hurt=0, worst=0, warm=0;
+  for(const m of eoMembersOfMine()){ const p=eoMemberPts(id,m); if(Math.abs(p)<0.3)continue;
+    m.g=clamp((m.g||0)+p,-cap,cap); caucusNote(m,"_eo|"+id,lab,p); m.L=clamp(m.L+p*0.5,0,100);
+    const gg=m.gg=m.gg||{};
+    for(const [i,w] of EO_ISSUES[id]){ const v=m.v&&m.v[i]; if(v)gg[i]=clamp((gg[i]||0)+v.int*v.pos*w*(p<0?EO_PARTY_MAX:EO_PARTY_MAX*EO_PARTY_WARM),-cap,cap); }
+    if(p<=-0.5){ hurt++; worst=Math.min(worst,p); } else if(p>=0.3)warm++; }
+  if(!pr)caucusControlCalc();
+  if(hurt)GAME.log.push(ico('people')+" "+hurt+" of your "+myPartyName()+" legislators resent the "+E.name+" (up to "+worst.toFixed(1)+" loyalty, fading over about a year)."
+    +(warm?" "+warm+" who take the "+eoSideWord(id)+" side warm to it a little.":""));
 }
 /* The order in force that this one contradicts, if any. */
 function eoConflict(id){ return ((EXEC_ORDERS[id]||{}).conflicts||[]).find(eoLive)||null; }
@@ -27617,7 +27650,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.8";
+const GAME_VERSION="16.9";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -27740,6 +27773,7 @@ const VERSION_HISTORY=[
   ["16.6","December 22, 2026","Stores, not shops: the Portland Doom Loop and the psilocybin dispensaries use the American word."],
   ["16.7","December 22, 2026","The game's text is American throughout. Dates in this history put the month first, quoted words take double quotes, and the save date always reads month first. DMV lines, not queues; two weeks, not a fortnight; a mark under the forecast range, not a tick; the Medicaid renewal pile is a backlog; licensed psilocybin stores."],
   ["16.8","December 22, 2026","Executive orders and your party. An order that leans against your party costs every one of your legislators loyalty when you sign it, up to 8 points for the furthest, fading over about a year. A member whose seat leans the other way feels half. An order that leans your way gives back a fifth as much. Orders with no left or right lean, such as the drought emergency, move nobody. The order's page shows the figure before you sign."],
+  ["16.9","December 22, 2026","Your legislators react to an executive order by their own views. Each left or right order touches the issues members already hold positions on, such as crime for the fentanyl priority and immigration for the sanctuary directive, and each member reacts by where they stand and how much they care. A Democrat who is tough on crime warms to a crackdown, and one who wants sentencing reform resents it. Resentment costs up to 8 loyalty, agreement gives back a fifth as much, and both fade over about a year. The order's page says how many would resent it and how many would warm to it."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -38634,10 +38668,12 @@ function renderEoDetail(id){
     h+='<div class="coal-row"><span class="coal-lbl">Against</span><span class="coal-chips">'+
       bk.filter(b=>be[b]<0).map(b=>'<span class="coal-chip against">'+(SIMULANTS[b]?SIMULANTS[b].name:b)+' '+be[b]+'</span>').join('')+'</span></div>';
   }
-  { const pp=eoPartyEffect(id);
-    if(pp)h+='<div class="rrow"><span class="rlabel">'+ico('people')+' Your '+myPartyName()+' legislators</span><span class="rval" style="max-width:60%;text-align:right">'
-      +'<b style="color:'+(pp<0?'var(--clay)':'var(--good)')+'">'+(pp>0?'+':'')+pp.toFixed(1)+' loyalty</b> when you sign, fading over about a year. '
-      +(pp<0?'It cuts against what they stand for.':'They agree with it, but an order does little for them next to a law they passed.')+'</span></div>'; }
+  { const sp=eoPartySpread(id);
+    if(sp.hurt||sp.warm){ const bits=[];
+      if(sp.hurt)bits.push('<b style="color:var(--clay)">'+sp.hurt+' of '+sp.n+' would resent it</b>, losing up to '+Math.abs(sp.worst).toFixed(1)+' loyalty');
+      if(sp.warm)bits.push('<b style="color:var(--good)">'+sp.warm+'</b> who take the '+eoSideWord(id)+' side would gain up to '+sp.best.toFixed(1));
+      h+='<div class="rrow"><span class="rlabel">'+ico('people')+' Your '+myPartyName()+' legislators</span><span class="rval" style="max-width:60%;text-align:right">'
+        +bits.join('. ')+'. Each reacts by their own views, and it fades over about a year.</span></div>'; } }
   if(live&&E.emergency){
     const q=eoQuartersLeft(id), rc=eoRenewCost(id);
     h+='<div class="rrow"><span class="rlabel">Emergency declaration</span><span class="rval">lapses in '+q+' quarter'+(q===1?'':'s')+(o.renewals?', renewed '+o.renewals+' time'+(o.renewals===1?'':'s'):'')+'</span></div>';
