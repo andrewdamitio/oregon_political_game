@@ -84,7 +84,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
     Object.keys(M).forEach(function(k){ if(M[k].p==="mine")M[k].L=80; M[k].f=null; });
     GAME.turn++; ok(!document.querySelector('[data-cmpass="house|revenue"]')||cmteSeats("house").moved!==GAME.turn,"the quarter did not open a new pass"); GAME.turn--; }
   // the file says what they chair, and no longer asks for gavels
-  window._caucusSel=rest[3]; go("caucus"); ok(/pass them a gavel in Committees/.test(document.getElementById("cmemFile").innerText)&&!document.querySelector("[data-cmname]"),"a member's file still asks for gavels");
+  window._caucusSel=rest[3]; go("caucus"); ok(/use Replace chair in Committees/.test(document.getElementById("cmemFile").innerText)&&!document.querySelector("[data-cmname]"),"a member's file still asks for gavels");
 
   // --- the co-chair offer names a real committee
   ok(!/Committee/.test(ISSUES.guns.name)&&cmteName(issueCommittee("guns"))==="Judiciary","guns is not a Judiciary issue");
