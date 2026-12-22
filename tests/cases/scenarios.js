@@ -52,9 +52,11 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(GAME.scenario==="deficit"&&localStorage.getItem("sc_scenario")==="deficit"&&!titleUp()&&!vis("welcomeModal")&&vis("platformModal"),"the Deficit Session does not go straight to the platform");
   ok(GAME.startId==="liberal"&&GAME.startMandate==="majority"&&GAME.legis.house===33&&GAME.enforceTermLimit===false&&!CATALOG.termLimitRepeal,"the page's choices did not carry into the game: "+GAME.startMandate+" "+GAME.enforceTermLimit);
   ok(budgetBalance().balance<-2&&GAME.rainyDay<0.3&&GAME.eduStability<0.2&&GAME.activeSituations.fiscalCrisis,"the Deficit Session: balance "+budgetBalance().balance.toFixed(2)+", reserves "+GAME.rainyDay+"/"+GAME.eduStability);
+  ok(creditState().r===2&&creditState().outlook==="negative"&&creditImplied()>=5,"the Deficit Session does not open at AA on negative outlook: "+CREDIT_LADDER[creditState().r]+" "+creditState().outlook+", score points to "+CREDIT_LADDER[creditImplied()]);
   // the rebalance is called as the first quarter ends: the second opens on the board
   shut(); ok(GAME.turn===0&&!GAME.pendingAusterity,"the Deficit Session opens on the board already"); doEndTurn();
   ok(GAME.turn===1&&GAME.pendingAusterity&&GAME.pendingAusterity.target>0,"the Deficit Session rebalance does not open the second quarter");
+  ok(creditState().outlook==="watch"&&creditState().r===2,"the Deficit Session rating is not on watch, or was cut before a review: "+CREDIT_LADDER[creditState().r]+" "+creditState().outlook);
   shut(); GAME.pendingAusterity=null;
   today();
   ok(GAME.scenario===""&&GAME.rainyDay>1.5&&!GAME.activeSituations.fiscalCrisis&&!$(".wm-scen")&&vis("welcomeModal"),"New Game does not go back to today's Oregon");
@@ -115,9 +117,9 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var RA=INDICATORS.ruralAlienation, shOf=function(){ return scenIndShift("ruralAlienation"); };
   GAME.turn=2; RA.value=80; rollScenarioBeats(); ok(!GAME.idahoVotes,"a county votes outside the May primary");
   GAME.turn=1; var s1=shOf(), cm=countyGrudge("Umatilla"), rg=groupGrudge("rural"); rollScenarioBeats();
-  ok(GAME.idahoVotes&&GAME.idahoVotes.passed[0]==="Umatilla"&&Math.abs(shOf()-s1-3)<0.02&&countyGrudge("Umatilla")<cm-5&&groupGrudge("rural")<rg-2.5&&/Umatilla County votes to leave/.test(GAME.log.join(" ")),"a county vote over the line does not pass and deepen the anger: "+(shOf()-s1).toFixed(2));
+  ok(GAME.idahoVotes&&GAME.idahoVotes.passed[0]==="Umatilla"&&Math.abs(shOf()-s1-3)<0.02&&countyGrudge("Umatilla")<cm-5&&groupGrudge("rural")<rg-2.5&&/Umatilla County votes to make its commissioners meet on joining Idaho/.test(GAME.log.join(" ")),"a county vote over the line does not pass and deepen the anger: "+(shOf()-s1).toFixed(2));
   GAME.turn=5; RA.value=IDAHO_VOTE_LINE-1; var s5=shOf(); rollScenarioBeats();
-  ok(GAME.idahoVotes.fails===1&&!GAME.idahoVotes.over&&Math.abs(shOf()-s5*0.6)<0.02&&/Gilliam County votes to stay/.test(GAME.log.join(" ")),"a county vote under the line does not fail: "+shOf().toFixed(2)+" from "+s5.toFixed(2));
+  ok(GAME.idahoVotes.fails===1&&!GAME.idahoVotes.over&&Math.abs(shOf()-s5*0.6)<0.02&&/Gilliam County votes down a measure to make its commissioners meet/.test(GAME.log.join(" ")),"a county vote under the line does not fail: "+shOf().toFixed(2)+" from "+s5.toFixed(2));
   GAME.turn=9; rollScenarioBeats(); GAME.turn=13; RA.value=80; rollScenarioBeats();
   ok(GAME.idahoVotes.over&&GAME.idahoVotes.i===3&&GAME.idahoVotes.passed.length===1&&/movement is over/.test(GAME.log.join(" ")),"two failed votes do not end the movement: "+JSON.stringify(GAME.idahoVotes));
   GAME.turn=t0;
@@ -145,6 +147,9 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.turn=2; rollScenarioBeats(); var aid=revenueBySource().fedDisasterAid, qc=quakeBudgetCost();
   ok(GAME.activeSituations.fedDisasterAid&&qc>1&&near(aid,FED_AID_SHARE*qc*clamp(GAME.fedIndex,0.6,1.1))&&eventLength(SITUATIONS.fedDisasterAid)+1===eventLength(SITUATIONS.cascadiaQuake),"federal disaster aid does not follow the quake: aid "+aid+" of "+qc);
   renderBudget(); ok(/Federal Disaster Aid/.test((document.querySelector(".budget-ledger")||{}).textContent||""),"the ledger does not show the disaster aid");
+  // the quake gets cheaper as it is rebuilt, and the aid shrinks with it
+  var qa=GAME.situationAge.cascadiaQuake; GAME.situationAge.cascadiaQuake=8; var qc8=quakeBudgetCost(), aid8=revenueBySource().fedDisasterAid; GAME.situationAge.cascadiaQuake=qa;
+  ok(qc8<qc*0.75&&qc8>qc*SITUATIONS.cascadiaQuake.decays.floor&&near(aid8/aid,qc8/qc),"the quake does not get cheaper as it is rebuilt: "+qc.toFixed(2)+" then "+qc8.toFixed(2));
   GAME.turn=0;
 
   // --- The Downturn: a recession on day one that runs six quarters, the unemployment system buckling as the first quarter ends
@@ -179,6 +184,24 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   INDICATORS.infraStrain.value=BLACKOUT_STRAIN_LINE-5; startSituation("heatDome"); var cool=!!GAME.activeSituations.gridEmergency;
   delete GAME.activeSituations.heatDome; GAME.eventCooldown.heatDome=0;
   ok(hot&&!cool&&/blackouts are back in summer/.test(GAME.log.join(" ")),"a heat dome on a strained grid does not bring the blackouts back: over the line "+hot+", under "+cool);
+  // --- the credit rating, in today's Oregon: AA+ to start, and it follows its score slowly
+  today(); var CR=creditState(), lastLog=function(){ return GAME.log.slice(-3).join(" "); };
+  ok(CR.r===CREDIT_START&&CREDIT_LADDER[CR.r]==="AA+"&&creditImplied()===CREDIT_START&&CR.outlook==="stable","today's Oregon does not open at a stable AA+: score "+creditScore().toFixed(1));
+  renderBudget(); var cc=document.querySelector(".credit-card");
+  ok(cc&&/Credit Rating/.test(cc.textContent)&&cc.querySelectorAll(".credit-f").length===6&&/Next review/.test(cc.textContent),"the State Budget page has no credit card with its six factors");
+  // a rating above its score: negative outlook first, and the cut waits for a review two quarters on
+  GAME.turn=1; CR.r=0; creditTick(); ok(CR.outlook==="negative"&&CR.r===0&&/negative outlook/.test(lastLog()),"a score below the rating does not bring a negative outlook");
+  GAME.turn=2; creditTick(); ok(CR.r===0,"the rating was cut outside a review");
+  GAME.turn=3; creditTick(); ok(CR.r===1&&CR.outlook==="stable"&&/from AAA to AA\+/.test(lastLog()),"the fall review does not cut the rating: "+CREDIT_LADDER[CR.r]+" "+CR.outlook);
+  // below its score: a positive outlook, and a rung back after a year
+  GAME.turn=4; CR.r=3; creditTick(); ok(CR.outlook==="positive","a score above the rating does not bring a positive outlook");
+  GAME.turn=7; creditTick(); ok(CR.r===3,"the rating was raised before the outlook stood a year");
+  GAME.turn=11; creditTick(); ok(CR.r===2&&/raises Oregon's credit rating/.test(lastLog()),"a year of positive outlook does not raise the rating: "+CREDIT_LADDER[CR.r]);
+  // borrowing takes the rate of the day, and old debt keeps its own
+  CR.r=4; CR.lastDebt=0; GAME.structuralDebt=2; creditTick(); var r1=CR.debtRate;
+  CR.r=1; GAME.structuralDebt=4; creditTick(); var r2=CR.debtRate, dsv=spendingByArea().debtAdmin; GAME.structuralDebt=0; var dsv0=spendingByArea().debtAdmin;
+  ok(near(r1,CREDIT_RATES[4])&&near(r2,(2*CREDIT_RATES[4]+2*CREDIT_RATES[1])/4)&&near(dsv-dsv0,4*r2),"debt is not charged at the rate it was borrowed at: "+r1+" "+r2+" "+(dsv-dsv0).toFixed(3));
+  GAME.turn=0; GAME.credit=null;
   GAME.turn=0; scen("bigOne","liberal","majority"); shut();
 
   // --- the save names the scenario, and a PR game resumed keeps its Senate of 100

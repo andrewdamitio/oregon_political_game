@@ -3907,7 +3907,7 @@ const SPENDING={
   social:{name:"Social Programs", base:0.0, agencies:[], policies:["abortion","childcareSubsidy","sexWorkDecrim","gunStorage","gunControl","universalMeals","rankedChoice","rightToRepair","psilocybin","paidLeave","motorVoter","middleHousing","deathWithDignity","minWageTiers","safeConsumption"],
     note:"Reproductive health, childcare, civil programs"},
   debtAdmin:{name:"Debt Service & Administration", base:0.50, agencies:[], policies:["kickerReform","govOps"],
-    note:"Bond debt service, central government"},
+    note:()=>"Bond debt service, central government."+((GAME.structuralDebt||0)>0.01?" The state's structural debt costs "+(creditDebtRate()*100).toFixed(2)+"% a year, set by the credit rating it was borrowed at.":"")},
 };
 
 const METRICS={
@@ -10661,7 +10661,8 @@ const DILEMMAS={
   greaterIdaho:{title:"The Border Question", icon:"tractor", cooldown:22,
     text:()=>{
       const ra=Math.round(INDICATORS.ruralAlienation.value);
-      return "Fifteen eastern counties have now voted to leave Oregon and join Idaho. It can't actually happen — moving a state line takes both legislatures and Congress — but that isn't the point. A third of Oregon's land just told you, on the record, that they'd rather be governed by anyone else. Rural alienation sits at "+ra+", and the press wants to know what you're going to do about it.";
+      const n=13+(GAME.idahoVotes?GAME.idahoVotes.passed.length:0), nw=["Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"][n-13]||String(n);
+      return nw+" eastern counties have now voted for measures that make their county commissioners meet on moving the state line so the county can join Idaho. The meetings cannot move anything, because a new border takes both legislatures and Congress. That isn't the point. A third of Oregon's land just told you, on the record, that they'd rather be governed by anyone else. Rural alienation sits at "+ra+", and the press wants to know what you're going to do about it.";
     },
     influence:()=>{
       if(GAME.turn<(GAME.scenario==="idaho"?2:6))return 0;
@@ -14965,9 +14966,11 @@ function situationDecay(sid){
 }
 function festerMult(sid){
   const st=SITUATIONS[sid];
-  if(!st||st.category==="event"||st.kind==="good")return 1;
-  // a stock adjustment fades instead of festering
+  if(!st)return 1;
+  // a stock adjustment fades instead of festering, and so does the quake as
+  // it is rebuilt (an event, so this is checked before events are let off)
   if(st.decays)return situationDecay(sid);
+  if(st.category==="event"||st.kind==="good")return 1;
   const age=(GAME.situationAge&&GAME.situationAge[sid])||0;
   // a crisis left alone still bites harder, but only a little and slowly
   return 1+clamp((age-8)/60,0,0.15);
@@ -15916,8 +15919,11 @@ function quakeBudgetCost(){
 }
 function fedAidRevenue(){ return GAME.activeSituations.fedDisasterAid?FED_AID_SHARE*quakeBudgetCost()*clamp(GAME.fedIndex??1,0.6,1.1):0; }
 function fedStimulusRevenue(){ return GAME.activeSituations.fedStimulus?FED_STIMULUS:0; }
-/* Greater Idaho: each May primary another county votes on leaving. While
-   rural alienation is at IDAHO_VOTE_LINE or above the measure passes: the
+/* Greater Idaho: each May primary another county votes on a measure that
+   makes its county commissioners meet, a few times a year, on moving the
+   state line so the county can join Idaho. That is all the real measures do:
+   moving a border takes both legislatures and Congress. While rural
+   alienation is at IDAHO_VOTE_LINE or above the measure passes: the
    county turns on Salem, rural voters sour, and the scenario's push on
    alienation (and the walkout pressure that follows it) grows by three.
    Below the line it fails, the push loses two-fifths, and two failures in
@@ -15930,14 +15936,14 @@ function idahoCountyVote(){
   if(ra>=IDAHO_VOTE_LINE){
     V.fails=0; V.passed.push(c);
     sh.ruralAlienation=+Math.min(24/f,(sh.ruralAlienation||0)+3/f).toFixed(2);
-    createCountyMood([c],-6,0.95,c+" County voting to leave Oregon");
+    createCountyMood([c],-6,0.95,c+" County's Greater Idaho vote");
     createGrudge("v_rural",-3,0.92,c+" County's Greater Idaho vote");
-    GAME.log.push(ico('tractor')+" "+c+" County votes to leave for Idaho, with rural alienation at "+Math.round(ra)+" (the county votes pass at "+IDAHO_VOTE_LINE+" or above). Eastern anger and the walkout pressure both rise");
+    GAME.log.push(ico('tractor')+" "+c+" County votes to make its commissioners meet on joining Idaho, with rural alienation at "+Math.round(ra)+" (these measures pass at "+IDAHO_VOTE_LINE+" or above). Eastern anger and the walkout pressure both rise");
   } else {
     V.fails++; if(V.fails>=2)V.over=true;
     sh.ruralAlienation=+((sh.ruralAlienation||0)*0.6).toFixed(2);
-    createGrudge("v_rural",2,0.92,c+" County stays in Oregon");
-    GAME.log.push(ico('tractor')+" "+c+" County votes to stay in Oregon, with rural alienation down to "+Math.round(ra)+" (below "+IDAHO_VOTE_LINE+")."+(V.over?" Two failures in a row, and the Greater Idaho movement is over":" The movement loses ground"));
+    createGrudge("v_rural",2,0.92,c+" County turns down Greater Idaho");
+    GAME.log.push(ico('tractor')+" "+c+" County votes down a measure to make its commissioners meet on joining Idaho, with rural alienation at "+Math.round(ra)+" (below "+IDAHO_VOTE_LINE+")."+(V.over?" Two failures in a row, and the Greater Idaho movement is over":" The movement loses ground"));
   }
 }
 /* A drought under a County Drought Emergency: swaps, leases and emergency
@@ -15966,6 +15972,7 @@ function recordEvent(kind,key,text,extra){
 function startSituation(sid){
   const s=SITUATIONS[sid];
   if(sid==="cascadiaQuake")GAME.quakeMit=null;   // read fresh, then held for the emergency below
+  if(sid==="cascadiaQuake"||sid==="fiscalCrisis")creditState().force=true;   // the rating agency reviews at once
   if(s)recordEvent(s.kind==="good"?"bright":"crisis", sid, sitTag(s)+" began: "+s.name, {link:"s_"+sid});
   GAME.activeSituations[sid]=true; GAME.situationAge[sid]=0;
   GAME.log.push((s.kind==="good"?ico('sparkle')+" ":ico('warning')+" ")+s.name+" began");
@@ -17449,7 +17456,7 @@ function spendingByArea(){
     // through the same line, spread across the budgets they land on.
     if(PERS_PAYROLL[id])amt-=eoSavings()*PERS_PAYROLL[id];
     // structural debt interest service: each $1B of accumulated debt costs ~$40M/yr
-    if(id==="debtAdmin")amt+=(GAME.structuralDebt||0)*0.04;
+    if(id==="debtAdmin")amt+=(GAME.structuralDebt||0)*creditDebtRate();   // at the rate it was borrowed at (the credit rating's)
     // more biking & transit means fewer lane-miles to build and maintain —
     // every point of mode share above baseline trims the transport budget
     if(id==="natResources")amt-=Math.max(0,(METRICS.transitShare.value-8))*0.012;
@@ -18232,6 +18239,134 @@ function kickerGrowthPush(){
   const gsp=(METRICS.gspLevel&&METRICS.gspLevel.value)||305;
   return clamp(stock/Math.max(1,gsp)*100*KICKER_GDP_MULT, 0, KICKER_GDP_CAP);
 }
+/* ============================================================
+   OREGON'S CREDIT RATING. One rating agency, one rating, read off six
+   factors, each scored 0 to 100 and weighted into one score. The score
+   points to a rung of CREDIT_LADDER; the rating follows it slowly.
+   - A score below the rating puts a negative outlook on it. Two rungs or
+     more below puts it on watch.
+   - The agency reviews once a year, as each fall quarter ends, and at once
+     when the quake strikes or a Structural Deficit Crisis begins. A watch is
+     also reviewed as each spring quarter ends, except during the quake
+     emergency, when the agency gives the state the year.
+   - At a review, a negative outlook or watch that has stood two quarters
+     costs one rung. A sudden review (the quake, the crisis) can cut a rung
+     at once if the score is three or more below. A positive outlook that
+     has stood a year earns one back. Never more than a rung at a time.
+   The rating sets the rate on new borrowing. Debt already taken on keeps
+   the rate it was borrowed at, so debtRate is the blend of the two.
+   ============================================================ */
+const CREDIT_LADDER=["AAA","AA+","AA","AA\u2212","A+","A","A\u2212","BBB+","BBB","BBB\u2212"];
+const CREDIT_RATES=[0.036,0.040,0.043,0.046,0.050,0.054,0.059,0.065,0.072,0.080];
+const CREDIT_CUTS=[90,76,68,60,52,44,36,28,20];   // the score each rung needs, AAA down to BBB
+const CREDIT_START=1;                              // AA+, about where Oregon's bonds sit today
+function creditState(){
+  if(!GAME.credit)GAME.credit={r:CREDIT_START, outlook:"stable", since:GAME.turn||0, debtRate:0.04,
+    lastDebt:GAME.structuralDebt||0, bal:[], draws:0, force:false, last:null};
+  return GAME.credit;
+}
+function creditDebtRate(){ return GAME.credit?GAME.credit.debtRate:0.04; }
+function creditFactors(){
+  const C=creditState(), spend=Math.max(1,gfLotterySubtotal().spend);
+  const res=(GAME.rainyDay||0)+(GAME.eduStability||0);
+  const avg=C.bal.length?C.bal.reduce((a,b)=>a+b,0)/C.bal.length:(GAME.lastBalance||0);
+  const thr=Math.max(0.1,fiscalCrisisThreshold()), debt=GAME.structuralDebt||0;
+  const funded=clamp((130-(GAME.persUAL||28))/130,0.4,1), un=METRICS.unemployment.value;
+  const rec=!!GAME.activeSituations.recession;
+  let mg=70; const why=[];
+  if(GAME.activeSituations.fiscalCrisis){ mg-=20; why.push("a Structural Deficit Crisis"); }
+  if(typeof walkoutOn==="function"&&walkoutOn()){ mg-=15; why.push("a legislature walked out"); }
+  if((C.draws||0)>0.05){ mg-=Math.min(30,C.draws*20); why.push("Rainy Day draws to cover the budget"); }
+  if(POLICIES.kickerReform){ mg+=15; why.push("kicker reform"); }
+  if(GAME.activeSituations.fedDisasterAid){ mg+=15; why.push("federal disaster aid flowing"); }
+  if((GAME.surplusStreak||0)>=4){ mg+=10; why.push("a run of surpluses"); }
+  return [
+    {id:"reserves", name:"Reserves", w:0.25, v:clamp(res/spend/0.12*100,0,100),
+     say:"$"+res.toFixed(1)+"B in the Rainy Day and Education Stability Funds, "+(res/spend*100).toFixed(1)+"% of a year's discretionary spending. Full marks at 12%."},
+    {id:"balance", name:"Budget balance", w:0.20, v:clamp((avg/spend*100+20)/22*100,0,100),
+     say:"Averaging "+fmtB(avg,1,true)+" a year over the last "+(C.bal.length>1?C.bal.length+" quarters":"quarter")+" (it looks back two years at most). Full marks at a 2% surplus."},
+    {id:"debt", name:"Debt", w:0.20, v:clamp(100-debt/thr*50,0,100),
+     say:debt>0.01?"$"+debt.toFixed(1)+"B of structural debt, "+Math.round(debt/thr*100)+"% of the line where a Structural Deficit Crisis begins.":"No structural debt."},
+    {id:"pensions", name:"Pensions", w:0.15, v:clamp((funded-0.6)/0.3*100,0,100),
+     say:"PERS is "+Math.round(funded*100)+"% funded. Full marks at 90%, none at 60%."},
+    {id:"economy", name:"Economy", w:0.10, v:clamp((9-un)/5*100-(rec?20:0),0,100),
+     say:"Unemployment at "+un.toFixed(1)+"%"+(rec?", in a recession":"")+"."},
+    {id:"management", name:"Management", w:0.10, v:clamp(mg,0,100),
+     say:why.length?"Counted: "+why.join(", ")+".":"Nothing for or against."}
+  ];
+}
+function creditScore(F){ F=F||creditFactors(); return F.reduce((a,f)=>a+f.v*f.w,0); }
+function creditImplied(sc){ if(sc==null)sc=creditScore(); let i=0; while(i<CREDIT_CUTS.length&&sc<CREDIT_CUTS[i])i++; return i; }
+function creditWeakest(F,n,best){ return F.slice().sort((a,b)=>best?(b.v-a.v):(a.v-b.v)).slice(0,n).map(f=>f.name.toLowerCase()).join(" and "); }
+function creditNextReview(){
+  const C=creditState(), t=GAME.turn;
+  if(C.outlook==="watch"&&!GAME.activeSituations.cascadiaQuake)return t+((1-t%4)+4)%2;
+  return t+((3-t%4)+4)%4;
+}
+function creditMove(n,F){
+  const C=creditState(), from=C.r; C.r=clamp(C.r+n,0,CREDIT_LADDER.length-1); if(C.r===from)return;
+  const down=C.r>from, why=creditWeakest(F,2,!down);
+  C.last={t:GAME.turn, from, to:C.r, why};
+  GAME.log.push(ico(down?'chart-down':'chart-up')+" The rating agency "+(down?"cuts":"raises")+" Oregon's credit rating from "+CREDIT_LADDER[from]+" to "+CREDIT_LADDER[C.r]+", on its "+why+". New borrowing now costs "+(CREDIT_RATES[C.r]*100).toFixed(1)+"% a year");
+  if(down){
+    GAME.capital=clamp(GAME.capital-4*(C.r-from),0,100); GAME.mandateShock=(GAME.mandateShock||0)-3;
+    createGrudge("v_businessClass",-4,0.9,"Oregon's credit downgraded"); createGrudge("v_wealthy",-3,0.9,"Oregon's credit downgraded");
+  } else {
+    GAME.capital=clamp(GAME.capital+4,0,100); GAME.mandateShock=(GAME.mandateShock||0)+2;
+    createGrudge("v_businessClass",3,0.9,"Oregon's credit upgraded");
+  }
+  if(typeof toast==="function")toast("Credit rating "+(down?"cut":"raised")+" to "+CREDIT_LADDER[C.r]);
+}
+function creditTick(){
+  const C=creditState(), t=GAME.turn;
+  C.bal.push(+(GAME.lastBalance||0).toFixed(2)); if(C.bal.length>8)C.bal.shift();
+  const d=GAME.structuralDebt||0;
+  if(d<0.01)C.debtRate=CREDIT_RATES[C.r];
+  else if(d>C.lastDebt+0.001)C.debtRate=+((C.lastDebt*C.debtRate+(d-C.lastDebt)*CREDIT_RATES[C.r])/d).toFixed(4);
+  C.lastDebt=d;
+  C.draws=+((C.draws||0)*0.8).toFixed(3);
+  const disaster=!!GAME.activeSituations.cascadiaQuake;
+  const setOutlook=F=>{
+    const imp=creditImplied(creditScore(F)), gap=imp-C.r;
+    const out=gap>=2?"watch":gap===1?"negative":gap<=-1?"positive":"stable";
+    if(out!==C.outlook){
+      C.outlook=out; C.since=t; const R=CREDIT_LADDER[C.r];
+      GAME.log.push(ico('bank')+" "+(out==="stable"?"The rating agency returns Oregon's "+R+" to a stable outlook"
+        :out==="positive"?"The rating agency puts Oregon's "+R+" on positive outlook, on its "+creditWeakest(F,2,true)+". If the score holds above the rating for a year, it can be raised"
+        :"The rating agency puts Oregon's "+R+(out==="watch"?" on watch for a downgrade":" on negative outlook")+": the score points to "+CREDIT_LADDER[imp]+", weakest on "+creditWeakest(F,2)+". "
+          +(out==="watch"&&!disaster?"A watch is reviewed twice a year":"A downgrade can come at a review once this has stood two quarters")));
+    }
+    return gap;
+  };
+  const forced=C.force; C.force=false;
+  let F=creditFactors(); const gap=setOutlook(F);
+  const due=forced||t%4===3||(C.outlook==="watch"&&!disaster&&t%4===1);
+  if(!due)return;
+  if((C.outlook==="negative"||C.outlook==="watch")&&(t-C.since>=2||(forced&&gap>=3))){ creditMove(1,F); setOutlook(F); }
+  else if(C.outlook==="positive"&&t-C.since>=4){ creditMove(-1,F); setOutlook(F); }
+  else if(t%4===3)GAME.log.push(ico('bank')+" The rating agency affirms Oregon at "+CREDIT_LADDER[C.r]+", outlook "+({stable:"stable",negative:"negative",positive:"positive",watch:"on watch"})[C.outlook]);
+}
+/* The credit card on the State Budget page: the rating, the outlook, what
+   borrowing costs, and the six factors the agency reads. */
+function creditCardHTML(){
+  const C=creditState(), F=creditFactors(), sc=creditScore(F), imp=creditImplied(sc);
+  const O={stable:["Stable","var(--ink)"],negative:["Negative outlook","var(--warn)"],watch:["On watch for a downgrade","var(--bad)"],positive:["Positive outlook","var(--good)"]}[C.outlook]||["Stable","var(--ink)"];
+  const col=v=>v>=70?"var(--good)":v>=40?"var(--warn)":"var(--bad)";
+  const nr=creditNextReview();
+  let h=`<div class="fiscal-panel credit-card"><div class="fiscal-title">${ico('bank')} Credit Rating</div>
+    <div class="rrow"><span class="rlabel">Oregon's rating</span><span class="rval" style="font-size:20px"><b>${CREDIT_LADDER[C.r]}</b> <span style="font-size:13.5px;color:${O[1]}">${O[0]}</span></span></div>
+    <div class="rrow"><span class="rlabel">Where the score points</span><span class="rval">${CREDIT_LADDER[imp]} (score ${Math.round(sc)} of 100)</span></div>
+    <div class="rrow"><span class="rlabel">New borrowing costs</span><span class="rval">${(CREDIT_RATES[C.r]*100).toFixed(1)}% a year</span></div>
+    ${(GAME.structuralDebt||0)>0.01?`<div class="rrow"><span class="rlabel">The state's debt costs, on average</span><span class="rval">${(C.debtRate*100).toFixed(2)}% a year</span></div>`:""}
+    <div class="rrow"><span class="rlabel">Next review</span><span class="rval">as ${turnLabel(nr)} ends</span></div>
+    ${C.last?`<div class="rrow"><span class="rlabel">Last change</span><span class="rval">${CREDIT_LADDER[C.last.from]} to ${CREDIT_LADDER[C.last.to]} in ${turnLabel(C.last.t)}, on its ${C.last.why}</span></div>`:""}
+    <div class="credit-factors" style="margin:10px 0 6px">`;
+  for(const f of F)h+=`<div class="credit-f" style="margin:7px 0"><div class="rrow" style="margin:0"><span class="rlabel"><b>${f.name}</b> <span style="color:var(--muted-3)">${Math.round(f.w*100)}% of the score</span></span><span class="rval" style="color:${col(f.v)}">${Math.round(f.v)}</span></div>
+      <div class="fbar2"><i style="width:${Math.round(f.v)}%;background:${col(f.v)}"></i></div>
+      <div class="fnote" style="margin-top:2px">${f.say}</div></div>`;
+  h+=`</div><div class="fnote" style="margin-top:6px">One rating agency reads these six factors into a score, and the score points to a rating. The rating follows slowly. A score below it brings a negative outlook first, or a watch if it is two rungs below. Reviews come as each fall quarter ends, at once when a quake or a Structural Deficit Crisis hits, and also as each spring quarter ends while on watch. At a review, an outlook that has stood two quarters costs one rung, and a sudden review can cut one at once if the score is three rungs below. A score above the rating for a year earns a rung back. The rating sets what new borrowing costs, from 3.6% at AAA to 8% at BBB\u2212; debt already owed keeps its rate. A downgrade costs political capital and sours business and wealthy voters.</div></div>`;
+  return h;
+}
 function fiscalCrisisThreshold(){
   const gsp=METRICS.gspLevel ? METRICS.gspLevel.value : 305;
   return +clamp(gsp*0.0026, 0.5, 5).toFixed(2);
@@ -18320,6 +18455,7 @@ function settleFiscal(){
   if((GAME.reserveInfusion||0)>0){
     balance+=GAME.reserveInfusion;
     GAME.log.push(ico('bank')+" $"+GAME.reserveInfusion.toFixed(2)+"B Rainy Day draw applied to the budget"+(teachOnce("fiscalBoard")?FISCAL_POINTER:""));
+    creditState().draws=(creditState().draws||0)+GAME.reserveInfusion;   // the rating agency remembers a draw to cover the budget
     GAME.reserveInfusion=0;
   }
   // (debt interest is charged once, as the visible Debt Service line in spendingByArea)
@@ -27335,7 +27471,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="15.6";
+const GAME_VERSION="15.7";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -27446,6 +27582,7 @@ const VERSION_HISTORY=[
   ["15.4","22 December 2026","The Downturn's drawing is cleaned up: the silos, the steel tower and the pipe stay, and the clutter of graffiti and grain is gone."],
   ["15.5","22 December 2026","The Downturn's drawing goes back to the full tracing of the grain elevator, graffiti and all."],
   ["15.6","22 December 2026","Federal disaster aid follows the Cascadia quake and pays 55% of its cost to the budget while the emergency runs. The Preparedness Act's retrofits take about two years to build, and the quake counts the protection on the day it strikes. Greater Idaho holds a county vote each May primary, the Downturn's federal stimulus runs six quarters and stops, and in Blackout Winter a summer heat dome brings the blackouts back. In the two PR scenarios, where proportional representation is already law, it no longer adds rural alienation."],
+  ["15.7","22 December 2026","Oregon has a credit rating. One rating agency scores six factors (reserves, the budget balance over two years, debt, pensions, the economy and management) and the rating follows the score slowly, through outlooks and reviews. The rating sets the interest on new borrowing, and the Credit Rating card on the State Budget page shows all of it. The Cascadia quake now gets cheaper as it is rebuilt, as it was meant to, and the Greater Idaho votes are described as what they are: measures that make county commissioners meet on moving the state line."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -32026,6 +32163,7 @@ function _runTicks(){
   GAME.surplusStreak=(GAME.lastBalance>0.5)?Math.min(9,(GAME.surplusStreak||0)+1)
                                             :Math.max(0,(GAME.surplusStreak||0)-2);
   settleFiscal(); tickNationalMood(); tickAppointments(); tickSituations(); rollSecureRuralSchools(); tickOpposition(); tickChallenger(); maybeFireDilemma(); maybeFireProposal(); maybeSendOppBill();
+  creditTick();   // the rating agency reads the quarter, the quake and the crisis included
   // The rebalance: once the shortfall is past what the reserves can absorb and
   // the crisis has actually bitten, the legislature stops waiting.
   // Not in the first year: the opening slate is already a hole, and a
@@ -36019,7 +36157,7 @@ function renderDetail(){
     {
       const fm=festerMult(sid);
       if(s.decays&&fm<0.995)
-        h+=`<div class="threshline" style="margin:6px 0 10px">${ico('chart-down')} <b>Winding down — running at ${Math.round((1-fm)*100)}% below its opening strength.</b> The firms that were going to leave are finishing leaving: this is a one-time adjustment, not a permanent bleed, and its drag keeps falling toward ${Math.round((s.decays.floor==null?0.34:s.decays.floor)*100)}% whether or not you fix what caused it. Every effect on this page is already scaled down by it.</div>`;
+        h+=`<div class="threshline" style="margin:6px 0 10px">${ico('chart-down')} <b>Winding down — running at ${Math.round((1-fm)*100)}% below its opening strength.</b> ${sid==="cascadiaQuake"?`The rebuild is under way: the shelters are emptying, the detours are opening and the grid is coming back. The damage, and what the quake costs the budget, keep falling toward ${Math.round(s.decays.floor*100)}% of the first quarter's for as long as the emergency runs.`:`The firms that were going to leave are finishing leaving: this is a one-time adjustment, not a permanent bleed, and its drag keeps falling toward ${Math.round((s.decays.floor==null?0.34:s.decays.floor)*100)}% whether or not you fix what caused it.`} Every effect on this page is already scaled down by it.</div>`;
       else if(fm>1.005)
         h+=`<div class="pendbanner" style="margin:6px 0 12px">${ico('warning')} <b>Festering — running at ${Math.round((fm-1)*100)}% above its base strength.</b> A crisis you merely live with gets worse: past two years active the institutions around it decay and the ground lost stops being easy to give back. Every effect on this page is already scaled up by it, and it keeps climbing slowly to +15%. Ending it is the only thing that resets this.</div>`;
       else if(s.category!=="event"&&s.kind!=="good"&&age>=5)
@@ -38846,6 +38984,7 @@ function renderBudget(){
       <div class="mcard"><div class="mname">Spending / Yr</div><div class="mval" style="color:var(--clay)">${fmtB(b.spend,1)}</div></div>
       <div class="mcard"><div class="mname">Balance / Yr</div><div class="mval" style="color:${b.balance>=0?'var(--good)':'var(--bad)'}">${fmtB(b.balance,1,true)}</div><div class="mreal">${fmtB(b.balance/4,2,true)} a quarter, as the top bar shows</div></div>
       <div class="mcard"><div class="mname">Net Reserves</div><div class="mval" style="color:var(--${netReserves().tone})">${fmtSignedB(netReserves().net)}</div></div>
+      <div class="mcard"><div class="mname">Credit Rating</div><div class="mval">${CREDIT_LADDER[creditState().r]}</div><div class="mreal">${({stable:"Stable",negative:"Negative outlook",watch:"On watch",positive:"Positive outlook"})[creditState().outlook]}</div></div>
     </div>`;
     // The discretionary half, stated plainly. The headline totals above carry
     // the federal Medicaid match (earmarked in, straight back out) and the
@@ -38974,6 +39113,7 @@ function renderBudget(){
   // ---- two-column ledger: the State Budget tab (stacks on narrow screens — see .budget-ledger rule)
   if(tab==="budget"){
   h+=spendCapCardHTML();
+  h+=creditCardHTML();
   h+=`<div class="fiscal-panel"><div class="fiscal-title">Forces on the budget</div>
       <div class="fnote" style="margin:-2px 0 12px">Read-only: the cycle, the federal picture, and the rules that move revenue and cost between quarters.</div>
       <div class="fiscal-grid forces">${budgetForces}</div></div>`;
@@ -40135,10 +40275,10 @@ const SCENARIOS={
   bigOne:{name:"After the Big One", tag:"Cascadia in quarter two",
     blurb:"The Cascadia Subduction Zone ruptures as your second quarter ends. The rest of the term is a rebuild. A federal disaster declaration follows a quarter later and pays about half of what the quake costs the budget while the emergency lasts."},
   idaho:{name:"Greater Idaho", tag:"Eastern Oregon wants out",
-    blurb:"Rural alienation is at its peak. Eastern counties are voting to leave for Idaho, rural and timber voters start well behind you, and a Republican minority is quick to walk out over a bill it hates. Each May primary another county votes on leaving. While rural alienation is 65 or above the vote passes and the anger deepens. Below 65 it fails, and two failures in a row end the movement.",
+    blurb:"Rural alienation is at its peak. County after county in eastern Oregon has voted to make its commissioners meet on moving the state line so it can join Idaho. Rural and timber voters start well behind you, and a Republican minority is quick to walk out over a bill it hates. Each May primary another county votes on one of these measures. While rural alienation is 65 or above the measure passes and the anger deepens. Below 65 it fails, and two failures in a row end the movement.",
     // the story is a Democratic Salem the east wants out of
     party:"liberal", mands:["supermajority","majority"],
-    partyWhy:"Eastern counties voting to leave a state run from a Democratic Salem is the story here, so you govern as a Democrat, with the Republicans in the minority.",
+    partyWhy:"Eastern counties voting to talk about leaving a state run from a Democratic Salem is the story here, so you govern as a Democrat, with the Republicans in the minority.",
     mandWhy:"Choose how large a majority you hold."},
   downturn:{name:"The Downturn", tag:"A recession on day one",
     blurb:"A national recession has reached Oregon before your first quarter: orders are down at the ports, the mills are cutting shifts, and unemployment is past 7%. The reserves are full, but income-tax revenue falls with every quarter the downturn lasts, and the state's unemployment system is about to buckle under the claims. Washington passes a stimulus as your second quarter ends: $1.5B a year for six quarters, and then it stops."},
@@ -40166,14 +40306,16 @@ function applyScenario(){
     GAME.activeSituations.fiscalCrisis=true; GAME.situationAge.fiscalCrisis=0;
     GAME.lastBalance=budgetBalance().balance;
     GAME.log.push(ico('receipt')+" This Oregon opens on a hole of $"+Math.abs(GAME.lastBalance).toFixed(1)+"B a year, with $0.2B in the Rainy Day Fund and $0.1B in the Education Stability Fund.");
+    { const C=creditState(); C.r=2; C.outlook="negative"; C.since=-1;
+      GAME.log.push(ico('bank')+" The rating agency has already cut Oregon to AA, on negative outlook. Its next review comes as your fourth quarter ends."); }
   } else if(id==="idaho"){
     GAME.scenShift={ruralAlienation:IDAHO_ALIENATION};
     createGrudge("v_rural",-10,0.95,"The Greater Idaho votes");
     createGrudge("v_timber",-6,0.95,"The Greater Idaho votes");
     createGrudge("v_conservative",-4,0.95,"The Greater Idaho votes");
-    createCountyMood(COUNTY_GROUPS.greaterIdaho,-8,0.95,"Eastern counties voting to leave Oregon");
+    createCountyMood(COUNTY_GROUPS.greaterIdaho,-8,0.95,"Eastern counties' Greater Idaho votes");
     INDICATORS.ruralAlienation.value=INDICATORS.ruralAlienation.derive();
-    GAME.log.push(ico('tractor')+" Eastern Oregon's counties are voting to leave for Idaho. Rural alienation stands at "+Math.round(INDICATORS.ruralAlienation.value)+".");
+    GAME.log.push(ico('tractor')+" Eastern Oregon's counties have been voting to make their commissioners meet on joining Idaho. Rural alienation stands at "+Math.round(INDICATORS.ruralAlienation.value)+".");
   } else if(id==="bigOne"){
     GAME.log.push(ico('warning')+" This Oregon is about to meet the Big One: the Cascadia Subduction Zone ruptures as your second quarter ends.");
   } else if(id==="downturn"){
@@ -40344,7 +40486,7 @@ function bootWorld(startId){
   GAME.agendaBaseline=0; GAME.compassStart={ec:0,so:0}; GAME.compassEvents={ec:0,so:0};
   GAME.mandateShock=0; GAME.changeAppetite=0; GAME.uturnCount=0; GAME.protestCrackdowns=0;
   GAME.scenario=activeScenario(); GAME.scenShift=null;
-  GAME.prepBuilt=0; GAME.quakeMit=null; GAME.quakeTurn=null; GAME.idahoVotes=null; GAME._stimShown=false;
+  GAME.prepBuilt=0; GAME.quakeMit=null; GAME.quakeTurn=null; GAME.idahoVotes=null; GAME._stimShown=false; GAME.credit=null;
   GAME.floorFail={}; GAME.cmte={}; GAME.cmteHeld={}; GAME.cmtePaid={}; GAME.enactedAt={}; GAME.senateClass=0; GAME.serviceDisrupt=0;
   GAME.pendingKicker=0; GAME.kickerStimulus=0; GAME.corpKickerToK12=0; GAME.apptDiscount={};
   GAME.loggingLocked=null; GAME.pendingProposal=null; GAME.lastProposalTurn=-9; GAME.agencyEventsDone={}; GAME.enactedVia={}; GAME.pendingSurplus=null; GAME.surplusPool=null; GAME.surplusOut=0; GAME.pendingSurplusBill=null; GAME.elliottResolved=false; GAME.sportsBook=null; GAME.dilemmaDone={}; GAME.offshoreLeased=false;
