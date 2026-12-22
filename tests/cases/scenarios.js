@@ -29,6 +29,10 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   scen("propOregon");
   ok(GAME.prMode&&GAME.prGovMode==="independent"&&LEGIS.house===100&&GAME.pendingCoalition,"Proportional Oregon does not open under PR");
   ok($(".mandrow").classList.contains("locked")&&!$("#welcomeGo").disabled,"the legislature row is not set aside under PR");
+  // under PR the government is formed before the platform
+  GAME.pendingCoalition=true; showPlatformModal();
+  ok(!$("#coalitionModal").classList.contains("hidden")&&$("#platformModal").classList.contains("hidden"),"the platform comes before forming a government");
+  $("#coalitionModal").classList.add("hidden"); GAME.pendingCoalition=true; $("#welcomeModal")&&$("#welcomeModal").classList.remove("hidden");
   scen("legisChooses"); ok(GAME.prMode&&GAME.prGovMode==="parliament","The Legislature Chooses is not a parliament");
   today(); document.querySelectorAll("[data-start]")[0].click(); document.querySelectorAll("[data-mandate]")[0].click(); ok(!GAME.prMode&&LEGIS.house===60&&!$(".mandrow").classList.contains("locked")&&!$("#welcomeGo").disabled,"leaving PR does not give the districts back");
 
@@ -38,6 +42,14 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(groupGrudge("rural")<0&&GAME.grudges.some(function(g){ return g.target==="c_Harney"; }),"Greater Idaho does not sour rural voters and the eastern counties");
   var wp=walkoutPressure(); ok(wp.side==="right"&&wp.heat>=WALK_IDAHO_HEAT,"the Republican caucus is no warmer to a walkout: "+JSON.stringify(wp.heat));
   var t0=GAME.turn; GAME.turn=2; var inf=DILEMMAS.greaterIdaho.influence(); GAME.turn=t0; ok(inf>0,"the border question cannot come early: "+inf);
+  // the convoys come once, between the third and sixth quarter, whatever you have signed
+  var at=idahoConvoyAt(), CB=SITUATIONS.convoyBlockade; GAME.convoyFired={};
+  ok(at>=3&&at<=6,"the Greater Idaho convoy is due in quarter "+at);
+  GAME.turn=at-1; ok(!CB.trigger(),"the Greater Idaho convoy comes early");
+  GAME.turn=at; ok(convoyCauses().border&&CB.trigger(),"the Greater Idaho convoy does not come");
+  CB.onStart(); GAME.situationAge.convoyBlockade=0; ok(GAME._convoyBorder&&!CB.clear()&&!CB.trigger(),"the border convoy ends at once, or comes twice");
+  GAME.situationAge.convoyBlockade=1; ok(CB.clear(),"the border convoy does not go home after a quarter");
+  delete GAME.situationAge.convoyBlockade; GAME.convoyFired={}; GAME._convoyBorder=false; GAME.turn=t0;
 
   // --- After the Big One: take office and the quake comes as the first quarter ends
   scen("bigOne"); document.querySelectorAll("[data-start]")[0].click(); document.querySelectorAll("[data-mandate]")[0].click(); $("#welcomeGo").click();

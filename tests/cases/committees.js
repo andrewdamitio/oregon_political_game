@@ -106,6 +106,15 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // --- the PR chamber: one presiding officer, gavels from the government or the largest party
   enterPRMode(); runLegislativeElection(); prEnsure();
   var P=cmteSeats("house"); ok(P&&P.lead&&GAME.pr.m[P.lead.k]&&CMTE_IDS.every(function(c){ return P.ch[c]&&GAME.pr.m[P.ch[c].k]; }),"the PR chamber has no gavels");
+  // governing as a minority: the gavels are shared out by seats, and you fill only your share
+  var mp0=prMyParty(), share=CMTE_IDS.filter(function(c){ return P.alloc&&P.alloc[c]==="gov"; });
+  ok(P.alloc&&share.length>0&&share.length<8,"a minority government's share of the gavels: "+share.length);
+  ok(CMTE_IDS.every(function(c){ var x=GAME.pr.m[P.ch[c].k]; return P.alloc[c]==="gov"?x.party===mp0:x.party===P.alloc[c]; }),"a gavel went to a party that did not win it");
+  var outC=CMTE_IDS.filter(function(c){ return P.alloc[c]!=="gov"; })[0], free0=prSeated().filter(function(m){ return m.party===mp0&&!cmteRoles("house")[m.id]; })[0], was0=P.ch[outC].k;
+  GAME.capital=60; cmteNameChair(free0.id,outC); ok(cmteSeats("house").ch[outC].k===was0&&GAME.capital===60,"you passed a gavel outside your share");
+  window._prTab="gov"; window._prParty=null; window._prSel=null; window._cmPick=null; go("caucus");
+  ok(document.querySelectorAll(".cmb [data-cmpass]").length===share.length&&/shared out by seats/.test(document.querySelector(".cmb").parentNode.textContent),"the panel does not offer just your share: "+document.querySelectorAll(".cmb [data-cmpass]").length+" of "+share.length);
+  ok(/Disloyal chairs/.test(document.getElementById("main").textContent),"the panel does not explain disloyal chairs");
   window._prTab=null; window._prParty=null; window._prSel=null; go("caucus");
   ok(document.querySelectorAll(".cmb .cmb-row").length===9&&/Senate President/.test(document.querySelector(".cmb").textContent),"the PR committees panel is not one chamber on the government tab");
   var sh=cmteStatus("salesTax","enact",whipCount("salesTax","enact",1,0)); ok(sh.length===1&&sh[0].ch==="house","a PR bill does not go to one committee: "+sh.length);
