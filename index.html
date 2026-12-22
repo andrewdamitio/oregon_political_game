@@ -18260,6 +18260,7 @@ const CREDIT_LADDER=["AAA","AA+","AA","AA\u2212","A+","A","A\u2212","BBB+","BBB"
 const CREDIT_RATES=[0.036,0.040,0.043,0.046,0.050,0.054,0.059,0.065,0.072,0.080];
 const CREDIT_CUTS=[90,76,68,60,52,44,36,28,20];   // the score each rung needs, AAA down to BBB
 const CREDIT_START=1;                              // AA+, about where Oregon's bonds sit today
+const CREDIT_BAL_Q=4;                              // the budget balance is averaged over the last year
 function creditState(){
   if(!GAME.credit)GAME.credit={r:CREDIT_START, outlook:"stable", since:GAME.turn||0, debtRate:0.04,
     lastDebt:GAME.structuralDebt||0, bal:[], draws:0, force:false, last:null};
@@ -18284,7 +18285,7 @@ function creditFactors(){
     {id:"reserves", name:"Reserves", w:0.25, v:clamp(res/spend/0.12*100,0,100),
      say:"$"+res.toFixed(1)+"B in the Rainy Day and Education Stability Funds, "+(res/spend*100).toFixed(1)+"% of a year's discretionary spending. Full marks at 12%."},
     {id:"balance", name:"Budget balance", w:0.20, v:clamp((avg/spend*100+20)/22*100,0,100),
-     say:"Averaging "+fmtB(avg,1,true)+" a year over the last "+(C.bal.length>1?C.bal.length+" quarters":"quarter")+" (it looks back two years at most). Full marks at a 2% surplus."},
+     say:"Averaging "+fmtB(avg,1,true)+" a year over the last "+(C.bal.length>1?C.bal.length+" quarters":"quarter")+" (it looks back one year). Full marks at a 2% surplus."},
     {id:"debt", name:"Debt", w:0.20, v:clamp(100-debt/thr*50,0,100),
      say:debt>0.01?"$"+debt.toFixed(1)+"B of structural debt, "+Math.round(debt/thr*100)+"% of the line where a Structural Deficit Crisis begins.":"No structural debt."},
     {id:"pensions", name:"Pensions", w:0.15, v:clamp((funded-0.6)/0.3*100,0,100),
@@ -18307,6 +18308,9 @@ function creditMove(n,F){
   const C=creditState(), from=C.r; C.r=clamp(C.r+n,0,CREDIT_LADDER.length-1); if(C.r===from)return;
   const down=C.r>from, why=creditWeakest(F,2,!down);
   C.last={t:GAME.turn, from, to:C.r, why};
+  // news at the start of the next quarter, with the factors as they stood
+  (GAME.pendingCreditNews=GAME.pendingCreditNews||[]).push({from, to:C.r, why, t:GAME.turn,
+    f:F.map(f=>({name:f.name, v:Math.round(f.v)})), cap:down?-4*(C.r-from):4});
   GAME.log.push(ico(down?'chart-down':'chart-up')+" The rating agency "+(down?"cuts":"raises")+" Oregon's credit rating from "+CREDIT_LADDER[from]+" to "+CREDIT_LADDER[C.r]+", on its "+why+". New borrowing now costs "+(CREDIT_RATES[C.r]*100).toFixed(1)+"% a year");
   if(down){
     GAME.capital=clamp(GAME.capital-4*(C.r-from),0,100); GAME.mandateShock=(GAME.mandateShock||0)-3;
@@ -18315,11 +18319,31 @@ function creditMove(n,F){
     GAME.capital=clamp(GAME.capital+4,0,100); GAME.mandateShock=(GAME.mandateShock||0)+2;
     createGrudge("v_businessClass",3,0.9,"Oregon's credit upgraded");
   }
-  if(typeof toast==="function")toast("Credit rating "+(down?"cut":"raised")+" to "+CREDIT_LADDER[C.r]);
+}
+/* The news screen for a rating change, in the start-of-quarter sequence. */
+function showCreditNews(ev,next){
+  const card=document.getElementById("eoEventCard"), modal=document.getElementById("eoEventModal");
+  if(!card||!modal){ if(next)next(); return; }
+  const down=ev.to>ev.from, A=CREDIT_LADDER[ev.from], B=CREDIT_LADDER[ev.to];
+  const col=v=>v>=70?"var(--good)":v>=40?"var(--warn)":"var(--bad)";
+  let h=`<div class="sectionhdr">${ico(down?'chart-down':'chart-up')} Oregon's Credit Rating ${down?"Cut":"Raised"} to ${B}</div>
+    <div class="sectionsub">The rating agency has ${down?"cut":"raised"} Oregon from <b>${A}</b> to <b>${B}</b>, on its ${ev.why}. Money the state borrows from now on costs <b>${(CREDIT_RATES[ev.to]*100).toFixed(1)}%</b> a year, ${down?"up":"down"} from ${(CREDIT_RATES[ev.from]*100).toFixed(1)}%. Debt it already owes keeps the rate it was borrowed at.</div>
+    <div class="rrow"><span class="rlabel">Political capital</span><span class="rval" style="color:${down?'var(--clay)':'var(--good)'}">${ev.cap>0?"+":"\u2212"}${Math.abs(ev.cap)}</span></div>
+    <div class="rrow"><span class="rlabel">Political mandate</span><span class="rval" style="color:${down?'var(--clay)':'var(--good)'}">${down?"\u22123":"+2"}</span></div>
+    <div class="rrow"><span class="rlabel">${down?"Business and wealthy voters":"Business voters"}</span><span class="rval" style="color:${down?'var(--clay)':'var(--good)'}">${down?"Soured":"Pleased"}</span></div>
+    <div class="splash-label" style="margin-top:12px">The six factors at the review</div>`;
+  for(const f of ev.f)h+=`<div class="rrow"><span class="rlabel">${f.name}</span><span class="rval" style="color:${col(f.v)}">${f.v} of 100</span></div>`;
+  h+=`<div class="fnote" style="margin:8px 0 12px">The Credit Rating card on the State Budget page shows where each factor stands now and when the next review comes.</div>`;
+  card.innerHTML=h+`<button id="eoEventOk" class="enactbtn">Continue ▸</button>`;
+  modal.classList.remove("hidden");
+  const done=()=>{ modal.classList.add("hidden"); document.removeEventListener("keydown",onKey,true); render(); if(next)next(); };
+  const onKey=(e)=>{ if(modal.classList.contains("hidden"))return; if(e.key==="Enter"||e.key==="Escape"){ e.preventDefault(); e.stopPropagation(); done(); } };
+  document.getElementById("eoEventOk").onclick=done;
+  document.addEventListener("keydown",onKey,true);
 }
 function creditTick(){
   const C=creditState(), t=GAME.turn;
-  C.bal.push(+(GAME.lastBalance||0).toFixed(2)); if(C.bal.length>8)C.bal.shift();
+  C.bal.push(+(GAME.lastBalance||0).toFixed(2)); while(C.bal.length>CREDIT_BAL_Q)C.bal.shift();
   const d=GAME.structuralDebt||0;
   if(d<0.01)C.debtRate=CREDIT_RATES[C.r];
   else if(d>C.lastDebt+0.001)C.debtRate=+((C.lastDebt*C.debtRate+(d-C.lastDebt)*CREDIT_RATES[C.r])/d).toFixed(4);
@@ -20549,6 +20573,8 @@ function briefCollect(){
   for(const ev of (GAME.pendingCourtNews||[])){ const p=POLICIES[ev.id]||CATALOG[ev.id]; if(!p)continue;
     items.push({kind:"court", ev, icon:"gavel", title:ev.kind==="trial"?p.name+(ev.won?" survives at trial":" loses at trial"):(ev.won?"A court upheld ":"A court struck down ")+p.name}); }
   GAME.pendingCourtNews=[];
+  for(const ev of (GAME.pendingCreditNews||[]))items.push({kind:"credit", ev, icon:ev.to>ev.from?"chart-down":"chart-up", title:"Oregon's credit rating "+(ev.to>ev.from?"cut":"raised")+" to "+CREDIT_LADDER[ev.to]});
+  GAME.pendingCreditNews=[];
   if(GAME.pendingCoalExit)items.push({kind:"coalExit", decision:true, icon:"ban", title:prParty(GAME.pendingCoalExit.pid).name+" has left your government"});
   if(GAME.pendingAusterity)items.push({kind:"austerity", decision:true, icon:"warning", title:"A budget emergency: sign a package that balances the books"});
   if(GAME.pendingOppBill)items.push({kind:"oppBill", decision:true, icon:"doc", title:"The legislature sent you "+(nm(CATALOG[GAME.pendingOppBill.id])||"a bill")+": sign it or veto it"});
@@ -20599,7 +20625,7 @@ function startQuarterSequence(){
   const dec=items.filter(i=>i.decision).sort((a,b)=>SEQ_ORDER.indexOf(a.kind)-SEQ_ORDER.indexOf(b.kind));
   const news=items.filter(i=>!i.decision);
   // news last, each its own screen: the nominee, the ballot, the term limit, then the courts
-  const NEWS_ORDER=["recall","prlist","primaries","caucus","nominee","ballot","termlimit","eo","court"];
+  const NEWS_ORDER=["recall","prlist","primaries","caucus","nominee","ballot","termlimit","eo","court","credit"];
   news.sort((a,b)=>NEWS_ORDER.indexOf(a.kind)-NEWS_ORDER.indexOf(b.kind));
   const steps=[].concat(GAME.skipReport?[]:[{kind:"report"}], dec, news);
   GAME.briefing={turn:GAME.turn, items, steps, pos:-1};
@@ -20651,6 +20677,7 @@ function seqOpen(st){
     case "prlist":    showPrListNight(st.pl, seqNext); break;
     case "eo":        showExecOrderEvent(st.ev, seqNext); break;
     case "court":     showCourtEvent(st.ev, seqNext); break;
+    case "credit":    showCreditNews(st.ev, seqNext); break;
     case "recallStatement": showRecallStatement(seqNext); break;
     case "recallTerms": showRecallTermsOffer(seqNext); break;
     case "coalExit":  GAME._exitFromBrief=true; drawCoalExit(); break;
@@ -27471,7 +27498,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="15.7";
+const GAME_VERSION="15.8";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -27583,6 +27610,7 @@ const VERSION_HISTORY=[
   ["15.5","22 December 2026","The Downturn's drawing goes back to the full tracing of the grain elevator, graffiti and all."],
   ["15.6","22 December 2026","Federal disaster aid follows the Cascadia quake and pays 55% of its cost to the budget while the emergency runs. The Preparedness Act's retrofits take about two years to build, and the quake counts the protection on the day it strikes. Greater Idaho holds a county vote each May primary, the Downturn's federal stimulus runs six quarters and stops, and in Blackout Winter a summer heat dome brings the blackouts back. In the two PR scenarios, where proportional representation is already law, it no longer adds rural alienation."],
   ["15.7","22 December 2026","Oregon has a credit rating. One rating agency scores six factors (reserves, the budget balance over two years, debt, pensions, the economy and management) and the rating follows the score slowly, through outlooks and reviews. The rating sets the interest on new borrowing, and the Credit Rating card on the State Budget page shows all of it. The Cascadia quake now gets cheaper as it is rebuilt, as it was meant to, and the Greater Idaho votes are described as what they are: measures that make county commissioners meet on moving the state line."],
+  ["15.8","22 December 2026","The credit rating's budget balance is averaged over the last year, not two, so a fixed budget shows up sooner. A downgrade or upgrade is now news on its own screen at the start of the next quarter, with the six factors as they stood at the review."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -40486,7 +40514,7 @@ function bootWorld(startId){
   GAME.agendaBaseline=0; GAME.compassStart={ec:0,so:0}; GAME.compassEvents={ec:0,so:0};
   GAME.mandateShock=0; GAME.changeAppetite=0; GAME.uturnCount=0; GAME.protestCrackdowns=0;
   GAME.scenario=activeScenario(); GAME.scenShift=null;
-  GAME.prepBuilt=0; GAME.quakeMit=null; GAME.quakeTurn=null; GAME.idahoVotes=null; GAME._stimShown=false; GAME.credit=null;
+  GAME.prepBuilt=0; GAME.quakeMit=null; GAME.quakeTurn=null; GAME.idahoVotes=null; GAME._stimShown=false; GAME.credit=null; GAME.pendingCreditNews=[];
   GAME.floorFail={}; GAME.cmte={}; GAME.cmteHeld={}; GAME.cmtePaid={}; GAME.enactedAt={}; GAME.senateClass=0; GAME.serviceDisrupt=0;
   GAME.pendingKicker=0; GAME.kickerStimulus=0; GAME.corpKickerToK12=0; GAME.apptDiscount={};
   GAME.loggingLocked=null; GAME.pendingProposal=null; GAME.lastProposalTurn=-9; GAME.agencyEventsDone={}; GAME.enactedVia={}; GAME.pendingSurplus=null; GAME.surplusPool=null; GAME.surplusOut=0; GAME.pendingSurplusBill=null; GAME.elliottResolved=false; GAME.sportsBook=null; GAME.dilemmaDone={}; GAME.offshoreLeased=false;

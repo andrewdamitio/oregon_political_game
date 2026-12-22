@@ -193,10 +193,17 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.turn=1; CR.r=0; creditTick(); ok(CR.outlook==="negative"&&CR.r===0&&/negative outlook/.test(lastLog()),"a score below the rating does not bring a negative outlook");
   GAME.turn=2; creditTick(); ok(CR.r===0,"the rating was cut outside a review");
   GAME.turn=3; creditTick(); ok(CR.r===1&&CR.outlook==="stable"&&/from AAA to AA\+/.test(lastLog()),"the fall review does not cut the rating: "+CREDIT_LADDER[CR.r]+" "+CR.outlook);
+  // the cut is news at the start of the next quarter, on its own screen with the factors
+  var cn=briefCollect().filter(function(i){ return i.kind==="credit"; });
+  ok(cn.length===1&&/cut to AA\+/.test(cn[0].title)&&cn[0].ev.f.length===6&&!(GAME.pendingCreditNews||[]).length,"a downgrade is not news at the start of the quarter");
+  if(cn.length){ var went=false; showCreditNews(cn[0].ev,function(){ went=true; }); var ec=$("#eoEventCard");
+    ok(vis("eoEventModal")&&/Credit Rating Cut to AA\+/.test(ec.textContent)&&/six factors at the review/.test(ec.textContent),"the downgrade news screen does not say what happened");
+    $("#eoEventOk").click(); ok(went&&!vis("eoEventModal"),"the downgrade news screen does not move on"); }
+  ok(CR.bal.length<=CREDIT_BAL_Q,"the budget balance looks back more than a year: "+CR.bal.length);
   // below its score: a positive outlook, and a rung back after a year
   GAME.turn=4; CR.r=3; creditTick(); ok(CR.outlook==="positive","a score above the rating does not bring a positive outlook");
   GAME.turn=7; creditTick(); ok(CR.r===3,"the rating was raised before the outlook stood a year");
-  GAME.turn=11; creditTick(); ok(CR.r===2&&/raises Oregon's credit rating/.test(lastLog()),"a year of positive outlook does not raise the rating: "+CREDIT_LADDER[CR.r]);
+  GAME.turn=11; creditTick(); ok(CR.r===2&&/raises Oregon's credit rating/.test(lastLog())&&briefCollect().some(function(i){ return i.kind==="credit"&&/raised to AA$/.test(i.title); }),"a year of positive outlook does not raise the rating, or it is not news: "+CREDIT_LADDER[CR.r]);
   // borrowing takes the rate of the day, and old debt keeps its own
   CR.r=4; CR.lastDebt=0; GAME.structuralDebt=2; creditTick(); var r1=CR.debtRate;
   CR.r=1; GAME.structuralDebt=4; creditTick(); var r2=CR.debtRate, dsv=spendingByArea().debtAdmin; GAME.structuralDebt=0; var dsv0=spendingByArea().debtAdmin;
