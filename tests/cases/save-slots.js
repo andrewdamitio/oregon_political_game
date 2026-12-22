@@ -49,7 +49,7 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
     // both full: two Resume rows; New Game and a scenario both ask which to replace
     box("load").click(); ok(panel().querySelectorAll("[data-rslot]").length===2&&/Resume/.test(panel().querySelector("[data-rslot]").textContent),"Load does not offer both saves");
     box("new").click(); ok(shown()&&/Both save slots/.test(panel().textContent)&&/Replace/.test(panel().querySelector("[data-rslot]").textContent),"New Game does not ask which to replace");
-    box("scen").click(); $('#titlePage [data-tscen="idaho"]').click(); $('#titlePage [data-tsplay]').click();
+    box("scen").click(); $('#titlePage [data-tscen="idaho"]').click(); $('#titlePage [data-smand="majority"]').click(); $('#titlePage [data-tsplay]').click();
     ok(shown()&&/Greater Idaho/.test(panel().textContent)&&/Replace/.test(panel().querySelector("[data-rslot]").textContent),"a scenario with both slots full does not ask which to replace");
     box("load").click(); ok(/Resume/.test(panel().querySelector("[data-rslot]").textContent),"Load does not go back to the saves");
     keep(); localStorage.setItem("__slotStage","3"); panel().querySelector('[data-rslot="1"]').click(); return;   // resume the older save in slot 1

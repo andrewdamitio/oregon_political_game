@@ -1595,10 +1595,15 @@
   .promcard.promdropped{opacity:.75}
   .promcard.promdropped .promlabel{text-decoration:line-through;text-decoration-thickness:1px}
   .prom-dropnote{font-size:12.5px;color:var(--muted-3);margin-top:4px}
+  .promcard.promlock{cursor:default}
+  .promcard.promlock:hover{border-color:var(--good)}
+  .prom-lock{font-size:12.5px;color:var(--muted-2);margin-top:5px;font-style:italic}
   .platform-warn{display:flex;gap:10px;align-items:flex-start;margin:14px 0 12px;padding:12px 16px;
     background:var(--tint-bad);border-left:5px solid var(--clay);border-radius:var(--radius) var(--radius) var(--radius) var(--radius);
     font-size:15px;line-height:1.5;color:var(--ink)}
   .platform-warn .ico{width:18px;height:18px;flex:none;color:var(--clay);margin-top:1px}
+  .platform-warn.platform-deal{background:var(--tint-good);border-left-color:var(--good)}
+  .platform-warn.platform-deal .ico{color:var(--good)}
   /* the commit button is repeated at the bottom only for the long mobile scroll; on desktop the top one is enough */
   @media (min-width:821px){ #platformCard .platform-commit-bottom{display:none} }
   .prom-criteria{margin-top:6px;display:flex;flex-direction:column;gap:2px}
@@ -2928,6 +2933,16 @@
   .title-screen .ts-stats td.ts-today{color:var(--muted-2)}
   .title-screen .ts-stats tr.diff td:nth-child(2){color:var(--clay);font-weight:700}
   .title-screen .ts-play{margin-top:16px!important;min-width:280px}
+  /* the drawing on a scenario's card: one height for all, blank where there is none */
+  .title-screen .ts-scen .ts-thumb{height:132px;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;margin:0 0 10px;border-bottom:1px solid var(--line-faint)}
+  .title-screen .ts-scen .ts-thumb .quake-map,.title-screen .ts-scen .ts-thumb .walkout-art{width:auto;height:124px;max-width:100%;margin:0 auto;object-fit:contain}
+  /* the choices on a scenario's page */
+  .title-screen .ts-choose{width:min(740px,100%);display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:14px}
+  .title-screen .ts-choose .startrow{margin:6px auto 2px}
+  .title-screen .startcard[disabled]{opacity:.38;filter:grayscale(1);cursor:not-allowed}
+  .title-screen .startcard[disabled]:hover{background:var(--paper-2)}
+  .title-screen .mandrow .mandbtn[disabled]{opacity:.38;filter:grayscale(1);cursor:not-allowed}
+  .title-screen .mandrow .mandbtn[disabled]:hover{transform:none}
   .resume-card .rs-slot .enactbtn+.enactbtn{min-width:0}
   .welcome-title{position:relative}
   .welcome-title .wm-back{display:inline-flex;align-items:center;gap:8px;font-family:var(--font-display);font-size:16px;font-weight:600;letter-spacing:.6px;color:var(--ink);background:var(--paper-2);border:1px solid var(--ink);border-radius:var(--radius);padding:9px 16px;text-decoration:none;cursor:pointer}
@@ -17695,6 +17710,7 @@ function drawCoalition(next){
       else if(d.kind==="upfront"){ st="◈"+d.cost+" when you sign, and nothing to keep afterwards"; cls="held"; }
       else if(d.kind==="fund"){ st=fmtB(COAL_FUND,1)+" a year from the budget while they govern with you"; cls="held"; }
       else if(d.kind==="gavel"){ st="handed over when you sign; taking it back breaks the agreement"; cls="held"; }
+      else if(d.kind==="pledge"){ st="on your platform for the whole term, and it cannot come off"; cls="held"; }
       else if(d.kind==="deadline"){ st="due "+COAL_DEADLINE+" quarters after you sign; missing it counts double"; cls="due"; }
       else { const ok=(()=>{ try{ return !!d.met(d.snap()); }catch(e){ return true; } })();
              st=ok?"true today":"✗ broken today: it counts against you from the first quarter until you fix it"; cls=ok?"held":"owed"; }
@@ -17729,7 +17745,8 @@ function drawCoalition(next){
       : '<div class="fnote" style="margin-top:6px;color:var(--clay)">You can refuse to deal. A minority governor keeps the veto and the executive order and passes almost nothing else.</div>'))
     +'<div class="fnote" style="margin:12px 0 2px">Invite a party, then build its offer. Each promise adds support, and a party signs once support reaches zero with its must-have included. A term marked in red is broken today: sign it and it counts against you until you put it right. '
     +'Every promise except a payment up front is a standing condition, checked each quarter for the rest of the term. Keep them and partners whip their benches and pay you capital. '
-    +'Break them and the partnership sours until they leave, with no second negotiation before the next election. A pledged law has a deadline, and missing it counts double.</div>'
+    +'Break them and the partnership sours until they leave, with no second negotiation before the next election. A pledged law has a deadline, and missing it counts double.'
+    +(GAME._coalPlatform?' A pledge to run on goes onto the platform you set next and stays on it all term.':'')+'</div>'
     +rows
     +'<div class="coal-dock'+(have?' ready':'')+(GAME._coalJustMajority?' just':'')+'"><span><b>'+seats+' / '+PR_SEATS+'</b> '+(have?'a majority':'still '+(LEGIS.majH-seats)+' short of '+LEGIS.majH)+'</span>'
       +(must?'<span class="coal-btns"><button class="enactbtn coal-concede" id="coalConcede2" title="Ends the game: the Senate chooses another governor">Concede</button>':'')
@@ -18885,7 +18902,8 @@ function mobilizationsHTML(){
   return h+`</div>`;
 }
 /* the platform-promise picker grid; `list` is the currently-pledged ids */
-function promiseGridHTML(list,keep){
+function promiseGridHTML(list,keep,locked){
+  locked=locked||{};
   let h=`<div class="promgrid">`;
   for(const pid in PROMISES){
     const pr=PROMISES[pid], on=list.includes(pid);
@@ -18896,11 +18914,13 @@ function promiseGridHTML(list,keep){
     const statusClass=allMet?'met':someMet?'partial':'unmet';
     const statusLabel=allMet?'On track to keep':someMet?`Partial (${metCount}/${total} conditions met)`:'Not on track';
     const criteriaHtml=pr.criteria.map(cr=>`<div class="prom-criterion ${cr.check()?'crit-met':'crit-unmet'}">${cr.check()?'✓':'–'} ${cr.label}</div>`).join('');
-    h+=`<div class="promcard ${on?'promon':''}" data-prom="${pid}">
+    const lk=on&&locked[pid];
+    h+=`<div class="promcard ${on?'promon':''}${lk?' promlock':''}" data-prom="${pid}">
       <div class="promlabel">${on?'✓ ':''}${pr.label}</div>
       <div class="promblocs">${pr.bloc.map(b=>SIMULANTS[b]?SIMULANTS[b].name:b).join(' · ')}</div>
       <div class="prom-criteria">${criteriaHtml}</div>
-      ${on?`<div class="prom-status ${statusClass}">${statusLabel}</div>`:``}</div>`;
+      ${on?`<div class="prom-status ${statusClass}">${statusLabel}</div>`:``}
+      ${lk?`<div class="prom-lock">Agreed with ${prPartyWord(lk)} in coalition talks. It stays on your platform all term.</div>`:``}</div>`;
   }
   return h+`</div>`;
 }
@@ -19476,6 +19496,7 @@ function promiseScorecardHTML(){
 const PLEDGE_DISTRUST_STEP=0.25;   // off a kept pledge's worth, per abandonment, per group
 function abandonPromise(id){
   const ap=(GAME.activePromises||[]).find(a=>a.id===id); if(!ap||ap.abandoned!=null)return;
+  if(lockedPromises()[id])return;   // agreed in coalition talks: it stays
   const pr=PROMISES[id];
   ap.abandoned=GAME.turn;
   if(pr){
@@ -19530,7 +19551,7 @@ function platformProgressHTML(){
       <div class="promblocs">${pr.bloc.map(b=>SIMULANTS[b]?SIMULANTS[b].name:b).join(' · ')}</div>
       <div class="prom-criteria">${criteriaHtml}</div>
       <div class="prom-status ${statusClass}">${statusLabel}</div>
-      <button class="promabandon" data-abandon="${ap.id}">Abandon this pledge →</button></div>`;
+      ${lockedPromises()[ap.id]?`<div class="prom-lock">Agreed with ${prPartyWord(lockedPromises()[ap.id])} in coalition talks, so it cannot be abandoned.</div>`:`<button class="promabandon" data-abandon="${ap.id}">Abandon this pledge →</button>`}</div>`;
   }
   return h+`</div>`;
 }
@@ -20102,9 +20123,13 @@ function showPlatformModal(opts){
   if(!modal||!card)return;
   GAME.campaign=GAME.campaign||{effort:{},promises:[],pool:10};
   // under PR the government is formed before the platform is set
-  if(!rev&&GAME.pendingCoalition&&prOn()){ GAME.pendingCoalition=null; render(); drawCoalition(()=>{ render(); showPlatformModal(opts); }); return; }
+  if(!rev&&GAME.pendingCoalition&&prOn()){ GAME.pendingCoalition=null; GAME._coalPlatform=true; render(); drawCoalition(()=>{ GAME._coalPlatform=false; render(); showPlatformModal(opts); }); return; }
   const cur=rev?(GAME.activePromises||[]).filter(a=>a.abandoned==null&&a.revised==null).map(a=>a.id):[];
   const draft = rev ? cur.slice() : (GAME._platformDraft = (GAME._platformDraft||[]));
+  // what the coalition agreement put on the platform is pledged and stays
+  const locked=lockedPromises(), lockIds=Object.keys(locked).filter(id=>PROMISES[id]);
+  if(!rev)for(const id of lockIds)if(draft.indexOf(id)<0)draft.push(id);
+  const lockLine=lockIds.length?`<div class="platform-warn platform-deal">${ico('handshake')}<span>Your coalition agreement already put ${lockIds.length===1?"one pledge":lockIds.length+" pledges"} on this platform: ${lockIds.map(id=>"<b>"+PROMISES[id].label+"</b>").join(", ")}. ${lockIds.length===1?"It stays":"They stay"} on it all term.</span></div>`:"";
   const commitLabel=()=> rev
     ? (()=>{ const add=draft.filter(p=>!cur.includes(p)).length, drop=cur.filter(p=>!draft.includes(p)).length;
         return add||drop?`Amend: ${add?"add "+add:""}${add&&drop?", ":""}${drop?"drop "+drop:""} →`:`Keep the platform as it is →`; })()
@@ -20120,15 +20145,17 @@ function showPlatformModal(opts){
       : `<div class="sectionhdr">${ico('doc')} Your Platform — Term ${GAME.term}</div>
       <div class="sectionsub">Pledge what you'll deliver this term. At the next election, each promise <b>kept</b> rewards you with the blocs that cared and with the legislators from their districts; each one <b>broken</b> breeds cynicism, costs you a hit to your mandate and cools your members. Pick what you can realistically deliver.</div>
       <div class="platform-warn">${ico('warning')}<span>You get <b>one other chance</b> to amend this platform: right after the midterm, when you can add pledges and drop others at a small cost. Outside that, from Campaign HQ, you can <b>abandon</b> a pledge that's out of reach (it counts as half a broken promise), but you <b>can't add</b> one.</span></div>`;
+    h+=lockLine;
     h+=`
       <div style="margin:12px 0 4px">${btn}</div>
       <div style="font-size:12.5px;color:var(--muted-3);margin-bottom:6px">Tap a card to pledge or unpledge it. A term with no pledges carries no reward or penalty.</div>`;
-    h+=promiseGridHTML(draft,rev?cur:null);
+    h+=promiseGridHTML(draft,rev?cur:null,locked);
     h+=`<div class="platform-commit-bottom" style="margin-top:18px">${btn}</div>`;
     card.innerHTML=h;
     const sy=card.scrollTop; card.scrollTop=sy;
     card.querySelectorAll('[data-prom]').forEach(el=>el.addEventListener('click',()=>{
       const pid=el.dataset.prom, i=draft.indexOf(pid);
+      if(locked[pid])return;   // agreed in coalition talks
       if(i>=0)draft.splice(i,1); else draft.push(pid);
       const s=card.scrollTop; paint(); card.scrollTop=s;
     }));
@@ -22221,8 +22248,8 @@ function showElection(r){
     // before it is anything at all, and that happens the moment the count
     // is in — not whenever you next happen to end a quarter.
     if(GAME.pendingCoalition){
-      GAME.pendingCoalition=null;
-      drawCoalition(()=>showPlatformModal());
+      GAME.pendingCoalition=null; GAME._coalPlatform=true;
+      drawCoalition(()=>{ GAME._coalPlatform=false; showPlatformModal(); });
       return;
     }
     showPlatformModal();  // now, with a fresh mandate, commit to the term ahead
@@ -23951,6 +23978,24 @@ function coalGavel(pid,c){
     met:()=>!(GAME.coalition&&GAME.coalition.gavelTaken&&GAME.coalition.gavelTaken[c]===pid)};
 }
 function coalGavels(pid){ return (COAL_GAVELS[pid]||[]).map(c=>coalGavel(pid,c)); }
+/* A PLEDGE TO RUN ON. Offered only in the talks before a term's platform
+   is set: it goes on that platform already pledged and cannot come off it
+   this term, not at the midterm and not by abandoning it. It is judged at
+   the election like any other pledge. */
+const COAL_PLEDGE_VALUE=5;
+const COAL_PLEDGES={left:["reduceInequality","buildHousing","cleanEnergy"], dem:["fundSchools","strengthenHealth","schoolMeals"],
+  centre:["balanceBudget","modernizeGov","smallBusiness"], gop:["noNewTaxes","publicSafety","fixPERS"], right:["defendGunRights","leanerState","localControl"]};
+function coalPledge(pid,pr){
+  return {id:"pledge_"+pr, kind:"pledge", value:COAL_PLEDGE_VALUE,
+    get label(){ return "Run on “"+((PROMISES[pr]||{}).label||pr)+"”"; },
+    why:"Judged at the next election like any other pledge, and it cannot be dropped at the midterm or abandoned.",
+    avail:()=>{ const P=PROMISES[pr]; return !!P&&!!GAME._coalPlatform&&!(GAME.pastPromises||[]).includes(pr)&&(!!P.defensive||!P.check()); },
+    snap:()=>1, met:()=>true};
+}
+function coalPledges(pid){ return (COAL_PLEDGES[pid]||[]).map(pr=>coalPledge(pid,pr)); }
+/* The pledges this term's coalition agreement put on the platform, each
+   with the party that asked for it. */
+function lockedPromises(){ const L=GAME.lockedPromises; return (L&&L.term===GAME.term&&L.ids)||{}; }
 /* Each party's menu. The red line is the one it will not sign without. */
 const COAL_MENU={
   left:[coalSeat("left",false), coalSeat("left",true),
@@ -23959,21 +24004,21 @@ const COAL_MENU={
     coalPass("affordableHousing",9,"Bonds build the units nobody else will."),
     coalKeep("minWageTiers",5,"The minimum wage stays where the last fight left it."),
     coalBlock("rightToWork",4,"A union card is how our voters reached the middle class."),
-    ...coalGavels("left"), coalBonus("left")],
+    ...coalGavels("left"), ...coalPledges("left"), coalBonus("left")],
   dem:[coalSeat("dem",false), coalSeat("dem",true),
     coalFrom("dem","schools",8,true), coalFrom("dem","safetyNet",6), coalFrom("dem","noTaxCut",6),
     coalPass("preschoolForAll",10,"Every child, not every child whose parents can pay."),
     coalKeep("collectiveBargaining",6,"Public workers bargain as they do today."),
     coalBlock("medicaidWork",5,"Paperwork is how you take coverage from people who work."),
     coalBlock("rightToWork",4,"Our members are the public workforce. Leave the unions alone."),
-    ...coalGavels("dem"), coalBonus("dem")],
+    ...coalGavels("dem"), ...coalPledges("dem"), coalBonus("dem")],
   centre:[coalSeat("centre",false), coalSeat("centre",true),
     coalFrom("centre","balance",8,true), coalFrom("centre","overhead",6), coalFrom("centre","biz",6),
     coalPass("adminSimplification",9,"Fewer programs, run properly."),
     coalPass("occupationalLicensing",8,"Nobody should need a license to braid hair."),
     coalPass("kickerReform",8,"A surplus should build reserves, not mail checks."),
     coalPass("singleStair",7,"Build the housing and stop arguing about it."),
-    ...coalGavels("centre"), coalBonus("centre")],
+    ...coalGavels("centre"), ...coalPledges("centre"), coalBonus("centre")],
   gop:[coalSeat("gop",false), coalSeat("gop",true),
     coalFrom("gop","taxCap",8,true), coalFrom("gop","noNew",6), coalFrom("gop","safety",6),
     coalPass("persReform",10,"The pension bill is eating the schools."),
@@ -23981,14 +24026,14 @@ const COAL_MENU={
     coalKeep("measure11",5,"Mandatory minimums stay."),
     coalBlock("carbonTax",5,"A carbon tax is a tax on driving to work."),
     coalBlock("salesTax",5,"Oregonians have voted a sales tax down nine times."),
-    ...coalGavels("gop"), coalBonus("gop")],
+    ...coalGavels("gop"), ...coalPledges("gop"), coalBonus("gop")],
   right:[coalSeat("right",false), coalSeat("right",true),
     coalFrom("right","cutTax",8,true), coalFrom("right","overhead",6), coalFrom("right","noNew",6),
     coalPass("taxCut",10,"Across the board, this session."),
     coalPass("spendingCap",9,"Write the limit into the constitution, where it holds."),
     coalBlock("gunStorage",6,"Our voters read a storage mandate as the first step to registration."),
     coalBlock("vaccineMandate",5,"Parents decide.","Nonmedical vaccine exemptions stay"),
-    ...coalGavels("right"), coalBonus("right")]
+    ...coalGavels("right"), ...coalPledges("right"), coalBonus("right")]
 };
 function coalMenu(pid){ return (COAL_MENU[pid]||[]).filter(d=>{ try{ return d.avail(); }catch(e){ return false; } }); }
 /* What a party asks for first: its department and its original conditions. */
@@ -24148,6 +24193,7 @@ function coalReshuffleOpen(){
 function coalReshuffle(after){
   const C=GAME.coalition; if(!C)return after&&after();
   GAME._coalReshuffle={partners:C.partners.slice(), mood:Object.assign({},C.mood), snap:Object.assign({},C.snap), terms:Object.assign({},C.terms), posts:Object.assign({},C.posts), formedTurn:C.formedTurn};
+  GAME._coalPlatform=false;   // the platform is already set: no pledges on offer
   GAME._coalWalked=(C.walked||[]).slice();
   GAME.coalPick=C.partners.slice();
   GAME.coalOffer={}; for(const pid of C.partners)GAME.coalOffer[pid]=(C.terms[pid]||[]).slice();
@@ -24185,6 +24231,10 @@ function formCoalition(partners,offers,walked){
     mood[pid]=coalitionStartMood(pid, coalSupport(pid,ids,partners).total);
   }
   GAME.coalition={partners:partners.slice(), snap, mood, posts, terms, formedTurn:GAME.turn, walked:(walked||[]).slice()};
+  // the pledges agreed in talks before the platform go onto it, locked
+  if(GAME._coalPlatform){ const ids={};
+    for(const pid of partners)for(const t of terms[pid])if(t.indexOf("pledge_")===0&&PROMISES[t.slice(7)])ids[t.slice(7)]=pid;
+    GAME.lockedPromises={term:GAME.term, ids}; }
   GAME._coalWalked=null;
   // record what every promise is measured against
   for(const pid of partners){
@@ -27120,7 +27170,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="13.3";
+const GAME_VERSION="13.4";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -27208,6 +27258,7 @@ const VERSION_HISTORY=[
   ["13.1","22 December 2026","Committee gavels in one place: a Committees panel under the map on your party's tab lists every chair, their loyalty and how they treat your bills, and passes gavels where your side holds the chamber. Passing one now moves loyalty further (10 for the new chair, 12 off the old, 2 across each one's faction), once a quarter per chamber, and a chair you appointed hears your bills even while wavering. Under proportional representation a coalition agreement can give a partner committee chairs; taking one back costs their trust."],
   ["13.2","22 December 2026","Under proportional representation you form a government before you set your platform. A minority government no longer holds every gavel: the eight are shared out by seats, and you fill only your share. In Greater Idaho the convoys come to Salem once, between the third and sixth quarter. The committees panel explains what a disloyal chair does, and the opening screen has a Title screen button at the top and a Back button under Take office."],
   ["13.3","22 December 2026","Play Scenario opens its own page: five cards of one size. Each scenario then opens at length, with its drawing where there is one (the Cascadia map for After the Big One, the convoys for Greater Idaho), the legislature you face, and where it starts against today's Oregon."],
+  ["13.4","22 December 2026","A scenario's page holds its choices: how you won and what you won with you, with the figures above following each choice, and Play starts the game from there. Greater Idaho is played as a Democrat holding both chambers. Under proportional representation coalition partners can ask for pledges to run on, which go on your platform locked for the term. The selector cards show each scenario's drawing."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -39883,15 +39934,19 @@ const START_MANDATE={
    changes where you start; the game is played and judged as any other. */
 const SCENARIOS={
   propOregon:{name:"Proportional Oregon", tag:"Coalitions from day one", pr:"independent",
-    blurb:"Proportional representation is already law. Oregon elects one Senate of 100 by party vote share, and you have to form a coalition before you can govern. Your partners can walk out of it."},
+    blurb:"Proportional representation is already law. Oregon elects one Senate of 100 by party vote share, no party wins a majority of it, and you form a coalition before you can govern. Your partners can walk out of it."},
   legisChooses:{name:"The Legislature Chooses", tag:"The Senate picks the governor", pr:"parliament",
-    blurb:"The one-chamber Senate, elected by party vote share, also chooses the governor. You hold the office while your coalition holds a majority: if it falls apart, you need a new one or you are out."},
+    blurb:"Proportional representation is already law, and the Senate also chooses the governor. Oregon elects one Senate of 100 by party vote share, no party wins a majority of it, and you form a coalition before you can govern. You hold office while it holds a majority: if it falls apart, you need a new one or you are out."},
   deficit:{name:"The Deficit Session", tag:"A $2B hole, empty reserves",
     blurb:"A budget hole of more than $2B a year, with the Rainy Day Fund and the Education Stability Fund all but empty and the Structural Deficit Crisis already under way. The legislature can call its rebalance as early as your second quarter instead of waiting for your second year."},
   bigOne:{name:"After the Big One", tag:"Cascadia in quarter one",
     blurb:"The Cascadia Subduction Zone ruptures as your first quarter ends. The rest of the term is a rebuild."},
   idaho:{name:"Greater Idaho", tag:"Eastern Oregon wants out",
-    blurb:"Rural alienation is at its peak. Eastern counties are voting to leave for Idaho, rural and timber voters start well behind you, and a Republican minority is quick to walk out over a bill it hates."}
+    blurb:"Rural alienation is at its peak. Eastern counties are voting to leave for Idaho, rural and timber voters start well behind you, and a Republican minority is quick to walk out over a bill it hates.",
+    // the story is a Democratic Salem the east wants out of
+    party:"liberal", mands:["supermajority","majority"],
+    partyWhy:"Eastern counties voting to leave a state run from a Democratic Salem is the story here, so you govern as a Democrat, with the Republicans in the minority.",
+    mandWhy:"Choose how large a majority you hold."}
 };
 
 const IDAHO_ALIENATION=16, WALK_IDAHO_HEAT=0.12, DEFICIT_GAP=-2.3;
@@ -40287,7 +40342,7 @@ function titleScreen(view,opts){
   m.querySelectorAll("[data-title]").forEach(b=>b.onclick=()=>{ const t=b.dataset.title;
     if(t==="new")withSlot("",0); else if(t==="load"){ if(any)titleScreen("load"); } else titleScreen("scen"); });
   panel.querySelectorAll("[data-rslot]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.rslot;
-    if(view==="replace"){ titleBegin(opts.scen||"",i); return; }
+    if(view==="replace"){ if(opts.direct&&window._scenPick&&window._scenPick.k===opts.scen)scenGo(i); else titleBegin(opts.scen||"",i); return; }
     const sv=saveSlotRead(i); if(!sv)return;
     try{ localStorage.setItem("sc_nextSeed",sv.seed||""); localStorage.setItem("sc_applySave",String(i)); }catch(e){}
     location.href=location.origin+location.pathname; });
@@ -40295,32 +40350,43 @@ function titleScreen(view,opts){
   panel.querySelectorAll("[data-rscen]").forEach(b=>b.onclick=()=>titleScreen("scen",{slot:+b.dataset.rscen}));
   page.querySelectorAll("[data-tscen]").forEach(b=>b.onclick=()=>titleScreen("scenOne",{scen:b.dataset.tscen, slot:opts.slot||0}));
   page.querySelectorAll("[data-tsback]").forEach(b=>b.onclick=e=>{ e.preventDefault(); titleScreen(b.dataset.tsback,{slot:opts.slot||0}); });
-  page.querySelectorAll("[data-tsplay]").forEach(b=>b.onclick=()=>withSlot(b.dataset.tsplay,opts.slot||0));
+  // a scenario's page starts the game itself, its choices made
+  page.querySelectorAll("[data-tsplay]").forEach(b=>b.onclick=()=>{ if(!scenReady(b.dataset.tsplay))return;
+    const f=opts.slot||[1,2].find(i=>!saveSlotRead(i)); if(f)return scenGo(f); titleScreen("replace",{scen:b.dataset.tsplay, direct:true}); });
+  if(view==="scenOne"&&SCENARIOS[opts.scen])scenWire(page,opts.scen);
   m.classList.remove("hidden");
   if(paged){ const g=m.querySelector(".title-screen"); g.scrollTop=0; m.scrollTop=0; }
   else if(view!=="home")panel.scrollIntoView({block:"nearest"});
   requestAnimationFrame(()=>setTimeout(()=>document.documentElement.classList.remove("resume-first"),150));
 }
-/* PLAY A SCENARIO: every scenario on one page, each card the same size. */
+/* PLAY A SCENARIO: every scenario on one page, each card the same size,
+   with its drawing on top where it has one. */
 function scenListHTML(opts){
   return `<a href="#" class="wm-back wm-back-top" data-tsback="home" role="button">◂ Title screen</a>
     <div class="eg-kicker">STATECRAFT · OREGON</div>
     <div class="eg-result ts-ptitle">Play a Scenario</div>
     <div class="wm-rule"></div>
     <div class="eg-role">Each one starts you in a different Oregon. Choose one to see where it begins${opts.slot?", in save slot "+opts.slot:""}.</div>
-    <div class="ts-sgrid">${Object.keys(SCENARIOS).map(k=>`<button class="startcard ts-scen" data-tscen="${k}"><div class="sc-name">${SCENARIOS[k].name}</div><div class="ts-tag">${SCENARIOS[k].tag}</div><div class="sc-blurb">${SCENARIOS[k].blurb}</div><div class="ts-more">Where it starts ▸</div></button>`).join("")}</div>`;
+    <div class="ts-sgrid">${Object.keys(SCENARIOS).map(k=>`<button class="startcard ts-scen" data-tscen="${k}"><div class="ts-thumb">${SCEN_ART[k]?SCEN_ART[k]():""}</div><div class="sc-name">${SCENARIOS[k].name}</div><div class="ts-tag">${SCENARIOS[k].tag}</div><div class="sc-blurb">${SCENARIOS[k].blurb}</div><div class="ts-more">Where it starts ▸</div></button>`).join("")}</div>`;
 }
 /* The ink drawing for a scenario, where there is one. */
 const SCEN_ART={
   bigOne:()=>cascadiaMapSVG(),
   idaho:()=>`<img class="walkout-art occupy-art" src="capitol-convoy-line-white-notext.webp" alt="Log trucks parked before the Oregon State Capitol, drawn in pen" width="1100" height="810">`
 };
-/* Where a world starts: the legislature and a few figures. Booting the
-   world under a scenario is how it is read, so the scenario page boots it;
-   today's Oregon is read once and kept. */
-function scenSnapshot(k){
-  try{ localStorage.setItem("sc_scenario",k||""); }catch(e){}
-  if((GAME.scenario||"")!==(k||""))bootWorld(GAME.startId||activeStartId());
+/* The choices on a scenario's page: how you won and what you won with
+   you, with whatever the scenario fixes already filled in. */
+function scenPick(k){
+  const S=SCENARIOS[k]; let P=window._scenPick;
+  if(!P||P.k!==k)P=window._scenPick={k, start:S.party||null, mand:null, tl:GAME.enforceTermLimit!==false, tut:!!GAME.tutorial};
+  return P;
+}
+function scenReady(k){ const P=scenPick(k); return !!P.start&&(!!SCENARIOS[k].pr||!!P.mand); }
+/* Where a world starts under the choices so far: the legislature and a
+   few figures. Booting the world is how it is read, so this boots it. */
+function scenSnapshot(k,P){
+  try{ localStorage.setItem("sc_scenario",k||""); if(P&&P.start)localStorage.setItem("sc_start",P.start); if(P&&P.mand)localStorage.setItem("sc_mandate",P.mand); }catch(e){}
+  bootWorld((P&&P.start)||GAME.startId||activeStartId());
   const bal=budgetBalance().balance, res=(GAME.rainyDay||0)+(GAME.eduStability||0);
   const stats=[["Budget balance",fmtB(bal,1,true)+" a year"],["Rainy Day and Education Stability Funds",fmtB(res,1)],
     ["Unemployment",fmtMetric(METRICS.unemployment)],["GDP growth",fmtMetric(METRICS.gdp)],
@@ -40329,13 +40395,39 @@ function scenSnapshot(k){
   if(prOn()&&GAME.legis&&GAME.legis.prCounts){ const c=GAME.legis.prCounts, ps=Object.keys(c).filter(p=>c[p]>0&&p!=="ind").sort((a,b)=>c[b]-c[a]);
     legis=`One Senate of ${PR_SEATS}, filled by party vote: ${ps.map(p=>prParty(p).name+" "+c[p]).join(", ")}. A majority is ${LEGIS.majH} and no party has one, so you form a coalition before you govern.`
       +(GAME.prGovMode==="parliament"?" The Senate also chooses the governor: you stay in office while your coalition holds a majority.":""); }
-  else legis=`A House of ${LEGIS.house} and a Senate of ${LEGIS.senate}, elected by district. You choose your party and how large a majority you won on the next screen.`;
+  else { const M=P&&P.mand&&START_MANDATE[P.mand];
+    legis=`A House of ${LEGIS.house} and a Senate of ${LEGIS.senate}, elected by district.`+(M?` Your party holds ${M.house} House seats and ${M.senate} in the Senate.`:` Choose how large a majority you won below.`); }
   return {stats, legis};
 }
+function scenStartsHTML(k){
+  const P=scenPick(k), today=scenSnapshot("",P), snap=scenSnapshot(k,P);
+  const rows=snap.stats.map((r,i)=>{ const t=today.stats[i][1]; return `<tr class="${r[1]!==t?"diff":""}"><td>${r[0]}</td><td>${r[1]}</td><td class="ts-today">${t}</td></tr>`; }).join("");
+  return `<div class="ts-sh">The legislature</div><div class="ts-legis">${snap.legis}</div>
+    <div class="ts-sh">Where it starts</div>
+    <table class="ts-stats"><thead><tr><th></th><th>This scenario</th><th>Today's Oregon</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+function scenChoiceHTML(k){
+  const S=SCENARIOS[k], P=scenPick(k);
+  const card=St=>{ const on=P.start===St.id, off=!!S.party&&S.party!==St.id;
+    return `<button class="startcard${on?" selected":""}" data-spart="${St.id}"${off?" disabled":""}><div class="sc-name"><span class="sc-tick">✓ </span>${St.name}</div><div class="sc-blurb">${St.blurb}</div></button>`; };
+  let h=`<div class="startprompt">First: <b>how did you win?</b></div>
+    <div class="startrow${P.start?" picked":""}">${card(STARTS.liberal)}${card(STARTS.conservative)}</div>`;
+  if(S.partyWhy)h+=`<div class="eg-sub startnote">${S.partyWhy}</div>`;
+  if(S.pr)h+=`<div class="eg-sub startnote">Under proportional representation the Senate is elected by party vote share, as above, so there is no majority to choose.</div>`;
+  else {
+    const allow=S.mands||Object.keys(START_MANDATE);
+    h+=`<div class="startprompt">And <b>what did you win with you?</b></div>
+      <div class="mandrow${P.mand?" picked":""}${P.start?"":" locked"}">${Object.keys(START_MANDATE).map(m=>{ const M=START_MANDATE[m], on=P.mand===m;
+        return `<button class="mandbtn${on?" selected":""}" data-smand="${m}" aria-pressed="${on}"${(!P.start||allow.indexOf(m)<0)?" disabled":""}><span class="mb-name"><span class="mb-tick">✓ </span>${M.label}</span><span class="mb-seats">House ${M.house} of 60 · Senate ${M.senate} of 30</span></button>`; }).join("")}</div>
+      <div class="eg-sub startnote">${P.mand?START_MANDATE[P.mand].note:!P.start?"Choose how you won first.":S.mandWhy||""}</div>`;
+  }
+  h+=`<label class="welcome-optin"><input type="checkbox" id="tsTermLimit"${P.tl?" checked":""}><span>Enforce Oregon's <b>two consecutive-term limit</b>, so your second term is your last unless you amend the constitution. Off means re-election without end.</span></label>
+    <div class="mandrow tutrow"><button class="mandbtn tutbtn${P.tut?" selected":""}" id="tsTutorial" aria-pressed="${P.tut}"><span class="tut-txt"><span class="mb-name">Tutorial</span><span class="mb-seats">${P.tut?"Each page and key moment explains itself the first time you meet it.":"New to the game? Turn it on."}</span></span><span class="tut-sw" aria-hidden="true"><span class="tut-sw-lab">${P.tut?"On":"Off"}</span><span class="tut-sw-track"><span class="tut-sw-knob"></span></span></span></button></div>`;
+  return h;
+}
+function scenPlayLabel(k){ const P=scenPick(k); return scenReady(k)?"Play "+SCENARIOS[k].name+" ▸":!P.start?"Choose how you won to begin":"Choose your legislature to begin"; }
 function scenPageHTML(k,opts){
   const S=SCENARIOS[k]; if(!S)return scenListHTML(opts);
-  const today=window._scenToday||(window._scenToday=scenSnapshot("")), snap=scenSnapshot(k);
-  const rows=snap.stats.map((r,i)=>{ const t=today.stats[i][1]; return `<tr class="${r[1]!==t?"diff":""}"><td>${r[0]}</td><td>${r[1]}</td><td class="ts-today">${t}</td></tr>`; }).join("");
   const art=SCEN_ART[k]?SCEN_ART[k]():"";
   return `<a href="#" class="wm-back wm-back-top" data-tsback="scen" role="button">◂ All scenarios</a>
     <div class="eg-kicker">A SCENARIO</div>
@@ -40344,11 +40436,43 @@ function scenPageHTML(k,opts){
     <div class="wm-rule"></div>
     ${art?`<div class="ts-art">${art}</div>`:""}
     <div class="ts-sblurb">${S.blurb}</div>
-    <div class="ts-starts"><div class="ts-sh">The legislature</div><div class="ts-legis">${snap.legis}</div>
-      <div class="ts-sh">Where it starts</div>
-      <table class="ts-stats"><thead><tr><th></th><th>This scenario</th><th>Today's Oregon</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <button class="enactbtn welcome-go ts-play" data-tsplay="${k}">Play ${S.name} ▸</button>
+    <div class="ts-starts" id="tsStarts">${scenStartsHTML(k)}</div>
+    <div class="ts-choose" id="tsChoose">${scenChoiceHTML(k)}</div>
+    <button class="enactbtn welcome-go ts-play" data-tsplay="${k}"${scenReady(k)?"":" disabled"}>${scenPlayLabel(k)}</button>
     <a href="#" class="wm-back wm-back-low" data-tsback="scen" role="button">◂ All scenarios</a>`;
+}
+/* The choices on the page answer in place: the world is rebuilt under
+   them and the figures above follow. */
+function scenWire(page,k){
+  const P=scenPick(k), S=SCENARIOS[k];
+  const redraw=()=>{ const y=[page.parentNode.scrollTop,document.getElementById("titleModal").scrollTop];
+    page.querySelector("#tsStarts").innerHTML=scenStartsHTML(k); page.querySelector("#tsChoose").innerHTML=scenChoiceHTML(k);
+    const b=page.querySelector("[data-tsplay]"); b.disabled=!scenReady(k); b.textContent=scenPlayLabel(k);
+    scenWire(page,k); page.parentNode.scrollTop=y[0]; document.getElementById("titleModal").scrollTop=y[1]; };
+  page.querySelectorAll("[data-spart]").forEach(b=>b.onclick=()=>{ if(S.party)return; P.start=b.dataset.spart; redraw(); });
+  page.querySelectorAll("[data-smand]").forEach(b=>b.onclick=()=>{ P.mand=b.dataset.smand; redraw(); });
+  const tl=page.querySelector("#tsTermLimit"); if(tl)tl.onchange=()=>{ P.tl=tl.checked; };
+  const tu=page.querySelector("#tsTutorial"); if(tu)tu.onclick=()=>{ P.tut=!P.tut; page.querySelector("#tsChoose").innerHTML=scenChoiceHTML(k); scenWire(page,k); };
+}
+/* Straight from a scenario's page into office: the choices are made, so
+   there is no opening screen to pass through. */
+function scenGo(slot){
+  const P=window._scenPick; if(!P||!SCENARIOS[P.k])return;
+  const k=P.k;
+  try{ localStorage.setItem("sc_scenario",k); localStorage.setItem("sc_start",P.start); if(P.mand)localStorage.setItem("sc_mandate",P.mand); }catch(e){}
+  if(GAME.scenario!==k||GAME.startId!==P.start)bootWorld(P.start);
+  GAME.saveSlot=slot; GAME._coalitionChosen=true; GAME._mandateChosen=true;
+  GAME.enforceTermLimit=!!P.tl;
+  if(!GAME.enforceTermLimit&&CATALOG.termLimitRepeal)delete CATALOG.termLimitRepeal;
+  GAME.tutorial=P.tut?{seen:{}}:null;
+  if(window.SFX){ try{ SFX.welcome(); }catch(e){} }
+  document.getElementById("titleModal").classList.add("hidden");
+  const wm=document.getElementById("welcomeModal"); if(wm){ wm.classList.add("hidden"); wm.classList.remove("grand"); }
+  if(window._welcomeKey){ document.removeEventListener("keydown",window._welcomeKey,true); window._welcomeKey=null; }
+  document.documentElement.classList.remove("resume-first");
+  render();
+  if(GAME.tutorial)showTutorialWelcome(()=>{ showPlatformModal(); setTimeout(tutPageTip,50); });
+  else showPlatformModal();
 }
 /* From the title screen to the opening screen, in a slot and a scenario
    (or none, for today's Oregon). */
