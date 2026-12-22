@@ -942,6 +942,10 @@
   .mandrow.picked .mandbtn:not(.selected):hover{opacity:.85}
   .mandbtn .mb-name{font-family:var(--font-display);font-size:15px;font-weight:600;letter-spacing:.02em}
   .mandbtn .mb-seats{font-family:var(--font-data);font-size:11px;letter-spacing:.04em;opacity:.78}
+  .welcome-title .welcome-scen{margin-top:10px}
+  .welcome-scen .scenrow{width:auto;margin:6px 0 6px}
+  .welcome-scen .scenrow .mandbtn{flex:1 1 170px}
+  .welcome-scen .scen-note{text-align:left;margin:4px 2px 2px}
   @media (max-width:560px){ .mandbtn{flex:1 1 100%} }
   .welcome-grand .welcome-optin{display:flex;align-items:flex-start;gap:8px;justify-content:center;max-width:520px;
     margin:16px auto 2px;font-size:14px;color:var(--muted-2);line-height:1.45;cursor:pointer;text-align:left}
@@ -3306,7 +3310,7 @@ function saveSlotsHTML(mode){
       when = mins<2?"Saved just now" : mins<60?"Saved "+Math.round(mins)+" minutes ago"
         : d.toDateString()===new Date().toDateString()?"Saved today at "+d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})
         : "Saved "+d.toLocaleDateString([],{month:"long",day:"numeric"}); }
-    h+='<div class="rs-slot"><div class="rs-slot-t"><b>Slot '+i+'</b><span class="rs-meta">Term '+sv.term+' · Q'+sv.q+' '+sv.year+'</span><span>'+when+'</span></div>'
+    h+='<div class="rs-slot"><div class="rs-slot-t"><b>Slot '+i+'</b><span class="rs-meta">Term '+sv.term+' · Q'+sv.q+' '+sv.year+(sv.scen?' · '+sv.scen:'')+'</span><span>'+when+'</span></div>'
       +'<button class="enactbtn'+(mode==="replace"?' ghost':'')+'" data-rslot="'+i+'">'+(mode==="replace"?"Replace":"Resume")+'</button></div>';
   }
   return h;
@@ -3504,6 +3508,7 @@ function saveGame(btn){
     localStorage.setItem(SAVE_KEYS[(GAME.saveSlot||1)-1], JSON.stringify({
       v:2, seed:window.RUN_SEED||"", savedAt:Date.now(),
       turn:GAME.turn, term:GAME.term, year:GAME.startYear+Math.floor(GAME.turn/4), q:(GAME.turn%4)+1,
+      scen:(SCENARIOS[GAME.scenario]||{}).name||"",
       game:gClone, nm:{value:NATIONAL_MOOD.value,drift:NATIONAL_MOOD.drift}, landuse:LANDUSE.index,
       metrics:mSnap, indicators:iSnap, agencies:aSnap, sims:sSnap, policies:pSnap, vKeys, voters:vSnap
     }));
@@ -3598,6 +3603,7 @@ function applySave(sv){
    quarter kept. */
 function resumeSave(sv){
   applySave(sv);
+  legisShape();   // the chamber sizes are not in the save: a PR game needs its one Senate of 100 back
   foldOldExpectations(GAME.blocWhy); foldOldExpectations(GAME.blocWhyPrev);
   const H=GAME.history||{};
   for(const k in H)if(Array.isArray(H[k]))H[k]=H[k].filter((p,i,a)=>!p||p.turn==null||i===0||!a[i-1]||a[i-1].turn!==p.turn);
@@ -4112,6 +4118,7 @@ const INDICATORS={
       v+=INDICATORS.ruralAlienation._oneParty();
       v+=(60-INDICATORS.localAutonomy.value)*0.12;        // stripped local control feeds the grievance
       v+=startIndShift("ruralAlienation");
+      v+=scenIndShift("ruralAlienation");
       v+=indPolicyBoost("ruralAlienation")+sitIndicatorPush("ruralAlienation")+execIndicatorPush("ruralAlienation");
       return clamp(v,0,100);
     },
@@ -4119,6 +4126,7 @@ const INDICATORS={
       {name:"⊕ baseline",v:45,base:true},
       {name:ico('tractor')+" How rural Oregon feels about you",v:INDICATORS.ruralAlienation._mood(),link:"v_rural"},
       ...(startIndShift("ruralAlienation")?[{name:ico('people')+" Eastern Oregon elected you",v:startIndShift("ruralAlienation")}]:[]),
+      ...(scenIndShift("ruralAlienation")?[{name:ico('tractor')+" The Greater Idaho votes",v:scenIndShift("ruralAlienation")}]:[]),
       {name:ico(METRICS.taxBurden.icon)+" Tax Burden",v:(METRICS.taxBurden.value-52)*0.25,link:"m_taxBurden"},
       {name:ico(METRICS.loggingRate.icon)+" Logging (placates)",v:-(METRICS.loggingRate.value-40)*0.30,link:"m_loggingRate"},
       {name:ico(METRICS.gasPrice.icon)+" Gas Price",v:(METRICS.gasPrice.value-3.6)*3,link:"m_gasPrice"},
@@ -10545,7 +10553,7 @@ const DILEMMAS={
       return "Fifteen eastern counties have now voted to leave Oregon and join Idaho. It can't actually happen — moving a state line takes both legislatures and Congress — but that isn't the point. A third of Oregon's land just told you, on the record, that they'd rather be governed by anyone else. Rural alienation sits at "+ra+", and the press wants to know what you're going to do about it.";
     },
     influence:()=>{
-      if(GAME.turn<6)return 0;
+      if(GAME.turn<(GAME.scenario==="idaho"?2:6))return 0;
       const ra=INDICATORS.ruralAlienation.value;
       const sour=clamp((46-(SIMULANTS.rural?SIMULANTS.rural.approval:50))/20,0,1);
       return clamp((ra-58)/20,0,1)*0.7 + sour*0.25;
@@ -15893,7 +15901,7 @@ function endSituation(sid,solved){
 function rollEvents(){
   // the CASCADIA seed, which exists so the Big One can be looked at without
   // waiting out a one-in-a-hundred run
-  if(window.QUAKE_SEED && GAME.turn===1 && !GAME._quakeShown && !GAME.activeSituations.cascadiaQuake){
+  if((window.QUAKE_SEED||GAME.scenario==="bigOne") && GAME.turn===1 && !GAME._quakeShown && !GAME.activeSituations.cascadiaQuake){
     GAME._quakeShown=true; startSituation("cascadiaQuake"); return;
   }
   // the WALKOUT seed, for the same reason: the other party leaves at once
@@ -19820,6 +19828,7 @@ function showWelcome(onDone){
     :'Choose your legislature to begin';
   const cur=STARTS[GAME.startId]?GAME.startId:activeStartId();
   const curMand=activeMandate(cur);
+  let mandByScen=false;   // the legislature row was answered by a PR scenario, not by a click
   const cardFor=(S)=>`<button class="startcard${(chosen&&S.id===cur)?' selected':''}" data-start="${S.id}">
       <div class="sc-name"><span class="sc-tick">\u2713 </span>${S.name}</div>
       <div class="sc-blurb">${S.blurb}</div>
@@ -19844,6 +19853,12 @@ function showWelcome(onDone){
       </button>`;
     }).join('')}</div>
     <div class="eg-sub startnote" style="margin-top:-2px">${START_MANDATE[curMand].note}</div>
+    <details class="welcome-help welcome-scen"${GAME.scenario?' open':''}>
+      <summary>${GAME.scenario?'Scenario: '+SCENARIOS[GAME.scenario].name:'Start in a scenario (optional)'}</summary>
+      <div class="mandrow scenrow${GAME.scenario?' picked':''}">${Object.keys(SCENARIOS).map(k=>{ const S=SCENARIOS[k], on=k===GAME.scenario;
+        return `<button class="mandbtn${on?' selected':''}" data-scen="${k}" aria-pressed="${on?'true':'false'}"><span class="mb-name"><span class="mb-tick">\u2713 </span>${S.name}</span><span class="mb-seats">${S.tag}</span></button>`; }).join('')}</div>
+      <div class="eg-sub startnote scen-note">${GAME.scenario?SCENARIOS[GAME.scenario].blurb:SCEN_NOTE}</div>
+    </details>
     <label class="welcome-optin">
       <input type="checkbox" id="welcomeTermLimit" ${GAME.enforceTermLimit!==false?'checked':''}>
       <span>Enforce Oregon's <b>two consecutive-term limit</b>, so your second term is your last unless you amend the constitution. Off means re-election without end.</span>
@@ -19976,9 +19991,35 @@ function showWelcome(onDone){
     // the legislature opens once the party is known
     const mrow=card.querySelector('.mandrow'); if(mrow){ mrow.classList.remove('locked'); mrow.querySelectorAll('.mandbtn').forEach(x=>x.disabled=false); }
     const ml=card.querySelector('.mandlock'); if(ml)ml.hidden=true;
+    scenSync();
     syncGo();
     setTimeout(()=>{try{ if(!goBtn.disabled)goBtn.focus({preventScroll:true}); }catch(e){}},10);
   });
+  // A SCENARIO. Picking one rebuilds the world under it; picking it again
+  // goes back to today's Oregon. Under proportional representation the
+  // seats come from the party vote, so the legislature row stands aside.
+  function scenSync(){
+    const pr=!!(SCENARIOS[GAME.scenario]||{}).pr, mrow=card.querySelector('.mandrow'), note=mrow&&mrow.nextElementSibling;
+    if(!mrow)return;
+    if(pr){ if(!GAME._mandateChosen)mandByScen=true; GAME._mandateChosen=true; mrow.classList.add('locked'); mrow.querySelectorAll('.mandbtn').forEach(x=>x.disabled=true);
+      if(note)note.innerHTML="Under proportional representation the one-chamber Senate is elected by party vote share, so these seat counts do not apply."; }
+    else { if(mandByScen){ GAME._mandateChosen=false; mandByScen=false; }
+      if(GAME._coalitionChosen){ mrow.classList.remove('locked'); mrow.querySelectorAll('.mandbtn').forEach(x=>x.disabled=false); }
+      if(note)note.innerHTML=START_MANDATE[activeMandate(GAME.startId)].note; }
+  }
+  card.querySelectorAll('[data-scen]').forEach(b=>b.onclick=()=>{
+    const next=GAME.scenario===b.dataset.scen?"":b.dataset.scen;
+    try{ localStorage.setItem("sc_scenario", next); }catch(e){}
+    const keepTL=document.getElementById("welcomeTermLimit");
+    if(keepTL)GAME.enforceTermLimit=!!keepTL.checked;
+    bootWorld(GAME.startId||activeStartId());
+    card.querySelectorAll('[data-scen]').forEach(x=>{ const on=x.dataset.scen===next; x.classList.toggle('selected',on); x.setAttribute('aria-pressed',on?'true':'false'); });
+    card.querySelector('.scenrow').classList.toggle('picked',!!next);
+    card.querySelector('.welcome-scen summary').textContent=next?'Scenario: '+SCENARIOS[next].name:'Start in a scenario (optional)';
+    card.querySelector('.scen-note').innerHTML=next?SCENARIOS[next].blurb:SCEN_NOTE;
+    scenSync(); syncGo();
+  });
+  scenSync(); syncGo();
   modal.classList.remove("hidden");
   modal.classList.add("grand");
   document.addEventListener("keydown",onKey,true);
@@ -23464,6 +23505,12 @@ function enterPRMode(){
   // into force, not here — this only changes what a legislature IS.
   GAME.log.push(ico('columns')+" The House is abolished — Oregon's legislature is now a single Senate of "+PR_SEATS+", elected on vote share");
 }
+/* The legislature's sizes and lines, for whichever kind the game is in. */
+function legisShape(){
+  if(GAME.prMode){ LEGIS.house=PR_SEATS; LEGIS.majH=51; LEGIS.superH=60; LEGIS.quorumH=67; LEGIS.senate=0; LEGIS.majS=0; LEGIS.superS=0; LEGIS.quorumS=0; }
+  else { LEGIS.senate=30; LEGIS.house=60; LEGIS.superS=18; LEGIS.superH=36; LEGIS.majS=16; LEGIS.majH=31; LEGIS.quorumH=40; LEGIS.quorumS=20; }
+  _prCompCache=null; _prCompTurn=-1;
+}
 /* Seat the chamber. Runs when the amendment takes effect and at every
    legislative election after it. */
 function runPRElection(seed){
@@ -24796,11 +24843,13 @@ function walkoutPressure(){
   // how far past the settlement you inherited, in their direction. At 9
   // points past the start, a governor who has driven every dial to its stop
   // scores about 0.35 here.
-  const provoke=clamp(((side==="right"?-shift:shift)-WALK_PROVOKE_FROM)/9, 0, 1);
+  // in Greater Idaho any move away from them counts, and they start warmer
+  const idaho=GAME.scenario==="idaho"&&side==="right";
+  const provoke=clamp(((side==="right"?-shift:shift)-(idaho?0:WALK_PROVOKE_FROM))/9, 0, 1);
   const alone=Math.max(0,raw.iso-base.iso);
   // their legislators count only when it is the other party doing the walking
   const mineSide=GAME.startId==="conservative"?"right":"left", bench=side===mineSide?0:walkoutBench();
-  return {side, heat: caucus*0.38 + provoke*0.44 + alone*0.18 + bench*WALK_BENCH_W, bench, own:side===mineSide,
+  return {side, heat: caucus*0.38 + provoke*0.44 + alone*0.18 + bench*WALK_BENCH_W + (idaho?WALK_IDAHO_HEAT:0), bench, own:side===mineSide,
           label: side==="right"?"rural alienation":"progressive alienation",
           level: side==="right"?INDICATORS.ruralAlienation.value:50+shift*2.2,
           caucusHeat:caucus, provoke, isolation:alone, nerve:walkoutNerve()};
@@ -26860,7 +26909,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="12.8";
+const GAME_VERSION="12.9";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -26943,6 +26992,7 @@ const VERSION_HISTORY=[
   ["12.6","20 December 2026","A push to mobilize a voter group no longer vanishes after a quarter. Half of it wears off each quarter, so early pushes are worth very little by election day, and one in the last quarter counts in full."],
   ["12.7","21 December 2026","Two save slots. The welcome-back card lists both, a new game takes the empty one or asks which to replace, and each game saves to its own."],
   ["12.8","21 December 2026","Committees. Every new law, repeal and referral goes to one of eight committees in each chamber, and its chair decides whether it gets a hearing: a wavering chair sits on it a quarter, an angry one buries it unless the Speaker pulls it out, and a chair of the other party may want a deal. Each post is listed beside the member's name in the Legislators tab, with a table of every gavel, and where your party holds a chamber you can ask for a gavel for a member."],
+  ["12.9","21 December 2026","Five scenarios on the opening screen: Proportional Oregon, The Legislature Chooses, The Deficit Session, After the Big One and Greater Idaho. Each starts you in a different Oregon, the save slot names it, and a proportional game now resumes with its one Senate of 100."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -31531,7 +31581,7 @@ function _runTicks(){
   // and never once be handed the screen built for fixing one.
   // Not while a signed plan is still landing, and not over a debt the budget
   // is already paying down at the surplus a package would ask for.
-  if(!GAME.pendingAusterity && !GAME.consolidation && GAME.turn>=6
+  if(!GAME.pendingAusterity && !GAME.consolidation && GAME.turn>=(GAME.scenario==="deficit"?1:6)
      && ((GAME.lastBalance||0) < AUS_TRIGGER
          || (GAME.activeSituations.fiscalCrisis
              && (GAME.structuralDebt||0) > fiscalCrisisThreshold()*1.15
@@ -39615,6 +39665,49 @@ const START_MANDATE={
   minority:{ id:"minority", label:"Minority", house:27, senate:13,
     note:"The other party holds both chambers. Nothing reaches your desk they did not want there, and everything you want needs votes you have to go and find." }
 };
+/* SCENARIOS. A different Oregon to start in, chosen on the opening screen
+   and remembered for the next game like the party and the legislature. Each
+   changes where you start; the game is played and judged as any other. */
+const SCENARIOS={
+  propOregon:{name:"Proportional Oregon", tag:"Coalitions from day one", pr:"independent",
+    blurb:"Proportional representation is already law. Oregon elects one Senate of 100 by party vote share, and you have to form a coalition before you can govern. Your partners can walk out of it."},
+  legisChooses:{name:"The Legislature Chooses", tag:"The Senate picks the governor", pr:"parliament",
+    blurb:"The one-chamber Senate, elected by party vote share, also chooses the governor. You hold the office while your coalition holds a majority: if it falls apart, you need a new one or you are out."},
+  deficit:{name:"The Deficit Session", tag:"A $2B hole, empty reserves",
+    blurb:"A budget hole of more than $2B a year, with the Rainy Day Fund and the Education Stability Fund all but empty and the Structural Deficit Crisis already under way. The legislature can call its rebalance as early as your second quarter instead of waiting for your second year."},
+  bigOne:{name:"After the Big One", tag:"Cascadia in quarter one",
+    blurb:"The Cascadia Subduction Zone ruptures as your first quarter ends. The rest of the term is a rebuild."},
+  idaho:{name:"Greater Idaho", tag:"Eastern Oregon wants out",
+    blurb:"Rural alienation is at its peak. Eastern counties are voting to leave for Idaho, rural and timber voters start well behind you, and a Republican minority is quick to walk out over a bill it hates."}
+};
+const SCEN_NOTE="Each starts you in a different Oregon. Choose the one you picked again to go back to today's.";
+const IDAHO_ALIENATION=16, WALK_IDAHO_HEAT=0.12, DEFICIT_GAP=-2.3;
+function activeScenario(){ let s=null; try{ s=localStorage.getItem("sc_scenario"); }catch(e){} return SCENARIOS[s]?s:""; }
+/* A scenario's push on an indicator, fading by 3% a quarter. */
+function scenIndShift(id){ const s=GAME.scenShift&&GAME.scenShift[id]; return s?s*Math.pow(0.97,GAME.turn):0; }
+/* What a scenario does to the world, laid on after the calibration so that
+   it is felt rather than absorbed into the starting point. Proportional
+   representation is set up with the PR seeds, just before this. */
+function applyScenario(){
+  const id=GAME.scenario; if(!SCENARIOS[id])return;
+  if(id==="deficit"){
+    GAME.rainyDay=0.2; GAME.eduStability=0.1;
+    GAME.structuralDebt=+(fiscalCrisisThreshold()*1.3).toFixed(2); GAME.deficitStreak=2;
+    GAME.activeSituations.fiscalCrisis=true; GAME.situationAge.fiscalCrisis=0;
+    GAME.lastBalance=budgetBalance().balance;
+    GAME.log.push(ico('receipt')+" This Oregon opens on a hole of $"+Math.abs(GAME.lastBalance).toFixed(1)+"B a year, with $0.2B in the Rainy Day Fund and $0.1B in the Education Stability Fund.");
+  } else if(id==="idaho"){
+    GAME.scenShift={ruralAlienation:IDAHO_ALIENATION};
+    createGrudge("v_rural",-10,0.95,"The Greater Idaho votes");
+    createGrudge("v_timber",-6,0.95,"The Greater Idaho votes");
+    createGrudge("v_conservative",-4,0.95,"The Greater Idaho votes");
+    createCountyMood(COUNTY_GROUPS.greaterIdaho,-8,0.95,"Eastern counties voting to leave Oregon");
+    INDICATORS.ruralAlienation.value=INDICATORS.ruralAlienation.derive();
+    GAME.log.push(ico('tractor')+" Eastern Oregon's counties are voting to leave for Idaho. Rural alienation stands at "+Math.round(INDICATORS.ruralAlienation.value)+".");
+  } else if(id==="bigOne"){
+    GAME.log.push(ico('warning')+" This Oregon is about to meet the Big One: the Cascadia Subduction Zone ruptures as your first quarter ends.");
+  }
+}
 /* The seats each party opened on before this was a choice, so leaving the
    control alone reproduces the old game exactly. */
 const MANDATE_DEFAULT={ liberal:"supermajority", conservative:"majority" };
@@ -39765,6 +39858,7 @@ function bootWorld(startId){
   // ---- fields the GAME literal never declared, given their turn-zero value
   GAME.agendaBaseline=0; GAME.compassStart={ec:0,so:0}; GAME.compassEvents={ec:0,so:0};
   GAME.mandateShock=0; GAME.changeAppetite=0; GAME.uturnCount=0; GAME.protestCrackdowns=0;
+  GAME.scenario=activeScenario(); GAME.scenShift=null;
   GAME.floorFail={}; GAME.cmte={}; GAME.cmteHeld={}; GAME.cmtePaid={}; GAME.enactedAt={}; GAME.senateClass=0; GAME.serviceDisrupt=0;
   GAME.pendingKicker=0; GAME.kickerStimulus=0; GAME.corpKickerToK12=0; GAME.apptDiscount={};
   GAME.loggingLocked=null; GAME.pendingProposal=null; GAME.lastProposalTurn=-9; GAME.agencyEventsDone={}; GAME.enactedVia={}; GAME.pendingSurplus=null; GAME.surplusPool=null; GAME.surplusOut=0; GAME.pendingSurplusBill=null; GAME.elliottResolved=false; GAME.sportsBook=null; GAME.dilemmaDone={}; GAME.offshoreLeased=false;
@@ -39844,7 +39938,8 @@ function bootWorld(startId){
   // A SMALL BALANCE FORWARD, fixed now, eases the inherited shortfall from
   // about $2.1B a year to BUDGET_OPEN_GAP: a little easier, still a deficit.
   GAME.budgetFwd=0;
-  GAME.budgetFwd=+Math.max(0, BUDGET_OPEN_GAP-budgetBalance().balance).toFixed(2);
+  // In the Deficit Session it runs the other way, opening the hole to DEFICIT_GAP.
+  GAME.budgetFwd=GAME.scenario==="deficit"?+(DEFICIT_GAP-budgetBalance().balance).toFixed(2):+Math.max(0, BUDGET_OPEN_GAP-budgetBalance().balance).toFixed(2);
   // seat the legislature's members, and note where every law they care about stands
   caucusSync();
   // pre-seed lastBalance so fiscal situation severity is correct during approval calibration
@@ -39907,13 +40002,15 @@ function bootWorld(startId){
     _applyEnact("carbonTax"); POLICIES.carbonTax.value=1;
     GAME.log.push(ico('truck')+" This Oregon has just passed a carbon tax at its highest rate. Timber country is organizing a response.");
   }
-  if(window.PR_SEED&&!GAME.prMode){
+  const _prStart=window.PR_SEED||(SCENARIOS[GAME.scenario]||{}).pr;
+  if(_prStart&&!GAME.prMode){
     POLICIES.propRep=CATALOG.propRep; POLICIES.propRep.enacted=true; delete CATALOG.propRep;
-    GAME.prGovMode=window.PR_SEED;
+    GAME.prGovMode=_prStart;
     enterPRMode(); runPRElection(false); prEnsure();
     GAME.pendingCoalition=true;
     GAME.log.push(ico('columns')+" This Oregon elects its legislature as one Senate, by party vote share. Form a government before the first quarter ends.");
   }
+  applyScenario();
   // the suable laws as you found them: a change to one can be undone in court
   GAME.recall=null; recallState();   // each group's standing, and each law's pull on it, as you found them
   if(window.RECALL_SEED&&recallOn())recallSeed();

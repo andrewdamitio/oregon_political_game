@@ -1,0 +1,55 @@
+// Scenarios on the opening screen: each one starts the world it promises,
+// picking one again goes back to today's Oregon, the PR ones stand the
+// legislature row aside, and a PR game keeps its one Senate when resumed.
+window.addEventListener("error",function(e){ window.__terr=(window.__terr||[]).concat(e.message+" @"+e.lineno); });
+setTimeout(function(){ var out=[], bad=0, n=0;
+ var ok=function(x,why){ n++; if(!x){ bad++; out.push("BAD "+why); } };
+ var $=function(s){ return document.querySelector(s); };
+ var scen=function(k){ $('[data-scen="'+k+'"]').click(); };
+ try{
+  var base={bal:budgetBalance().balance, ra:INDICATORS.ruralAlienation.derive(), rainy:GAME.rainyDay};
+  ok(GAME.scenario===""&&base.rainy>1.5&&base.bal>-1.8,"today's Oregon is not the default: "+GAME.scenario+" "+base.bal.toFixed(2));
+  ok(document.querySelectorAll("[data-scen]").length===5&&/optional/.test($(".welcome-scen summary").textContent),"the opening screen does not offer five scenarios");
+  document.querySelectorAll("[data-start]")[0].click(); document.querySelectorAll("[data-mandate]")[0].click();
+
+  // --- The Deficit Session
+  scen("deficit");
+  ok(GAME.scenario==="deficit"&&localStorage.getItem("sc_scenario")==="deficit"&&$('[data-scen="deficit"]').classList.contains("selected"),"choosing the Deficit Session did not take");
+  ok(budgetBalance().balance<-2&&GAME.rainyDay<0.3&&GAME.eduStability<0.2&&GAME.activeSituations.fiscalCrisis,"the Deficit Session: balance "+budgetBalance().balance.toFixed(2)+", reserves "+GAME.rainyDay+"/"+GAME.eduStability);
+  ok(/Scenario: The Deficit Session/.test($(".welcome-scen summary").textContent)&&/\$2B/.test($(".scen-note").textContent),"the scenario is not named on the screen");
+  scen("deficit");
+  ok(GAME.scenario===""&&GAME.rainyDay>1.5&&!GAME.activeSituations.fiscalCrisis&&!$(".scenrow .selected"),"choosing it again does not go back to today's Oregon");
+
+  // --- the PR scenarios
+  scen("propOregon");
+  ok(GAME.prMode&&GAME.prGovMode==="independent"&&LEGIS.house===100&&GAME.pendingCoalition,"Proportional Oregon does not open under PR");
+  ok($(".mandrow").classList.contains("locked")&&!$("#welcomeGo").disabled,"the legislature row is not set aside under PR");
+  scen("legisChooses"); ok(GAME.prMode&&GAME.prGovMode==="parliament","The Legislature Chooses is not a parliament");
+  scen("legisChooses"); ok(!GAME.prMode&&LEGIS.house===60&&!$(".mandrow").classList.contains("locked")&&!$("#welcomeGo").disabled,"leaving PR does not give the districts back");
+
+  // --- Greater Idaho
+  scen("idaho");
+  ok(INDICATORS.ruralAlienation.value>base.ra+12&&Math.abs(scenIndShift("ruralAlienation")-IDAHO_ALIENATION)<0.01,"Greater Idaho alienation "+INDICATORS.ruralAlienation.value.toFixed(1)+" against "+base.ra.toFixed(1));
+  ok(groupGrudge("rural")<0&&GAME.grudges.some(function(g){ return g.target==="c_Harney"; }),"Greater Idaho does not sour rural voters and the eastern counties");
+  var wp=walkoutPressure(); ok(wp.side==="right"&&wp.heat>=WALK_IDAHO_HEAT,"the Republican caucus is no warmer to a walkout: "+JSON.stringify(wp.heat));
+  var t0=GAME.turn; GAME.turn=2; var inf=DILEMMAS.greaterIdaho.influence(); GAME.turn=t0; ok(inf>0,"the border question cannot come early: "+inf);
+
+  // --- After the Big One: take office and the quake comes as the first quarter ends
+  scen("bigOne"); $("#welcomeGo").click();
+  document.querySelectorAll(".modal").forEach(function(m){ m.classList.add("hidden"); });
+  ok(GAME.scenario==="bigOne"&&/Big One/.test(GAME.log.join(" ")),"After the Big One does not say so");
+  GAME.turn=1; rollEvents(); ok(GAME.activeSituations.cascadiaQuake,"Cascadia did not strike as the first quarter ended");
+  GAME.turn=0;
+
+  // --- the save names the scenario, and a PR game resumed keeps its Senate of 100
+  saveGame(); var sv=saveSlotRead(GAME.saveSlot||1);
+  ok(sv&&sv.scen==="After the Big One"&&/After the Big One/.test(saveSlotsHTML("resume")),"the save slot does not name the scenario");
+  localStorage.setItem("sc_scenario","propOregon"); bootWorld("liberal"); GAME.turn=3; saveGame(); var pv=saveSlotRead(GAME.saveSlot||1);
+  localStorage.setItem("sc_scenario",""); bootWorld("liberal"); ok(LEGIS.house===60,"the districts did not come back");
+  resumeSave(pv); ok(GAME.prMode&&LEGIS.house===100&&LEGIS.majH===51,"a resumed PR game has the wrong chamber: "+LEGIS.house+"/"+LEGIS.majH);
+  localStorage.removeItem("sc_scenario");
+ }catch(e){ out.push("ERR "+e.message+" "+(e.stack||"").split("\n")[1]); bad++; }
+ out.push("scenario checks: "+n+", problems: "+bad);
+ out.push("errors: "+JSON.stringify(window.__terr||[]));
+ var t=document.createElement("textarea"); t.id="__dom"; t.textContent=out.join("\n"); document.body.appendChild(t);
+},3000);
