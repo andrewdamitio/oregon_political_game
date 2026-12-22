@@ -34,6 +34,7 @@ You need Node and Google Chrome. If Chrome isn't in the usual place, set `CHROME
 | opposition | Campaign HQ has three tabs, a turnout push halves each quarter and counts whole on election day, the challenger is on Your Re-election, and opposition momentum has its gauge, its page and the links to it |
 | group-pages | a voter group page shows its ten largest reasons and the rest behind a button, inherited programs show one net figure, Administrative Strain and Overload are two stages of one crisis (older saves included), and no surname is shared by more than two legislators |
 | save-slots | the resume card lists both save slots, a new game takes the empty one or asks which to replace, each game autosaves into its own slot, and an older single save becomes slot 1 |
+| committees | every chamber has a presiding officer and eight chairs from its majority, the roster shows each post beside the name, a bill a chair holds or buries cannot be called until it is moved, waited out or dealt for, a member can be given a gavel, and the PR chamber has its own
 | vote-screens | every vote screen describes the law, the change and each stage, and the notes match the stages |
 | record-page | Your Record shows its tallies, all 19 measures with trends and the timeline, and the end-of-game share opens |
 | share | the share popups draw their cards and their save, copy and social buttons work |

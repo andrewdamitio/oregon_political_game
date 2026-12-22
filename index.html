@@ -504,6 +504,24 @@
   .cr-who i{font-style:normal;font-size:12px;color:var(--muted-2)}
   .cr-who i.cr-up{font-size:11.5px;color:var(--muted-3)}
   .cr-who i.cr-ret{color:var(--clay);font-style:normal}
+  .cr-role{display:inline-block;margin-left:8px;font-size:11.5px;font-weight:600;color:var(--slate-blue);white-space:nowrap}
+  .cm-rolel{font-size:12.5px;font-weight:600;color:var(--slate-blue);margin-top:2px}
+  .cm-rolel .ico{width:13px;height:13px;vertical-align:-2px;margin-right:2px}
+  .cm-chairpick{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}
+  .cm-chairpick select{font:inherit;font-size:13px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);max-width:100%}
+  .cmte-list{border-top:1px solid var(--line);margin:0 0 12px}
+  .cmte-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 2px;border-bottom:1px solid var(--line-faint);font-size:13px}
+  .cmte-ch{font-weight:600;min-width:54px}
+  .cmte-row.ok .cmte-ch{color:var(--moss)} .cmte-row.hold .cmte-ch{color:var(--gold)} .cmte-row.bury .cmte-ch{color:var(--clay)}
+  .cmte-t{flex:1 1 260px;min-width:0}
+  .cmt-tab{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0 6px}
+  .cmt-tab th{text-align:left;font-weight:600;font-size:12px;color:var(--muted-2);border-bottom:1px solid var(--line);padding:4px 6px}
+  .cmt-tab td{padding:5px 6px;border-bottom:1px solid var(--line-faint);vertical-align:top}
+  .cmt-tab td i{font-style:normal;color:var(--muted-2);font-size:12px}
+  .cmt-tab .cmt-n{cursor:pointer;color:var(--slate-blue);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:2px}
+  .cmt-tab tr.cmt-lead td{font-weight:600}
+  .cmt-tab .cmt-v{color:var(--muted-3)}
+  .cmt-note{margin-bottom:4px}
   .cm-ret{color:var(--clay);font-weight:600}
   .cr-loy{font-family:var(--font-data);font-weight:700;text-align:right}
   .cm-top{display:flex;gap:10px;align-items:flex-start}
@@ -25782,7 +25800,7 @@ function caucusTargetParts(m,key){
     // their party's own fortunes: restless when you are popular, rallying when you are not
     const fort=-(overallApproval()-50)*0.5;
     if(Math.abs(fort)>=0.5)parts.push([fort<0?"Their party is losing ground to you":"Their party is rallying against you",fort]);
-    const cc=caucusCochair(key); if(cc)parts.push(["Co-chairs the "+ISSUES[cc.i].name+" Committee under your majority",-COCHAIR_PULL]);
+    const cc=caucusCochair(key); if(cc)parts.push(["Co-chairs the "+cmteName(issueCommittee(cc.i))+" Committee under your majority",-COCHAIR_PULL]);
     if(caucusStanding(key))parts.push(["Your party is not contesting their seat",-STAND_PULL]);
   }
   if(m.g){ const k=m.p==="mine"?1:-1, hs=caucusHist(m); let left=(m.g||0);
@@ -26353,7 +26371,7 @@ function caucusOfferCochair(k){
   GAME.capital=clamp(GAME.capital-COCHAIR_COST,0,100);
   const i=caucusCochairIssue(m); C.cochair=C.cochair||{}; C.cochair[k]={n:m.n, t:GAME.turn, i};
   caucusStingMine(1,"_cochair|Gave a gavel to the other side",m.ch);
-  GAME.log.push(ico('columns')+" "+caucusTitle(k)+" ("+caucusCode(k)+") will co-chair the "+ISSUES[i].name+" Committee. Your members in the "+(m.ch==="senate"?"Senate":"House")+" wanted that gavel.");
+  GAME.log.push(ico('columns')+" "+caucusTitle(k)+" ("+caucusCode(k)+") will co-chair the "+cmteName(issueCommittee(i))+" Committee. Your members in the "+(m.ch==="senate"?"Senate":"House")+" wanted that gavel.");
   caucusControlCalc(); render();
 }
 function caucusRevokeCochair(k){
@@ -26362,6 +26380,241 @@ function caucusRevokeCochair(k){
   m.g=clamp((m.g||0)-8,-30,30); caucusNote(m,"_cochair","You took back their gavel",-8);
   GAME.log.push(ico('columns')+" You took the gavel back from "+caucusTitle(k)+" ("+caucusCode(k)+"). They are back with their leadership, and angrier for it.");
   render();
+}
+/* ---- COMMITTEES. Every bill goes to one committee in each chamber, and its
+   chair decides whether it gets a hearing. The chairs and the presiding
+   officer come from the party holding the chamber: seniority first, then how
+   much the member cares about the committee's issues. A chair of your party
+   who is loyal hears your bills; one who is wavering sits on them a quarter;
+   one who is angry buries them, and your Speaker can pull a bill out over
+   their head. A chair of the other party hears a bill no colder to them than
+   to the rest of their caucus, sits on one a little colder, and buries the
+   rest unless you deal with them. Changes to a rate or a budget line do not
+   go to committee: only new laws, repeals and referrals. ---- */
+const COMMITTEES={
+  revenue:{name:"Revenue", sec:"taxes", issues:["taxes"]},
+  education:{name:"Education", sec:"pubservices", issues:["schools"]},
+  judiciary:{name:"Judiciary", sec:"laworder", issues:["crime","guns","immigration"]},
+  housing:{name:"Housing and Human Services", sec:"welfare", issues:["housing","rent","homeless","nonprofits"]},
+  health:{name:"Health Care", sec:"health", issues:["abortion"]},
+  envt:{name:"Environment and Transportation", sec:"environment", issues:["climate","forests","transit","tolls","water","rural"]},
+  labor:{name:"Labor and Business", sec:"economy", issues:["labor","business","pubunions"]},
+  rules:{name:"Rules", sec:null, issues:[]}
+};
+const CMTE_IDS=Object.keys(COMMITTEES);
+// how the state is run and how its elections work go to Rules; a referral on
+// taxes or spending goes to Revenue like any other tax bill
+const CMTE_RULES=new Set(["propRep","initiativeLimits","recallLimits","electionAdmin","motorVoter","rankedChoice","govOps","digitalGov","civilServiceReform","adminSimplification","outcomeContracting","localAutonomy","fullTimeLegislature","quorumReform","legTermLimits","termLimitRepeal","cabinetGovernment"]);
+const CMTE_HOLD_COST=2, CMTE_PULL_COST=5, CMTE_PULL_ANGRY=8, CMTE_PULL_STING=6, CMTE_NAME_COST=3, CMTE_NAME_WAVER=5, CMTE_NAME_GAIN=6, CMTE_NAME_LOSS=8, CMTE_PAID_FOR=4;
+function billCommittee(id){
+  if(CMTE_RULES.has(id))return "rules";
+  const s=sectionFor(id); return CMTE_IDS.find(c=>COMMITTEES[c].sec===s)||"labor"; }
+function issueCommittee(i){ return CMTE_IDS.find(c=>COMMITTEES[c].issues.includes(i))||"rules"; }
+function cmteName(c){ return COMMITTEES[c]?COMMITTEES[c].name:"Rules"; }
+function cmteChambers(){ return prOn()?["house"]:["house","senate"]; }
+function cmteLeadTitle(ch){ return (prOn()||ch==="senate")?"Senate President":"Speaker of the House"; }
+function cmteLeadShort(ch){ return (prOn()||ch==="senate")?"Senate President":"Speaker"; }
+function cmteRec(k){ return prOn()?(GAME.pr&&GAME.pr.m[k]):(GAME.caucus&&GAME.caucus.m[k]); }
+function cmteChamberOf(k){ return prOn()?"house":(k[0]==="s"?"senate":"house"); }
+function cmteWho(k){ const m=cmteRec(k); if(!m)return "a member";
+  return prOn()?prTitle(m)+" ("+(m.party==="ind"?"Ind.":prPartyWord(m.party))+")":caucusTitle(k)+" ("+caucusPartyOf(m)+")"; }
+/* Who could hold a gavel in a chamber, and the side each sits on. */
+function cmtePool(ch){
+  if(prOn()){ const mp=prMyParty(), pt=coalitionPartners();
+    return prSeated().filter(m=>m.party!=="ind").map(m=>({k:m.id, m, party:m.party, side:m.party===mp?"mine":pt.includes(m.party)?"ally":"opp"})); }
+  const C=GAME.caucus; if(!C)return [];
+  const tag=ch==="senate"?"s":"h";
+  return Object.keys(C.m).filter(k=>k[0]===tag&&!C.m[k].ind).map(k=>({k, m:C.m[k], party:C.m[k].p, side:C.m[k].p}));
+}
+/* Who holds the gavels: in a chamber of districts, the party with more
+   members, a tie going to yours. Under PR, your government if it holds a
+   majority of the chamber, else the largest party. */
+function cmteHolder(pool){
+  if(prOn()){
+    if(pool.filter(e=>e.side!=="opp").length*2>pool.length)return {key:"gov", has:e=>e.side!=="opp", mine:true};
+    const n={}, mp=prMyParty(); pool.forEach(e=>n[e.party]=(n[e.party]||0)+1);
+    const top=Object.keys(n).sort((a,b)=>(n[b]-n[a])||((b===mp)-(a===mp)))[0];
+    return {key:"p:"+top, has:e=>e.party===top, mine:top===mp||coalitionPartners().includes(top), party:top}; }
+  const mine=pool.filter(e=>e.side==="mine").length*2>=pool.length;
+  return {key:mine?"mine":"opp", has:e=>e.side===(mine?"mine":"opp"), mine};
+}
+function cmteYears(m){ return Math.max(0,GAME.startYear+Math.floor(GAME.turn/4)-(m.yr||GAME.startYear)); }
+function cmteFit(m,c){ let b=0; for(const i of COMMITTEES[c].issues){ const v=m.v&&m.v[i]; if(v&&v.int>b)b=v.int; } return b; }
+/* The gavels in one chamber, kept until their holder leaves, changes party
+   or the chamber changes hands. An empty one goes to the most senior member
+   of the majority not already holding one, weighted by interest. */
+function cmteSeats(ch){
+  const pool=cmtePool(ch); if(!pool.length)return null;
+  const hold=cmteHolder(pool), S=GAME.cmte=GAME.cmte||{}, key=prOn()?"pr":ch;
+  let T=S[key];
+  if(!T||T.hold!==hold.key){ T=S[key]={hold:hold.key, ch:{}};
+    // a new majority: every bill held in this chamber starts over under it
+    const H=GAME.cmteHeld||{}; for(const x in H)if(x.endsWith("|"+ch))delete H[x]; }
+  T.mine=hold.mine; T.party=hold.party||null;
+  const elig=new Map(pool.filter(hold.has).map(e=>[e.k,e]));
+  const ok=r=>!!(r&&elig.has(r.k)&&elig.get(r.k).m.n===r.n);
+  const used=new Set();
+  if(ok(T.lead))used.add(T.lead.k); else T.lead=null;
+  for(const c of CMTE_IDS){ const r=T.ch[c]; if(ok(r)&&!used.has(r.k))used.add(r.k); else delete T.ch[c]; }
+  const rnd=(e,s)=>caucusRng(key+"|"+e.m.n+"|"+s)();
+  const best=score=>{ let b=null, bs=-1e9; for(const e of elig.values()){ if(used.has(e.k))continue; const s=score(e); if(s>bs){ bs=s; b=e; } } return b; };
+  if(!T.lead){ const e=best(e=>cmteYears(e.m)+rnd(e,"lead")*5); if(e){ T.lead={k:e.k, n:e.m.n}; used.add(e.k); } }
+  for(const c of CMTE_IDS)if(!T.ch[c]){ const e=best(e=>cmteYears(e.m)*0.6+cmteFit(e.m,c)*8+rnd(e,c)*5); if(e){ T.ch[c]={k:e.k, n:e.m.n}; used.add(e.k); } }
+  return T;
+}
+/* Each member's post in one chamber, by member. */
+function cmteRoles(ch){
+  const T=cmteSeats(ch), out={}; if(!T)return out;
+  if(T.lead)out[T.lead.k]={lead:true, label:cmteLeadTitle(ch)};
+  for(const c of CMTE_IDS){ const r=T.ch[c]; if(r)out[r.k]={c, label:"Chair, "+cmteName(c)}; }
+  return out;
+}
+/* A member's post as a label: the gavel they hold, or the co-chair you gave them. */
+function cmteRoleLabel(k,roles){
+  const r=(roles||cmteRoles(cmteChamberOf(k)))[k]; if(r)return r.label;
+  const cc=!prOn()&&caucusCochair(k); return cc?"Co-chair, "+cmteName(issueCommittee(cc.i)):"";
+}
+function cmteRoleTag(k,roles){ const l=cmteRoleLabel(k,roles); return l?`<span class="cr-role">${l}</span>`:""; }
+function cmteRoleLine(k){ const l=cmteRoleLabel(k); return l?`<div class="cm-rolel">${ico('gavel')} ${l}</div>`:""; }
+/* How the presiding officer stands with you, when they are of your party. */
+function cmteLeadMood(L){
+  if(!L)return "ok";
+  if(prOn()){ if(L.party!==prMyParty())return "ok"; const at=prAngryAt(L); return L.L<at?"angry":L.L<at+12?"waver":"ok"; }
+  if(L.p!=="mine")return "ok";
+  const at=caucusAngryAt(); return L.L<at?"angry":L.L<at+12?"waver":"ok";
+}
+function cmteSting(m,amt,why){ const lim=prOn()?20:30;
+  m.g=clamp((m.g||0)-amt,-lim,lim); caucusNote(m,"_cmte",why,-amt); m.L=clamp(m.L-amt*0.5,0,100); }
+function cmteBoost(m,amt,why){ const lim=prOn()?20:30;
+  m.g=clamp((m.g||0)+amt,-lim,lim); caucusNote(m,"_cmte",why,amt); m.L=clamp(m.L+amt*0.5,0,100); }
+/* Where a bill stands in committee, chamber by chamber. Holding a bill is
+   recorded the first time you see it held, so it comes up the next quarter. */
+function cmteStatus(id,dir,w){
+  if(window.SANDBOX||!w)return [];
+  const c=billCommittee(id), bill="b:"+dir+":"+id, out=[];
+  for(const ch of cmteChambers()){
+    const T=cmteSeats(ch), r=T&&T.ch[c], C=w[ch]; if(!r||!C||!C.members)continue;
+    const recOf=x=>floorMemberRec(x.chamber||ch,x.id);
+    const x=C.members.find(y=>{ const q=recOf(y); return q&&q.key===r.k; }); if(!x)continue;
+    const m=cmteRec(r.k); if(!m)continue;
+    const side=prOn()?(m.party===prMyParty()?"mine":coalitionPartners().includes(m.party)?"ally":"opp"):m.p;
+    let st, why="", rel=0;
+    if(x.dealt){ st="hear"; why="deal"; }
+    else if(x.incl>=0.5){ st="hear"; why="for"; }
+    else if(side==="mine"){ const at=prOn()?prAngryAt(m):caucusAngryAt(); st=m.L>=at+12?"hear":m.L>=at?"hold":"bury"; why=st==="hear"?"loyal":st==="hold"?"waver":"angry"; }
+    else { // against the rest of their own caucus on this bill
+      const sib=C.members.filter(y=>{ const q=recOf(y); return q&&(prOn()?q.m.party===m.party:(q.m.p===m.p&&!q.m.ind)); }).map(y=>y.incl).sort((a,b)=>a-b);
+      const med=sib.length?sib[sib.length>>1]:x.incl, soft=side==="ally"?0.8:0; rel=x.incl-med;
+      st=rel>=-0.3-soft?"hear":rel>=-1.3-soft?"hold":"bury"; why=st==="hear"?"caucus":"colder"; }
+    const slot=bill+"|"+ch, P=GAME.cmtePaid||{}, H=GAME.cmteHeld=GAME.cmteHeld||{};
+    const paid=P[slot]!=null&&GAME.turn-P[slot]<CMTE_PAID_FOR;
+    const e={ch, c, k:r.k, m, side, st, why, state:st, cost:0, how:"", lead:T.lead, holdMine:T.mine};
+    if(st!=="hear"&&paid)e.state="paid";
+    else if(st==="hold"){ if(H[slot]!=null&&GAME.turn>H[slot])e.state="waited"; else { if(H[slot]==null)H[slot]=GAME.turn; e.cost=CMTE_HOLD_COST; e.how="hold"; } }
+    else if(st==="bury"){
+      if(T.mine&&T.lead){ e.how="pull"; e.cost=cmteLeadMood(cmteRec(T.lead.k))==="angry"?CMTE_PULL_ANGRY:CMTE_PULL_COST; }
+      else { e.how="deal"; e.cost=clamp(4+Math.ceil(-(rel+1.3)*1.5),4,9); } }
+    out.push(e);
+  }
+  return out;
+}
+function cmteBlocked(es){ return es.some(e=>e.state==="hold"||e.state==="bury"); }
+function cmteBlockLabel(es){ return es.some(e=>e.state==="bury")?"Buried in committee":"Held in committee"; }
+function cmteFloorHTML(id,es){
+  if(!es||!es.length)return "";
+  const c=billCommittee(id), cap=GAME.capital;
+  let h=`<div class="conc-h">${ico('gavel')} In committee: ${cmteName(c)}</div><div class="cmte-list">`;
+  for(const e of es){
+    const who="Chair "+cmteWho(e.k), lt=cmteLeadShort(e.ch), ln=e.lead?cmteWho(e.lead.k):"";
+    let t="", btn="", cls="ok";
+    if(e.state==="hear")t=who+" has scheduled a hearing"+(e.why==="deal"?": they took your deal.":e.why==="for"?": they support it.":e.why==="loyal"?": loyal enough to hear your bills.":": it is no colder to them than to the rest of their caucus.");
+    else if(e.state==="waited")t=who+" sat on it a quarter and has now scheduled a hearing.";
+    else if(e.state==="paid")t=who+" has it on the agenda: you paid to move it.";
+    else if(e.state==="hold"){ cls="hold";
+      t=who+(e.why==="waver"?" is wavering in their loyalty to you and is sitting on the bill.":" is sitting on the bill: it is colder to them than to the rest of their caucus.")
+        +" It comes up on its own next quarter, or ◈"+e.cost+" moves it now.";
+      btn=`<button class="cf-chbtn hk-whip" data-cmpay="${e.ch}" ${(window.SANDBOX||cap>=e.cost)?"":"disabled"}>Move it now · ◈${e.cost}</button>`; }
+    else if(e.how==="pull"){ cls="bury";
+      t=who+(e.why==="angry"?" is angry with you and will not schedule it.":" will not schedule it.")+" "+ln+", the "+lt+", can pull it out over their head for ◈"+e.cost
+        +(e.cost>CMTE_PULL_COST?", dearer while the "+lt+" is angry with you too":"")+". The chair loses "+CMTE_PULL_STING+" loyalty for it.";
+      btn=`<button class="cf-chbtn hk-whip" data-cmpay="${e.ch}" ${(window.SANDBOX||cap>=e.cost)?"":"disabled"}>Pull it to the floor · ◈${e.cost}</button>`; }
+    else { cls="bury";
+      t=who+" will not schedule it, and "+(ln?ln+", the "+lt+",":"the "+lt)+" will not overrule a chair of their own party. A deal with the chair gets it a hearing: ◈"+e.cost+".";
+      btn=`<button class="cf-chbtn hk-whip" data-cmpay="${e.ch}" ${(window.SANDBOX||cap>=e.cost)?"":"disabled"}>Deal with the chair · ◈${e.cost}</button>`; }
+    h+=`<div class="cmte-row ${cls}"><span class="cmte-ch">${chamberWord(e.ch)}</span><span class="cmte-t">${t}</span>${btn?`<span class="hold-acts">${btn}</span>`:""}</div>`;
+  }
+  return h+`</div>`;
+}
+function cmtePay(id,dir,ch,narrowed){
+  const w=whipCount(id,dir,narrowed,0), e=cmteStatus(id,dir,w).find(x=>x.ch===ch);
+  if(!e||!e.cost||(e.state!=="hold"&&e.state!=="bury"))return;
+  if(!window.SANDBOX&&GAME.capital<e.cost){ GAME.log.push("✗ Not enough capital to move the bill"); return; }
+  GAME.capital=clamp(GAME.capital-e.cost,0,100);
+  (GAME.cmtePaid=GAME.cmtePaid||{})["b:"+dir+":"+id+"|"+ch]=GAME.turn;
+  const nm=(CATALOG[id]||POLICIES[id]||{}).name||"the bill", where=(prOn()?"":chamberWord(ch)+" ")+cmteName(e.c)+" Committee";
+  if(e.how==="pull"){ cmteSting(e.m,CMTE_PULL_STING,"You went over their head on "+nm);
+    GAME.log.push(ico('gavel')+" The "+cmteLeadShort(ch)+" pulled "+nm+" out of the "+where+" over the objection of its chair, "+cmteWho(e.k)+"."); }
+  else if(e.how==="deal")GAME.log.push(ico('gavel')+" "+cmteWho(e.k)+" will give "+nm+" a hearing in the "+where+", for a price.");
+  else GAME.log.push(ico('gavel')+" "+cmteWho(e.k)+" moved "+nm+" out of the "+where+".");
+}
+/* The best committee for a member: the one whose issues they care most about. */
+function cmteBestFit(m,skip){ let b=null, bs=-1; for(const c of CMTE_IDS){ if(c===skip)continue; const f=cmteFit(m,c); if(f>bs){ bs=f; b=c; } } return b||"rules"; }
+/* A member's committee post on their file, and the ask for a gavel when your
+   side holds them. */
+function cmteCardHTML(k){
+  const m=cmteRec(k); if(!m||m.ind||m.party==="ind")return "";
+  const ch=cmteChamberOf(k), T=cmteSeats(ch); if(!T)return "";
+  const roles=cmteRoles(ch), role=roles[k], place=prOn()?"":chamberWord(ch)+" ";
+  let h="";
+  if(role)h+=`<div class="cm-flag cm-roleflag">${role.lead?`${cmteLeadTitle(ch)}: names the committee chairs, and can pull a bill out of a committee over its chair's head.`:`Chairs the ${place}${cmteName(role.c)} Committee: decides whether bills in its field get a hearing.`}</div>`;
+  const mineM=prOn()?m.party===prMyParty():m.p==="mine";
+  if(!T.mine||!mineM||(role&&role.lead))return h;
+  const L=T.lead&&cmteRec(T.lead.k), mood=cmteLeadMood(L), lt=cmteLeadShort(ch), ln=T.lead?cmteWho(T.lead.k):"the "+lt;
+  const cost=mood==="waver"?CMTE_NAME_WAVER:CMTE_NAME_COST, fit=cmteBestFit(m,role&&role.c);
+  h+=`<div class="cm-sec">Committee gavel</div><div class="cm-prim">`;
+  if(mood==="angry")h+=`<div class="cm-note">${ln}, the ${lt}, is angry with you and will not hand out gavels at your request.</div>`;
+  else h+=`<div>Ask ${ln}, the ${lt}, to make them chair of a committee (◈${cost}${cost>CMTE_NAME_COST?", dearer while the "+lt+" wavers":""}): ${CMTE_NAME_GAIN} more loyal for it. The chair they replace loses ${CMTE_NAME_LOSS}${role?", and their own gavel goes to someone else":""}.</div>
+    <div class="cm-chairpick"><select data-cmsel="${k}" aria-label="Committee">${CMTE_IDS.filter(c=>!role||role.c!==c).map(c=>{ const r=T.ch[c], o=r&&cmteRec(r.k); return `<option value="${c}" ${c===fit?"selected":""}>${cmteName(c)} · now ${o?o.n:"vacant"}</option>`; }).join("")}</select>
+    <button class="fcard-btn" data-cmname="${k}" ${(!window.SANDBOX&&GAME.capital<cost)?"disabled":""}>Ask for the gavel · ◈${cost}</button></div>`;
+  return h+`</div>`;
+}
+function cmteNameChair(k,c){
+  const m=cmteRec(k); if(!m||!COMMITTEES[c])return;
+  const ch=cmteChamberOf(k), T=cmteSeats(ch); if(!T||!T.mine)return;
+  const role=cmteRoles(ch)[k]; if(role&&(role.lead||role.c===c))return;
+  const L=T.lead&&cmteRec(T.lead.k), mood=cmteLeadMood(L), lt=cmteLeadShort(ch);
+  if(mood==="angry"){ GAME.log.push("✗ The "+lt+" is angry with you and will not hand out gavels at your request"); render(); return; }
+  const cost=mood==="waver"?CMTE_NAME_WAVER:CMTE_NAME_COST;
+  if(!window.SANDBOX&&GAME.capital<cost){ GAME.log.push("✗ Not enough capital to ask for a gavel"); render(); return; }
+  GAME.capital=clamp(GAME.capital-cost,0,100);
+  const old=T.ch[c], om=old&&old.k!==k?cmteRec(old.k):null, oldWho=om?cmteWho(old.k):"";
+  if(om)cmteSting(om,CMTE_NAME_LOSS,"Lost the "+cmteName(c)+" gavel");
+  if(role&&role.c)delete T.ch[role.c];
+  T.ch[c]={k, n:m.n, you:GAME.turn};
+  cmteBoost(m,CMTE_NAME_GAIN,"You made them chair of "+cmteName(c));
+  GAME.log.push(ico('gavel')+" "+cmteWho(k)+" now chairs the "+(prOn()?"":chamberWord(ch)+" ")+cmteName(c)+" Committee"+(oldWho?", replacing "+oldWho:"")+".");
+  if(!prOn())caucusControlCalc();
+  render();
+}
+document.addEventListener("click",ev=>{ const b=ev.target.closest&&ev.target.closest("[data-cmname]"); if(!b)return;
+  ev.stopPropagation(); const k=b.dataset.cmname, s=document.querySelector('[data-cmsel="'+k+'"]'); cmteNameChair(k,s?s.value:null); });
+/* Every gavel, both chambers side by side, for the Legislators tab. */
+function cmtePanelHTML(){
+  const chs=cmteChambers(), Ts=chs.map(ch=>cmteSeats(ch)); if(!Ts.some(Boolean))return "";
+  const attr=prOn()?"data-prm":"data-cseat";
+  const cell=r=>{ const m=r&&cmteRec(r.k); if(!m)return `<td class="cmt-v">Vacant</td>`;
+    const pty=prOn()?prPartyWord(m.party):caucusPartyOf(m);
+    return `<td><span class="cmt-n" ${attr}="${r.k}" tabindex="0">${m.n}</span> <i>${pty}${prOn()?"":", "+caucusCode(r.k)}</i></td>`; };
+  let h=`<div class="aarea">Committees</div><div class="cm-note cmt-note">Every new law, repeal and referral goes to one committee in each chamber, and its chair decides whether it gets a hearing. A loyal chair of your party hears your bills; a wavering one sits on them a quarter; an angry one buries them unless the ${prOn()?"Senate President":"Speaker"} pulls them out. A chair of the other party hears a bill no colder to them than to the rest of their caucus. Changes to a rate or a budget line skip committee.</div>`;
+  h+=`<table class="cmt-tab"><thead><tr><th>Committee</th>${chs.map(ch=>`<th>${chamberWord(ch)}</th>`).join("")}</tr></thead><tbody>`;
+  h+=`<tr class="cmt-lead"><td>${prOn()?"Senate President":"Presiding officer"}</td>${Ts.map(T=>cell(T&&T.lead)).join("")}</tr>`;
+  CMTE_IDS.forEach(c=>{ h+=`<tr><td>${cmteName(c)}</td>${Ts.map(T=>cell(T&&T.ch[c])).join("")}</tr>`; });
+  h+=`</tbody></table>`;
+  const sayT=(T,ch)=>{ if(!T)return "";
+    if(prOn())return T.hold==="gov"?"Your government holds the gavels: its parties hold a majority of the Senate.":"The "+prParty(T.party).name+" party, the largest in the Senate, holds the gavels: your government has no majority.";
+    return (T.mine?"Your party":"The "+oppPartyPlural())+" "+(T.mine?"holds":"hold")+" the "+chamberWord(ch)+" gavels."; };
+  h+=`<div class="cm-note">${chs.map((ch,i)=>sayT(Ts[i],ch)).join(" ")}${chs.some((ch,i)=>Ts[i]&&Ts[i].mine)?" Open a member of your party to ask for a gavel for them.":""}</div>`;
+  return h;
 }
 /* Standing down: a pledge on the seat for its next ballot, whoever their nominee turns out to be. */
 function caucusStanding(k){ const C=GAME.caucus, r=C&&C.stand&&C.stand[k], m=C&&C.m[k]; return (r&&m&&r.n===m.n&&m.p==="opp")?r:null; }
@@ -26416,10 +26669,10 @@ function caucusOppToolsHTML(k){
       <button class="fcard-btn" data-cfund="${k}">Court with a project · $${c.amt.toFixed(2)}B/yr</button>`; }
   h+=`<div class="ot-h">Committee co-chair</div>`;
   // the gavel
-  if(cc)h+=`<div>Co-chairs the <b>${ISSUES[cc.i].name} Committee</b> under your majority: ${COCHAIR_PULL} less loyal to their leadership while they hold it.</div><button class="fcard-btn" data-cuncochair="${k}">Take the gavel back</button>`;
+  if(cc)h+=`<div>Co-chairs the <b>${cmteName(issueCommittee(cc.i))} Committee</b> under your majority: ${COCHAIR_PULL} less loyal to their leadership while they hold it.</div><button class="fcard-btn" data-cuncochair="${k}">Take the gavel back</button>`;
   else if(!caucusMajority(m.ch))h+=`<div class="cm-note">A committee co-chair is the majority's to give: your party would need ${m.ch==="senate"?LEGIS.majS:LEGIS.majH} ${chN} seats (you hold ${m.ch==="senate"?(L.senate||0):(L.house||0)}).</div>`;
   else { const full=caucusCochairs(m.ch).length>=COCHAIR_MAX, i=caucusCochairIssue(m);
-    h+=`<div>Offer them a co-chair of the <b>${ISSUES[i].name} Committee</b> (◈${COCHAIR_COST}): ${COCHAIR_PULL} less loyal to their leadership while they hold it. Your ${chN} members each lose 1; ${caucusCochairs(m.ch).length} of ${COCHAIR_MAX} co-chair seats used.</div>
+    h+=`<div>Offer them a co-chair of the <b>${cmteName(issueCommittee(i))} Committee</b> (◈${COCHAIR_COST}): ${COCHAIR_PULL} less loyal to their leadership while they hold it. Your ${chN} members each lose 1; ${caucusCochairs(m.ch).length} of ${COCHAIR_MAX} co-chair seats used.</div>
       <button class="fcard-btn" data-ccochair="${k}" ${full||(!window.SANDBOX&&GAME.capital<COCHAIR_COST)?"disabled":""}>${full?"No co-chair seats left":"Offer a co-chair · ◈"+COCHAIR_COST}</button>`; }
   // standing down, in this one seat
   h+=`<div class="ot-h">Stand down</div>`;
@@ -26607,7 +26860,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="12.7";
+const GAME_VERSION="12.8";
 const VERSION_HISTORY=[
   ["1.0","21 June 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","22–24 June 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -26689,6 +26942,7 @@ const VERSION_HISTORY=[
   ["12.5","19 December 2026","Voter group pages show the ten largest reasons first and one net figure for each college program. Administrative Strain and Overload are now one crisis that worsens, and politicians share far fewer names."],
   ["12.6","20 December 2026","A push to mobilize a voter group no longer vanishes after a quarter. Half of it wears off each quarter, so early pushes are worth very little by election day, and one in the last quarter counts in full."],
   ["12.7","21 December 2026","Two save slots. The welcome-back card lists both, a new game takes the empty one or asks which to replace, and each game saves to its own."],
+  ["12.8","21 December 2026","Committees. Every new law, repeal and referral goes to one of eight committees in each chamber, and its chair decides whether it gets a hearing: a wavering chair sits on it a quarter, an angry one buries it unless the Speaker pulls it out, and a chair of the other party may want a deal. Each post is listed beside the member's name in the Legislators tab, with a table of every gavel, and where your party holds a chamber you can ask for a gavel for a member."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -27274,13 +27528,15 @@ function renderPRLegislators(main,h){
   if(sel===mineP)list=list.slice().sort((a,b)=>a.L-b.L);
   let pick=window._prSel&&P.m[window._prSel]&&P.m[window._prSel].seat?window._prSel:null;
   if(!pick||P.m[pick].party!==sel){ const lo=list.slice().sort((a,b)=>a.L-b.L)[0]; pick=lo?lo.id:null; }
+  const roles=cmteRoles("house");
   h+=`<div class="cmap-row"><div class="croster">`+list.map(m=>{ const rank=sel==="ind"?"":"#"+(P.lists[m.party].indexOf(m.id)+1), br=prBreaks(m);
       const lead=sel!==mineP&&sel!=="ind"&&P.lists[m.party]&&P.lists[m.party][0]===m.id;
       return `<div class="crow${m.id===pick?" on":""}" data-prm="${m.id}" tabindex="0"><span class="cr-code">${rank}</span>
-        <span class="cr-who"><b>${m.n}</b><i>${lead?"<b class=\"cr-fac\">Party leader</b> · ":""}${prFlank(m.wing||0)}${m.f?" · <b class=\"cr-fac cr-faclink\" data-gofac=\""+m.f+"\">"+prFacName(m.f)+"</b>":""}${P.demoted[m.id]?" · <b class=\"cr-fac\">demoted</b>":""}</i></span>
+        <span class="cr-who"><b>${m.n}${cmteRoleTag(m.id,roles)}</b><i>${lead?"<b class=\"cr-fac\">Party leader</b> · ":""}${prFlank(m.wing||0)}${m.f?" · <b class=\"cr-fac cr-faclink\" data-gofac=\""+m.f+"\">"+prFacName(m.f)+"</b>":""}${P.demoted[m.id]?" · <b class=\"cr-fac\">demoted</b>":""}</i></span>
         <span class="cr-views">${br.length?br.slice(0,2).map(i=>`<span class="cchip${m.v[i].conv?" conv":""}">${caucusViewLabel(i,m.v[i].pos)}</span>`).join(""):`<span class="cm-line">Party line</span>`}</span>
         <span class="cr-loy" style="color:${caucusColor({p:m.party===mineP?"mine":"opp",L:m.L})}">${Math.round(m.L)}</span></div>`; }).join("")+`</div>
     <div id="cmemFile">${pick?prMemberCard(P.m[pick]):""}</div></div>`;
+  h+=cmtePanelHTML();
   main.innerHTML=h;
   main.querySelectorAll("[data-coalgo]").forEach(b=>b.addEventListener("click",()=>openDetail("p_"+b.dataset.coalgo)));
   main.querySelectorAll("[data-prp]").forEach(b=>b.addEventListener("click",()=>{ window._prParty=b.dataset.prp; window._prSel=null; render(); }));
@@ -27306,7 +27562,7 @@ function prMemberCard(m){
   const P=GAME.pr, mineP=prMyParty(), mine=m.party===mineP, rank=(P.lists[m.party]||[]).indexOf(m.id)+1, seats=(GAME.legis.prCounts||{})[m.party]||0;
   const parts=m.party==="ind"?[["Expelled: sits as an independent",0]]:prTargetParts(m), T=m.party==="ind"?m.L:prTarget(m);
   const isLeader=!mine&&m.party!=="ind"&&rank===1;
-  let h=`<div class="cmem"><div class="cm-top"><span class="cm-code">${m.party==="ind"?"IND":"#"+rank}</span><div class="cm-topt"><div class="cm-h">${prTitle(m)}</div>
+  let h=`<div class="cmem"><div class="cm-top"><span class="cm-code">${m.party==="ind"?"IND":"#"+rank}</span><div class="cm-topt"><div class="cm-h">${prTitle(m)}</div>${cmteRoleLine(m.id)}
     <div class="cm-sub">${m.party==="ind"?"Independent":prPartyWord(m.party)+(mine?", your party":coalitionPartners().includes(m.party)?", in your government":"")} · list #${rank||"–"} of ${seats} seated · ${prFlank(m.wing||0)} · serving since ${m.yr||"?"}</div></div></div>
     <div class="cf-bar">${mine?"Loyalty to you":"Loyalty to their party"} ${Math.round(m.L)} ${caucusMeter(m.L,caucusColor({p:mine?"mine":"opp",L:m.L}))} <span class="cm-to">trending toward ${Math.round(T)}</span></div>
     <div class="cm-parts">${parts.map((p,i)=>`<span>${p[0]}<b class="${i&&p[1]>0.5?"up":p[1]<-0.5?"dn":""}">${i?(p[1]>0?"+":"")+Math.round(p[1]):Math.round(p[1])}</b></span>`).join("")}</div>`;
@@ -27327,6 +27583,7 @@ function prMemberCard(m){
       <div>Or expel them now (◈4): they sit as an independent until the next election and vote on each bill alone. Your whole bench resents it.</div>
       <button class="fcard-btn" data-prexp="${m.id}" ${window.SANDBOX||GAME.capital>=4?"":"disabled"}>Expel from the party · ◈4</button></div>`;
   }
+  if(m.seat)h+=cmteCardHTML(m.id);
   if(m.seat&&m.party!=="ind")h+=lpHTML("pr:"+m.id,m);
   return h+`</div>`;
 }
@@ -27821,6 +28078,7 @@ function renderCaucus(){
       <li><b>Stand down</b> (◈${STAND_COST}, once a cycle per seat): your party fields nobody there, and they are ${STAND_PULL} less loyal to their leadership until the election; your members lose 1.</li>
       <li><b>Back them in their primary</b> (◈1 at a time): if their leadership challenges a member below ${OPP_PRIM_AT}, each ◈ cuts the challenger's odds, and they warm to you.</li>
     </ul>
+    <p><b>Committees.</b> Every new law, repeal and referral goes to one of eight committees in each chamber. The party holding a chamber holds its gavels: the Speaker or Senate President and the chairs, picked by seniority and interest. A loyal chair of your party hears your bills. A wavering one sits on a bill for a quarter (◈${CMTE_HOLD_COST} moves it now). An angry one buries it, and your Speaker can pull it out for ◈${CMTE_PULL_COST}, costing the chair ${CMTE_PULL_STING} loyalty. A chair of the other party hears a bill no colder to them than to the rest of their caucus, sits on one a little colder, and buries the rest unless you deal with them (◈4 to ◈9). Where your party holds the gavels, ask for one for a member (◈${CMTE_NAME_COST}): they gain ${CMTE_NAME_GAIN} loyalty and the chair they replace loses ${CMTE_NAME_LOSS}.</p>
   </div></details>`;
   { const ni=Object.keys(C.m).filter(k=>C.m[k].ind).length;
     // seats by chamber, for each side
@@ -27938,12 +28196,14 @@ function renderCaucus(){
     .sort(sort==="loyalty"?((a,b)=>(C.m[a].L-C.m[b].L)||(C.m[a].id-C.m[b].id)):sort==="most"?((a,b)=>(C.m[b].L-C.m[a].L)||(C.m[a].id-C.m[b].id)):((a,b)=>C.m[a].id-C.m[b].id));
   h+=`<div class="cch croster-f"><span class="cch-l">${tab==="mine"?"Your "+(ch==="senate"?"senators":"representatives"):"Their "+(ch==="senate"?"senators":"representatives")} · ${ks.length}</span>
     <span class="cch-l">Sort</span><button data-csort="district" class="${sort==="district"?"on":""}">District</button><button data-csort="most" class="${sort==="most"?"on":""}">Most loyal</button><button data-csort="loyalty" class="${sort==="loyalty"?"on":""}">Least loyal</button></div>`;
+  const roles=cmteRoles(ch);
   h+=`<div class="croster">`+ks.map(k=>{ const m=C.m[k];
     return `<div class="crow${k===sel?" on":""}" data-cseat="${k}" tabindex="0">
       <span class="cr-code">${caucusCode(k)}</span>
-      <span class="cr-who"><b>${m.n}</b><i>${caucusPlace(m.ch,m.id)} · ${m.ind?"Ind":caucusPartyOf(m)==="D"?"Dem":"Rep"}${(()=>{ const t=caucusTraitsOf(k); return t.length?" · "+t.map(x=>x.label).join(", "):""; })()}${m.f?" · <b class=\"cr-fac cr-faclink\" data-gofac=\""+m.f+"\">"+caucusFactionName(m.f)+"</b>":""}${C.prim&&C.prim[k]?" · <b class=\"cr-fac\">primary backed</b>":""}${caucusCochair(k)?" · <b class=\"cr-fac\">co-chair</b>":""}${C.stand&&C.stand[k]?" · <b class=\"cr-fac\">you stood down</b>":""}${caucusOppHelp(k)?" · <b class=\"cr-fac\">you back them</b>":""}</i>${caucusRetireNote(k)?`<i class="cr-up cr-ret">${caucusRetireNote(k)}</i>`:""}${k[0]==="s"?`<i class="cr-up">${caucusSenateUp(k)}</i>`:""}</span>
+      <span class="cr-who"><b>${m.n}${cmteRoleTag(k,roles)}</b><i>${caucusPlace(m.ch,m.id)} · ${m.ind?"Ind":caucusPartyOf(m)==="D"?"Dem":"Rep"}${(()=>{ const t=caucusTraitsOf(k); return t.length?" · "+t.map(x=>x.label).join(", "):""; })()}${m.f?" · <b class=\"cr-fac cr-faclink\" data-gofac=\""+m.f+"\">"+caucusFactionName(m.f)+"</b>":""}${C.prim&&C.prim[k]?" · <b class=\"cr-fac\">primary backed</b>":""}${C.stand&&C.stand[k]?" · <b class=\"cr-fac\">you stood down</b>":""}${caucusOppHelp(k)?" · <b class=\"cr-fac\">you back them</b>":""}</i>${caucusRetireNote(k)?`<i class="cr-up cr-ret">${caucusRetireNote(k)}</i>`:""}${k[0]==="s"?`<i class="cr-up">${caucusSenateUp(k)}</i>`:""}</span>
       <span class="cr-views">${caucusBreakChips(m,2)}</span>
       <span class="cr-loy" style="color:${caucusLoyInk(m)}">${Math.round(m.L)}</span></div>`; }).join("")+`</div>`;
+  h+=cmtePanelHTML();
   main.innerHTML=h;
   wireMapZoom(main);
   const pickSeat=k=>{ window._caucusSel=k; if(k[0]!==tag)window._caucusCh=k[0]==="h"?"house":"senate";
@@ -28705,7 +28965,7 @@ function caucusMemberCard(k){
   const T=caucusTarget(m,k), parts=caucusTargetParts(m,k);
   const mk=row?caucusMakeup(row,4):[];
   let h=`<div class="cmem">
-    <div class="cm-top"><span class="cm-code">${caucusCode(k)}</span><div class="cm-topt"><div class="cm-h">${caucusTitle(k)}</div></div>${caucusLocator(k)}</div>
+    <div class="cm-top"><span class="cm-code">${caucusCode(k)}</span><div class="cm-topt"><div class="cm-h">${caucusTitle(k)}</div>${cmteRoleLine(k)}</div>${caucusLocator(k)}</div>
     <div class="cm-sub">${caucusPlace(m.ch,m.id)} · ${party}${mine?" (your party)":""} · in office since ${m.yr||"?"} · district lean ${Math.round(lean)}% progressive${k[0]==="s"?" · "+caucusSenateUp(k):""}${caucusRetireNote(k)?` · <b class="cm-ret">${caucusRetireNote(k)}</b>`:""}</div>
     <div class="cf-bar">${mine?"Loyalty":"Loyalty to the "+oppPartyPlural()} ${Math.round(m.L)} ${caucusMeter(m.L,caucusColor(m))} <span class="cm-to">trending toward ${Math.round(T)}</span></div>
     <div class="cm-parts">${parts.map(p=>`<span>${p[0]}<b class="${p[1]>0.5&&p!==parts[0]?"up":p[1]<-0.5?"dn":""}">${p===parts[0]?Math.round(p[1]):(p[1]>0?"+":"")+Math.round(p[1])}</b></span>`).join("")}</div>`;
@@ -28719,6 +28979,7 @@ function caucusMemberCard(k){
   if(!mine&&m.L<CAUCUS_LIVID&&m.switched==null)h+=`<div class="cm-flag" style="color:var(--moss)">Livid with their own party: could cross the floor to yours.</div>`;
   if(mine&&m.L<CAUCUS_LIVID)h+=`<div class="cm-flag">Livid: could cross the floor.</div>`;
   if(mine&&!m.f&&m.L<caucusAngryAt())h+=`<div class="cm-flag">Angry, but acting alone rather than with a faction.</div>`;
+  h+=cmteCardHTML(k);
   if(mine)h+=caucusPrimaryHTML(k); else h+=caucusOppToolsHTML(k);
   h+=lpHTML("m:"+k,m);
   // a district project, beside the promise: the other thing you can give them
@@ -29800,6 +30061,8 @@ function drawFloor(){
   F.cushion=0;   // no margin choice any more: the whip buys to a safe count
   const w=whipCount(F.id,F.dir,F.narrowed,F.cushion);
   const afford=GAME.capital>=w.cost||!!window.SANDBOX;
+  // the committee in each chamber: a bill it holds or buries cannot be called
+  const cmS=cmteStatus(F.id,F.dir,w), cmBlock=cmteBlocked(cmS);
   const verb=pol.reform ? (F.dir==="repeal"?"Refer a Repeal of":"Refer")
                         : (F.dir==="repeal"?"Repeal":"Enact");
   // A weaker bill used to be an abstract percentage that, on a policy with a
@@ -29859,6 +30122,7 @@ function drawFloor(){
       : "Bill Strength: a narrower bill costs less and can draw votes from both parties"}</div>
     <div class="conc-row">${opts}</div>`}
     ${courtFloorHTML(F.id,(()=>{ const c=CATALOG[F.id]||POLICIES[F.id]; if(!c||F.dir==="repeal")return -1; return (c.mechanic==="tier"&&c.tiers)?Math.max(c.tierMin||0,Math.round((F.narrowed==null?1:F.narrowed)*(c.tiers.length-1))):0; })())}
+    ${cmteFloorHTML(F.id,cmS)}
     <div class="odds-box ${w.odds>=0.8?'good':w.odds>=0.5?'mid':'bad'}">
       <span class="odds-n">${Math.round(w.odds*100)}%</span>
       <span class="odds-t">to pass ${floorPlace()} — <b>${oddsWord}</b>. The whip count is what members <i>say</i>; on the day they are absent, vote their conscience, or take a deal you never heard about. A member who took yours is committed, not owned.</span>
@@ -29882,8 +30146,9 @@ function drawFloor(){
       <span class="wc-num ${afford?'':'broke'}">◈ ${w.cost} <span class="wc-have">of ◈ ${GAME.capital}</span></span></div>
     ${(w.house.buy.length+w.senate.buy.length)?`<div class="whip-owed">Members you whip will owe you nothing afterward — they have already paid. The next bill that hurts their seat, they are gone.</div>`:``}
     <div class="floor-act"><div class="floor-btns">
-      <button class="enactbtn" id="floorGo" ${((w.possible||window.SANDBOX)&&afford)?'':'disabled'}>${
-        (!w.possible||!afford)?floorBlockLabel(w)
+      <button class="enactbtn" id="floorGo" ${((w.possible||window.SANDBOX)&&afford&&!cmBlock)?'':'disabled'}>${
+        cmBlock?cmteBlockLabel(cmS)
+        :(!w.possible||!afford)?floorBlockLabel(w)
         :"Call the vote"+(variants?" — "+variants[curVar].label.toLowerCase():binary?"":" — "+(dialed?dialLab(F.narrowed):(F.narrowed>=1?"full bill":Math.round(F.narrowed*100)+"% strength")))
           +((w.house.buy.length+w.senate.buy.length)?", whipping "+(w.house.buy.length+w.senate.buy.length):"")}</button>
       <button class="enactbtn ghost" id="floorNo">Pull the bill</button></div>
@@ -29910,6 +30175,7 @@ function drawFloor(){
   card.querySelectorAll('[data-cush]').forEach(el=>el.addEventListener('click',()=>{
     GAME.pendingFloor.cushion=+el.dataset.cush; drawFloor(); }));
   floorHoldoutWire(card,"b:"+F.dir+":"+F.id,()=>drawFloor());
+  card.querySelectorAll('[data-cmpay]').forEach(el=>el.addEventListener('click',()=>{ cmtePay(F.id,F.dir,el.dataset.cmpay,F.narrowed); drawFloor(); }));
   card.querySelectorAll('[data-refbar]').forEach(el=>el.addEventListener('click',()=>{ GAME.refBarDraft=el.dataset.refbar==="1"; drawFloor(); }));
   card.querySelectorAll('[data-variant]').forEach(el=>el.addEventListener('click',()=>{
     const id=GAME.pendingFloor.id, v=el.dataset.variant;
@@ -29919,7 +30185,8 @@ function drawFloor(){
     document.removeEventListener("keydown",onKey,true); };
   const onKey=e=>{ if(modal.classList.contains("hidden"))return;
     if(e.key==="Escape"){ e.preventDefault(); e.stopPropagation(); close(); endProposal(true); render(); if(fp)fp.done(); } };
-  document.getElementById("floorNo").onclick=()=>{ if(GAME.floorDeals)delete GAME.floorDeals["b:"+F.dir+":"+F.id]; close(); endProposal(true); render(); if(fp)fp.done(); };
+  // a director's bill pulled because a committee holds it is not turned down
+  document.getElementById("floorNo").onclick=()=>{ if(GAME.floorDeals)delete GAME.floorDeals["b:"+F.dir+":"+F.id]; close(); endProposal(!cmBlock); render(); if(fp)fp.done(); };
   const go=document.getElementById("floorGo");
   if(go)go.onclick=()=>{
     const {id,dir,narrowed,cushion}=GAME.pendingFloor;
@@ -39498,7 +39765,7 @@ function bootWorld(startId){
   // ---- fields the GAME literal never declared, given their turn-zero value
   GAME.agendaBaseline=0; GAME.compassStart={ec:0,so:0}; GAME.compassEvents={ec:0,so:0};
   GAME.mandateShock=0; GAME.changeAppetite=0; GAME.uturnCount=0; GAME.protestCrackdowns=0;
-  GAME.floorFail={}; GAME.enactedAt={}; GAME.senateClass=0; GAME.serviceDisrupt=0;
+  GAME.floorFail={}; GAME.cmte={}; GAME.cmteHeld={}; GAME.cmtePaid={}; GAME.enactedAt={}; GAME.senateClass=0; GAME.serviceDisrupt=0;
   GAME.pendingKicker=0; GAME.kickerStimulus=0; GAME.corpKickerToK12=0; GAME.apptDiscount={};
   GAME.loggingLocked=null; GAME.pendingProposal=null; GAME.lastProposalTurn=-9; GAME.agencyEventsDone={}; GAME.enactedVia={}; GAME.pendingSurplus=null; GAME.surplusPool=null; GAME.surplusOut=0; GAME.pendingSurplusBill=null; GAME.elliottResolved=false; GAME.sportsBook=null; GAME.dilemmaDone={}; GAME.offshoreLeased=false;
   GAME.legisElections=0;
