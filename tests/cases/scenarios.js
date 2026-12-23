@@ -130,21 +130,21 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(GAME.scenario==="bigOne"&&/Big One/.test(GAME.log.join(" ")),"After the Big One does not say so");
   // events roll as a quarter ends, before the turn advances: turn 0 is the first quarter ending
   // the Preparedness Act: the quick part counts at once, the retrofits build over two years, a cut lands at once
-  ok(GAME.prepBuilt===0&&!POLICIES.cascadiaPrep&&sitMitigation("cascadiaQuake")===1,"a new game starts with Cascadia protection: "+GAME.prepBuilt);
+  ok(GAME.prepBuilt===0&&!POLICIES.cascadiaPrep&&near(sitMitigation("cascadiaQuake")/quakeScenX(),1)&&quakeScenX()===QUAKE_BIGONE_X,"a new game starts with Cascadia protection: "+GAME.prepBuilt);
   ok(!CATALOG.cascadiaPrep&&_scenLawStash.cascadiaPrep,"the Preparedness Act is on offer in After the Big One");
   CATALOG.cascadiaPrep=_scenLawStash.cascadiaPrep; delete _scenLawStash.cascadiaPrep;   // (borrowed back to test how it builds)
   _applyEnact("cascadiaPrep"); POLICIES.cascadiaPrep.value=1;
-  var m0=sitMitigation("cascadiaQuake"); tickCascadiaPrep(); var m1=sitMitigation("cascadiaQuake");
-  for(var q=0;q<8;q++)tickCascadiaPrep(); var m9=sitMitigation("cascadiaQuake");
+  var m0=(sitMitigation("cascadiaQuake")/quakeScenX()); tickCascadiaPrep(); var m1=(sitMitigation("cascadiaQuake")/quakeScenX());
+  for(var q=0;q<8;q++)tickCascadiaPrep(); var m9=(sitMitigation("cascadiaQuake")/quakeScenX());
   ok(near(m0,1-PREP_QUICK*CASCADIA_PREP_MITIGATION)&&near(m1,1-(PREP_QUICK+(1-PREP_QUICK)*PREP_BUILD_RATE)*CASCADIA_PREP_MITIGATION)&&near(m9,1-CASCADIA_PREP_MITIGATION)&&GAME.prepBuilt===1&&/retrofits are finished/.test(GAME.log.join(" ")),"the Preparedness Act does not build up: "+[m0,m1,m9].join(" "));
-  POLICIES.cascadiaPrep.value=0.5; tickCascadiaPrep(); ok(GAME.prepBuilt===0.5&&near(sitMitigation("cascadiaQuake"),1-0.5*CASCADIA_PREP_MITIGATION),"a cut to the Preparedness Act does not land at once");
-  GAME.prepBuilt=null; ok(near(sitMitigation("cascadiaQuake"),0.9),"an older save does not count its Preparedness Act as built");
+  POLICIES.cascadiaPrep.value=0.5; tickCascadiaPrep(); ok(GAME.prepBuilt===0.5&&near((sitMitigation("cascadiaQuake")/quakeScenX()),1-0.5*CASCADIA_PREP_MITIGATION),"a cut to the Preparedness Act does not land at once");
+  GAME.prepBuilt=null; ok(near((sitMitigation("cascadiaQuake")/quakeScenX()),0.9),"an older save does not count its Preparedness Act as built");
   GAME.prepBuilt=0.5;
   GAME.turn=0; rollEvents(); ok(!GAME.activeSituations.cascadiaQuake,"Cascadia struck as the first quarter ended");
   GAME.turn=1; rollEvents(); ok(GAME.activeSituations.cascadiaQuake,"Cascadia did not strike as the second quarter ended");
   // the protection is what was built on the day: funding it afterward does not shrink the quake
   var qm=sitMitigation("cascadiaQuake"); POLICIES.cascadiaPrep.value=1; GAME.prepBuilt=1;
-  ok(GAME.quakeTurn===1&&near(qm,0.9)&&sitMitigation("cascadiaQuake")===qm,"the quake's protection moves after it strikes: "+qm+" then "+sitMitigation("cascadiaQuake"));
+  ok(GAME.quakeTurn===1&&near(qm/quakeScenX(),0.9)&&sitMitigation("cascadiaQuake")===qm,"the quake's protection moves after it strikes: "+qm+" then "+sitMitigation("cascadiaQuake"));
   // the disaster declaration comes the quarter after, and pays 55% of what the quake costs the budget
   ok(!GAME.activeSituations.fedDisasterAid&&!(revenueBySource().fedDisasterAid>0),"federal aid arrives with the quake");
   GAME.turn=2; rollScenarioBeats(); var aid=revenueBySource().fedDisasterAid, qc=quakeBudgetCost();

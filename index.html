@@ -14350,13 +14350,13 @@ const SITUATIONS={
   // After the Big One: the state rallies, and the other side wants to be seen rebuilding
   quakeRally:{name:"Extraordinary Politics", kind:"good", category:"event", scheduled:true, tag:"Rally",
     card:"Both parties want to be seen rebuilding: political capital comes easier and the opposition votes with you more often.",
-    get desc(){ return "For a while after the quake, Oregon's politics are not what they were. Both parties want to be seen rebuilding, the press is writing about crews and shelters instead of feuds, and voters give credit to anyone who looks like they are trying.\n\nWhile it lasts voters give you the benefit of the doubt, lifting every group's view of you by up to "+(RALLY_LIFT*5)+" points. You gain up to "+RALLY_CAP+" more political capital a quarter, and opposition legislators are much readier to vote for your bills, most of all the ones that rebuild. The opposition will not walk out or send you bills to veto, and its momentum falls every quarter. All of it fades as the months pass, and it lasts "+eventLength(SITUATIONS.quakeRally)+" quarters in all."; },
+    get desc(){ return "For a while after the quake, Oregon's politics are not what they were. Both parties want to be seen rebuilding, the press is writing about crews and shelters instead of feuds, and voters give credit to anyone who looks like they are trying.\n\nVoters give you the benefit of the doubt at first, lifting every group's view of you by "+RALLY_LIFT0+" points, but their patience goes fast: the lift loses "+Math.round((1-RALLY_LIFT_DECAY)*100)+"% of itself every quarter. The politicians' rally lasts longer. While it lasts you gain up to "+RALLY_CAP+" more political capital a quarter, and opposition legislators are much readier to vote for your bills, most of all the ones that rebuild. The opposition will not walk out or send you bills to veto, and its momentum falls every quarter. All of it fades as the months pass, and it lasts "+eventLength(SITUATIONS.quakeRally)+" quarters in all."; },
     moodMag:0, minTurns:1, groupMood:{},
     onStart:()=>{
       GAME.rallyLen=RALLY_LEN;
       GAME.capital=clamp(GAME.capital+RALLY_START_CAP,0,100);
       GAME.mandateShock=(GAME.mandateShock||0)+RALLY_START_MANDATE;
-      for(const k in SIMULANTS)if(k!=="everybody")createGrudge("v_"+k,3,0.8,RALLY_LABEL);
+      for(const k in SIMULANTS)if(k!=="everybody")createGrudge("v_"+k,RALLY_LIFT0,RALLY_LIFT_DECAY,RALLY_LABEL);
       GAME.log.push(ico('handshake')+" Extraordinary politics: both parties want to be seen rebuilding. +"+RALLY_START_CAP+" political capital, and the opposition is ready to work with you");
     },
     onEnd:()=>{ GAME.log.push(ico('columns')+" Extraordinary politics are over: the opposition is back to opposing"); }},
@@ -16396,15 +16396,19 @@ function rallyStrength(){
   const age=GAME.situationAge.quakeRally||0, len=eventLength(SITUATIONS.quakeRally);
   return clamp(1-0.75*age/Math.max(1,len),0.25,1);
 }
-/* voters give you the benefit of the doubt: each group's view of you lifted,
-   topped up each quarter by RALLY_LIFT at the rally's strength (about
-   RALLY_LIFT*5 points at the most, as it decays by a fifth a quarter) */
-const RALLY_LIFT=2, RALLY_LABEL="Rallying after the quake";
-function rallyTick(){
-  const rs=rallyStrength(); if(rs<=0)return;
-  for(const k in SIMULANTS){ if(k==="everybody")continue;
-    const g=GAME.grudges.find(x=>x.target==="v_"+k&&x.label===RALLY_LABEL);
-    if(g)g.value+=RALLY_LIFT*rs; else createGrudge("v_"+k,RALLY_LIFT*rs,0.8,RALLY_LABEL); }
+/* Voters give you the benefit of the doubt, and it goes fast: every group's
+   view of you is lifted by RALLY_LIFT0 the day the quake strikes, and the
+   lift loses 1-RALLY_LIFT_DECAY of itself every quarter (half gone in a
+   little over a quarter, nearly all of it within a year). The politicians'
+   rally lasts longer than the voters' patience. */
+const RALLY_LIFT0=9, RALLY_LIFT_DECAY=0.55, RALLY_LABEL="Rallying after the quake";
+function rallyTick(){}
+/* A new governor's first-year lift. After the Big One it ends the day the
+   quake strikes: the rally's own lift takes over, and drains fast. */
+function honeymoonLift(){
+  const hm=4-(GAME.turn||0); if(hm<=0)return 0;
+  if(GAME.scenario==="bigOne"&&GAME.quakeTurn!=null&&GAME.turn>GAME.quakeTurn)return 0;
+  return hm*1.2;
 }
 function rallyCapital(){ return +(RALLY_CAP*rallyStrength()).toFixed(1); }
 function rallyEase(id){ const r=rallyStrength(); return r>0?RALLY_EASE*r*((RALLY_LAWS.has(id)||SCEN_LAWS[id])?1:RALLY_EASE_OTHER):0; }
@@ -16413,9 +16417,10 @@ function rbPowersX(){ return (GAME.rebuild&&GAME.rebuild.powers&&GAME.activeSitu
 function rbOn(){ return GAME.scenario==="bigOne"&&!!GAME.rebuild; }
 function rbStart(){
   if(GAME.scenario!=="bigOne"||GAME.rebuild)return;
-  const mit=GAME.quakeMit==null?1:GAME.quakeMit;
+  // the retrofits' share alone (the scenario's harsher quake does not knock down more homes)
+  const mit=(GAME.quakeMit==null?1:GAME.quakeMit)/quakeScenX();
   // what the retrofits kept standing: 12% of each with the Preparedness Act fully built
-  const head=Math.round((1-mit)*60);
+  const head=Math.max(0,Math.round((1-mit)*60));
   GAME.rebuild={homes:head, bridges:head, hospitals:head, d0:Math.round(RB_DISPLACED0*mit/1000)*1000,
     pace:"steady", mods:{homes:1, bridges:1, hospitals:1}, surcharge:[], met:null, t0:GAME.turn};
 }
@@ -16559,7 +16564,7 @@ function sitMitigation(sid,k){
   if(sid==="wildfireSeason"){ const f=(AGENCIES.forestry&&AGENCIES.forestry.funding)??0.5; return clamp(1-(f-0.5)*0.4,0.8,1.2); }
   if(sid!=="cascadiaQuake")return 1;
   if(GAME.activeSituations.cascadiaQuake&&GAME.quakeMit!=null)return GAME.quakeMit;
-  return 1-cascadiaPrepShare()*CASCADIA_PREP_MITIGATION;
+  return (1-cascadiaPrepShare()*CASCADIA_PREP_MITIGATION)*quakeScenX();
 }
 /* THE TERM'S RECORD. What happened, by quarter, for the Your Record page:
    crises begun and ended, repeals, elections and recalls. Laws, orders and
@@ -16571,6 +16576,7 @@ function recordEvent(kind,key,text,extra){
   R.push(Object.assign({t:GAME.turn, kind, key, text}, extra||{}));
 }
 function startSituation(sid){
+  if(scenSitOff(sid))return;   // left out of this scenario's Oregon
   const s=SITUATIONS[sid];
   if(sid==="cascadiaQuake")GAME.quakeMit=null;   // read fresh, then held for the emergency below
   if(sid==="cascadiaQuake"||sid==="fiscalCrisis")creditState().force=true;   // the rating agency reviews at once
@@ -17380,7 +17386,7 @@ function blocMoodContributors(sid){
     if(Math.abs(cut)>0.08)mc.push({lbl:ico('warning')+" Administrative strain: less credit for your programs",v:cut,lnk:"i_adminOverhead"}); }
   for(const row of conditionMoodRows(sid))if(Math.abs(row.v)>0.05)mc.push(row);
   { const gp=groundPerception(sid); if(Math.abs(gp)>0.05)mc.push({lbl:ico('handshake')+" Your campaign's persuasion",v:gp,lnk:null}); }
-  { const hm=4-(GAME.turn||0); if(hm>0)mc.push({lbl:"A new governor's honeymoon, gone after a year",v:hm*1.2,lnk:null}); }
+  { const hm=honeymoonLift(); if(hm>0)mc.push({lbl:"A new governor's honeymoon, gone after a year",v:hm,lnk:null}); }
   mc.sort((a,b)=>Math.abs(b.v)-Math.abs(a.v));
   return mc;
 }
@@ -17630,7 +17636,7 @@ function approvalTarget(sid, raw){
     if(raw)return a;   // pre-squash — calibration needs this to anchor a bloc exactly
     // Honeymoon: a new administration gets the benefit of the doubt. A small
     // lift on every bloc for the first year that decays to nothing by quarter 4.
-    { const hm = 4-(GAME.turn||0); if(hm>0) a += hm*1.2; }
+    a += honeymoonLift();
     // diminishing returns near the extremes — even a bloc that loves you has a
     // realistic ceiling (you can't govern a group to unanimous adoration), and even
     // one that loathes you keeps a small floor of "eh, could be worse".
@@ -28422,7 +28428,7 @@ const VERSION_HISTORY=[
   ["13.7","December 22, 2026","Your legislators judge appointees by their politics, and removing one early has consequences. An appointee's politics show on their page and in the nominee table."],
   ["13.8","December 22, 2026","Load Game shows each save as a card with its approval over the game; click anywhere on it to resume. A signed order's Active badge no longer looks like the Sign button, and an event's odds box leads with the chance this quarter, then what moves it."],
   ["13.9","December 22, 2026","Replacing a chair opens a list of candidates, not a dropdown: who wants the gavel, their loyalty and where it is heading, where they stand on the committee's issues, every other issue they break with the party on, and what the gavel would do, with a link to each file. A member's file offers the gavel they want."],
-  ["14.0","December 22, 2026","After the Big One is now a rebuild. Homes, bridges and roads, and hospitals come back at a pace you set and pay for on the Governing Board; the quake costs less the more is rebuilt; and four choices along the way change how fast. The goal for the term is every track at 75% and fewer than 20,000 Oregonians displaced. Scenarios can now have laws of their own and take laws off the table, listed on each scenario page; After the Big One adds a Rebuilding Authority and Recovery Bonds and takes the Preparedness Act off the table. The quake brings extraordinary politics: more political capital, an opposition readier to vote with you and slower to attack, and a choice between emergency powers and a joint recovery committee."],
+  ["14.0","December 22, 2026","After the Big One is now a rebuild. Homes, bridges and roads, and hospitals come back at a pace you set and pay for on the Governing Board; the quake costs less the more is rebuilt; and four choices along the way change how fast. The goal for the term is every track at 75% and fewer than 20,000 Oregonians displaced. Scenarios can now have laws of their own and take laws off the table, listed on each scenario page; After the Big One adds a Rebuilding Authority and Recovery Bonds and takes the Preparedness Act off the table. The quake brings extraordinary politics: more political capital, an opposition readier to vote with you and slower to attack, and a choice between emergency powers and a joint recovery committee. Voters’ patience drains fast. The scenario leaves out crises that distract from the quake, and its quake hits 40% harder to make up for them."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -41151,7 +41157,12 @@ const SCENARIOS={
     laws:{add:["cascadiaAuthority","rebuildBonds"],
       off:{cascadiaPrep:"Retrofits take years to build, and the quake strikes as your second quarter ends.",
            highSpeedRail:"No one starts a new rail line while the I-5 bridges are down.",
-           jordanCoveLNG:"The terminal site on the Coos Bay waterfront is in the tsunami zone, and the tsunami took it."}}},
+           jordanCoveLNG:"The terminal site on the Coos Bay waterfront is in the tsunami zone, and the tsunami took it."}},
+    // the quake is the crisis: these are left out so it has the stage
+    sitsOff:{nonprofitComplex:"How social-service money is contracted is a fight for a calmer year.",
+      addictionCrisis:"The overdose crisis has not gone away, but the quake has pushed it off the agenda.",
+      doomLoop:"Downtown Portland's empty offices are not the story now. What the quake did to downtown is.",
+      oregonBrand:"No one is selling a lifestyle in a state that has just lost its coast."}},
   idaho:{name:"Greater Idaho", tag:"Eastern Oregon wants out",
     blurb:"Rural alienation is at its peak. County after county in eastern Oregon has voted to make its commissioners meet on moving the state line so it can join Idaho. Rural and timber voters start well behind you, and a Republican minority is quick to walk out over a bill it hates. Each May primary another county votes on one of these measures. While rural alienation is 65 or above the measure passes and the anger deepens. Below 65 it fails, and two failures in a row end the movement.",
     // the story is a Democratic Salem the east wants out of
@@ -41201,13 +41212,23 @@ function scenLaws(){
   for(const id in _scenLawStash)if(!off[id]&&!CATALOG[id]&&!POLICIES[id]){ CATALOG[id]=_scenLawStash[id]; delete _scenLawStash[id]; }
   for(const id in off)if(CATALOG[id]){ _scenLawStash[id]=CATALOG[id]; delete CATALOG[id]; }
 }
+/* A scenario can leave crises out of its Oregon (sitsOff, each with its
+   reason): they do not start the game and cannot begin during it. */
+function scenSitOff(sid){ const o=(SCENARIOS[GAME.scenario]||{}).sitsOff; return !!(o&&o[sid]); }
+/* After the Big One's quake is worse than the regular game's, to make up for
+   the crises it leaves out: every part of its damage (the budget, the
+   statistics, the scars, the borrowing) is QUAKE_BIGONE_X of what it would be. */
+const QUAKE_BIGONE_X=1.4;
+function quakeScenX(){ return GAME.scenario==="bigOne"?QUAKE_BIGONE_X:1; }
 function scenLawName(id){ const p=CATALOG[id]||POLICIES[id]||_scenLawStash[id]||SCEN_LAWS[id]; return p?p.name:id; }
 /* the laws a scenario adds and takes away, on its page */
 function scenLawsHTML(k){
-  const L=(SCENARIOS[k]||{}).laws; if(!L)return "";
+  const L=(SCENARIOS[k]||{}).laws||{}; if(!(SCENARIOS[k]||{}).laws&&!(SCENARIOS[k]||{}).sitsOff)return "";
   const add=(L.add||[]).filter(id=>SCEN_LAWS[id]).map(id=>`<li><b>${SCEN_LAWS[id].name}.</b> ${SCEN_LAWS[id].blurb}</li>`).join("");
   const off=Object.keys(L.off||{}).map(id=>`<li><b>${scenLawName(id)}.</b> ${L.off[id]}</li>`).join("");
-  return `<div class="ts-laws">${add?`<div class="ts-lh">Laws only in this scenario</div><ul>${add}</ul>`:""}${off?`<div class="ts-lh">Laws not on offer</div><ul>${off}</ul>`:""}</div>`;
+  const so=(SCENARIOS[k]||{}).sitsOff||{};
+  const sits=Object.keys(so).filter(s=>SITUATIONS[s]).map(s=>`<li><b>${SITUATIONS[s].name}.</b> ${so[s]}</li>`).join("");
+  return `<div class="ts-laws">${add?`<div class="ts-lh">Laws only in this scenario</div><ul>${add}</ul>`:""}${off?`<div class="ts-lh">Laws not on offer</div><ul>${off}</ul>`:""}${sits?`<div class="ts-lh">Crises left out</div><ul>${sits}</ul>`:""}</div>`;
 }
 const IDAHO_ALIENATION=16, WALK_IDAHO_HEAT=0.34, WALK_IDAHO_FROM=2, DEFICIT_GAP=-2.3;
 /* The Downturn: a recession that runs six quarters, not the usual three.
@@ -41447,7 +41468,7 @@ function bootWorld(startId){
   GAME.sizeAnchor=null; GAME.makeupShift={};
   // the chronic Oregon conditions the governor inherits, re-seeded
   for(const sid in SITUATIONS)
-    if(SITUATIONS[sid].startActive){GAME.activeSituations[sid]=true;GAME.situationAge[sid]=0;}
+    if(SITUATIONS[sid].startActive&&!scenSitOff(sid)){GAME.activeSituations[sid]=true;GAME.situationAge[sid]=0;}
 
   applyStart(startId);
   apptSeedSittingMembers();   // somebody is already sitting in every chair
@@ -41463,7 +41484,7 @@ function bootWorld(startId){
   // BEFORE calibration so their drag is part of the inherited status quo
   for(const sid in SITUATIONS){
     const s=SITUATIONS[sid];
-    if(s.category==="condition"&&!GAME.activeSituations[sid]&&s.trigger&&s.trigger())
+    if(s.category==="condition"&&!GAME.activeSituations[sid]&&s.trigger&&!scenSitOff(sid)&&s.trigger())
       {GAME.activeSituations[sid]=true;GAME.situationAge[sid]=0;}
   }
   GAME.adminSevere=!!GAME.activeSituations.adminStrain&&INDICATORS.adminOverhead.value>ADMIN_SEVERE_AT;

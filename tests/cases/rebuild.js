@@ -25,11 +25,23 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ["cascadiaAuthority","rebuildBonds"].forEach(function(id){ detailKey="p_"+id; currentView="detail"; render(); ok(/Cascadia/.test(document.getElementById("main").textContent),"the page for "+id+" does not render"); });
   currentView="board"; detailKey=null; render();
   ok(!CATALOG.cascadiaPrep&&/Retrofits take years/.test(sp),"the Preparedness Act is still on offer after the Big One");
+  // the quake is the crisis: the distractions are left out, and cannot begin
+  ok(!GAME.activeSituations.nonprofitComplex&&!GAME.activeSituations.addictionCrisis&&!GAME.activeSituations.doomLoop&&!GAME.activeSituations.oregonBrand&&GAME.activeSituations.homelessEmergency&&GAME.activeSituations.housingShortage,"After the Big One starts with the crises it leaves out: "+Object.keys(GAME.activeSituations).join(","));
+  startSituation("doomLoop"); startSituation("nonprofitComplex"); ok(!GAME.activeSituations.doomLoop&&!GAME.activeSituations.nonprofitComplex,"a crisis left out can still begin");
+  ok(/Crises left out/.test(sp)&&/Nonprofit Industrial Complex/.test(sp)&&/calmer year/.test(sp),"the scenario page does not list the crises left out");
+  // and the quake is worse, to make up for them
+  ok(quakeScenX()===QUAKE_BIGONE_X&&QUAKE_BIGONE_X>1&&near(sitMitigation("cascadiaQuake"),QUAKE_BIGONE_X),"After the Big One's quake is no worse than the regular game's");
+  var hm0=honeymoonLift(); ok(hm0>0,"a new governor has no honeymoon before the quake");
   GAME.capital=50; GAME.mandateShock=0;
   GAME.turn=0; rollEvents(); GAME.turn=1; rollEvents();
   var R=GAME.rebuild;
   // extraordinary politics: capital, a lift to the mandate, and an opposition ready to work with you
   ok(GAME.activeSituations.quakeRally&&eventLength(SITUATIONS.quakeRally)===RALLY_LEN&&rallyStrength()===1&&GAME.capital>50&&GAME.mandateShock>0,"the quake does not bring extraordinary politics: capital "+GAME.capital+" mandate "+GAME.mandateShock);
+  // the honeymoon ends with the quake, and the voters' rally lift drains fast
+  GAME.turn=2; ok(honeymoonLift()===0,"the honeymoon outlasts the quake"); GAME.turn=1;
+  var lift=GAME.grudges.filter(function(g){ return g.target==="v_moderate"&&g.label===RALLY_LABEL; });
+  ok(lift.length===1&&near(lift[0].value,RALLY_LIFT0)&&lift[0].decay===RALLY_LIFT_DECAY&&RALLY_LIFT_DECAY<=0.6,"the voters' rally lift is not a big lift that drains fast: "+JSON.stringify(lift));
+  rallyTick(); ok(GAME.grudges.filter(function(g){ return g.target==="v_moderate"&&g.label===RALLY_LABEL; }).length===1&&near(lift[0].value,RALLY_LIFT0),"the voters' rally lift is topped up");
   ok(rallyCapital()===RALLY_CAP&&near(rallyEase("rebuildBonds"),RALLY_EASE)&&near(rallyEase("taxCut"),RALLY_EASE*RALLY_EASE_OTHER)&&rallyEase("taxCut")>0,"the rally does not pay capital or ease the floor");
   ok(walkoutTrigger("right")===false&&walkoutTrigger("left")===false,"a caucus can walk out during extraordinary politics");
   var oppIncl=function(id){ var w=whipCount(id,"enact",1,0,true), s=0; [w.house,w.senate].forEach(function(C){ C.members.forEach(function(m){ if(!m.mine)s+=m.incl; }); }); return s; };
@@ -114,6 +126,8 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.scenario=""; GAME.rebuild=null; GAME.activeSituations={}; GAME.situationAge={}; GAME.turn=1;
   startSituation("cascadiaQuake");
   ok(!GAME.rebuild&&eventLength(SITUATIONS.cascadiaQuake)===10&&rbSpend()===0&&rbDeskHTML()===""&&rbElectionHTML()===""&&!DILEMMAS.rbShelter.text()&&!GAME.activeSituations.quakeRally&&rallyStrength()===0,"the regular game's quake has a rebuild or a rally");
+  ok(quakeScenX()===1&&near(sitMitigation("cascadiaQuake"),1)&&honeymoonLift()===4.8-1.2&&startSituation.length>=0,"the regular game's quake is made harsher, or its honeymoon cut");
+  startSituation("doomLoop"); ok(GAME.activeSituations.doomLoop,"a regular game cannot have the Portland Doom Loop"); endSituation("doomLoop");
   GAME.situationAge.cascadiaQuake=8; ok(near(sitSeverity("cascadiaQuake"),situationDecay("cascadiaQuake"),0.0001)&&sitSeverity("cascadiaQuake")<0.8,"the regular game's quake no longer eases with time");
   // a save resumed into a page that was built as a regular game settles its own laws
   localStorage.setItem("sc_scenario","bigOne"); bootWorld("liberal");
