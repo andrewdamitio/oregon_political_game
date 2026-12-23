@@ -105,7 +105,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   R.homes=10; R.bridges=10; R.hospitals=10; R.left=0; R.leaveX=1; GAME.turn=3; rbMigrate(); var early=R.leftQ;
   R.left=0; GAME.turn=9; rbMigrate(); var late=R.leftQ;
   ok(early>2000&&late>early*1.4,"people do not leave faster as the months pass: "+early+" "+late);
-  R.left=0; GAME.turn=8; R.leaveX=0.5; rbMigrate(); var lowX=R.leftQ; R.left=0; R.leaveX=1; rbMigrate(); ok(near(lowX,R.leftQ*0.5,200),"a choice that keeps people here does not");
+  R.left=0; GAME.turn=8; R.leaveX=0.5; rbMigrate(); var lowX=R.leftQ; R.left=0; R.leaveX=1; rbMigrate(); var stu=rbStudentsLeaving(); ok(stu>0&&near(lowX-stu,(R.leftQ-stu)*0.5,200),"a choice that keeps people here does not, or students do not leave while the campuses are closed: "+[lowX,R.leftQ,stu].join(" "));
   R.left=0; var p0=revenueBySource().personalIncome; R.left=100000; var p1=revenueBySource().personalIncome;
   ok(near(p1/p0,1-RB_TAX_W*100000/RB_OR_POP,0.002)&&rbTaxLost()>0.3&&rbTaxBaseX()<1,"the people who left do not take their income taxes: "+(p1/p0)+" "+rbTaxLost());
   R.homes=95; R.bridges=95; R.hospitals=95; R.left=60000; GAME.turn=12; rbMigrate(); ok(R.backQ>R.leftQ&&R.backQ>1500,"no one comes home when the rebuild is nearly done: "+R.backQ+" "+R.leftQ);
@@ -141,6 +141,27 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   endSituation("rbShelterWinter"); delete GAME.activeSituations.rbAftershock;
   GAME.lastDilemmaResult=null; GAME.splashNext=null;
   GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=tn;
+  // public services close with the quake and reopen with the rebuild
+  R.homes=R.bridges=R.hospitals=0; R.svcMods=[]; R.svcOpen={}; GAME.turn=1;
+  ok(Object.keys(RB_SERVICES).every(function(k){ return rbServiceOpen(k)<RB_SVC_OPEN; }),"a public service is open the day of the quake: "+Object.keys(RB_SERVICES).map(function(k){ return k+" "+rbServiceOpen(k); }).join(", "));
+  var ux=rbServiceX("universities"); ok(near(ux,RB_SERVICES.universities.floor+(1-RB_SERVICES.universities.floor)*rbServiceOpen("universities")/100,0.001)&&ux<0.5,"a closed university delivers too much: "+ux);
+  var up=policyEffect(POLICIES.universities,"education"); R.homes=R.bridges=R.hospitals=100; GAME.turn=9; var uf=policyEffect(POLICIES.universities,"education");
+  ok(uf>up*1.8&&rbServiceOpen("universities")===100&&rbServiceX("universities")===1,"the universities do not deliver more once they reopen: "+up+" "+uf);
+  R.homes=R.bridges=R.hospitals=0; GAME.turn=1;
+  var jx=rbSvcAgencyX("judiciary"); ok(jx<0.7&&rbSvcAgencyX("corrections")===1&&rbSvcLawX(POLICIES.incomeTax)===1,"the courts are not held back, or a law with no service is: "+jx);
+  ok(SITUATIONS.rbCampusClosed.trigger()&&/students transfer/.test(SITUATIONS.rbCampusClosed.desc)&&rbStudentsLeaving()>0,"closed campuses are not a crisis that sends students away");
+  // reopening is news, the universities' a bright spot, once each
+  GAME.lastDilemmaResult=null; GAME.splashNext=null; R.homes=R.bridges=R.hospitals=60; GAME.turn=6; GAME.log=[]; rbServicesTick();
+  ok(R.svcOpen.universities===6&&GAME.activeSituations.rbCampusOpen&&allS().some(function(r){ return r.title==="The Universities Reopen"; })&&/courts are hearing cases/.test(GAME.log.join(" ")),"reopenings are not news: "+JSON.stringify(R.svcOpen)+" "+GAME.log.join(" | "));
+  ok(SITUATIONS.rbCampusClosed.clear()&&rbStudentsLeaving()===0,"the campus crisis does not end when they reopen");
+  endSituation("rbCampusOpen"); GAME.log=[]; rbServicesTick(); ok(!GAME.activeSituations.rbCampusOpen&&!GAME.log.length,"a service reopens twice");
+  // the shelter card's campus option holds the universities back
+  GAME.lastDilemmaResult=null; GAME.splashNext=null;
+  var u0=rbServiceOpen("universities"); DILEMMAS.rbShelter.options[2].apply();
+  ok(near(rbServiceOpen("universities"),u0-25,0.06)&&R.sites===true,"sheltering the displaced on the campuses does not keep them closed: "+u0+" "+rbServiceOpen("universities"));
+  GAME.turn=15; ok(near(rbServiceOpen("universities"),u0,0.06),"the campuses stay shelters for good");
+  render(); var svd=$(".rbdesk .rb-svc"); ok(svd&&svd.querySelectorAll(".rb-sv").length===6&&/Universities/.test(svd.textContent),"the card does not show the public services");
+  GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=tn;
   // the Jobs Corps and the Right to Return
   ok(CATALOG.rebuildJobs&&CATALOG.rightToReturn&&CATALOG.rebuildJobs.scen==="bigOne","the recovery's laws are not on offer");
   var js0=rbStep("homes"); R.homes=R.bridges=R.hospitals=10; R.left=0; GAME.turn=8; rbMigrate(); var lj0=R.leftQ;
@@ -175,7 +196,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   endSituation("rbFraud"); GAME.lastDilemmaResult=null; GAME.splashNext=null;
   GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=tn;
   render(); var rc=$(".rbdesk .rb-rec");
-  ok(rc&&rc.querySelectorAll(".rb-t").length===5&&/Have left Oregon/.test(rc.textContent)&&/Schools open/.test(rc.textContent)&&/season/.test($(".rbdesk").textContent),"the card does not show the recovery: "+(rc?rc.textContent:"none"));
+  ok(rc&&rc.querySelectorAll(".rb-t").length===4&&/Have left Oregon/.test(rc.textContent)&&/season/.test($(".rbdesk").textContent),"the card does not show the recovery: "+(rc?rc.textContent:"none"));
   // the budget ledger
   renderBudget(); ok(/Cascadia Rebuild/.test((document.querySelector(".budget-ledger")||{}).textContent||""),"the ledger does not show the rebuild line");
   // the emergency lasts until the rebuild averages 75%, at least six quarters, and the aid ends with it
