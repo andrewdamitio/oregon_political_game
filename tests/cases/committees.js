@@ -35,7 +35,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var row=document.querySelector('.crow[data-cseat="'+T.ch.revenue.k+'"] .cr-who b');
   ok(row&&/Chair, Revenue/.test(row.textContent),"the Revenue chair's row does not say so");
   ok(document.querySelectorAll(".cmb .cmb-row").length===9&&document.querySelectorAll(".cmb [data-cmpass]").length===8,"the committees panel under the map is not nine gavels with eight to pass");
-  ok(document.querySelector(".cmap-row .cmb")&&!document.querySelector("[data-cmsel]"),"the committees panel is not under the map, or a picker is open");
+  ok(document.querySelector(".cmap-row .cmb")&&!document.querySelector(".cpk"),"the committees panel is not under the map, or a picker is open");
   window._caucusSel=T.ch.revenue.k; go("caucus");
   ok(/Chair, Revenue/.test((document.querySelector(".cm-rolel")||{}).textContent||"")&&/Chairs the House Revenue Committee/.test(document.getElementById("cmemFile").innerText),"the chair's file does not name the post");
 
@@ -75,12 +75,26 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var tot=cnt[0]+cnt[1]+cnt[2];
   ok(cnt[3]===0&&cnt[0]/tot>0.4&&cnt[0]/tot<0.72&&cnt[1]/tot>0.2&&cnt[2]>0&&cnt[2]/tot<0.2,"ambitions: none "+cnt[0]+", one "+cnt[1]+", two "+cnt[2]);
   ok(JSON.stringify(cmteWants(rest[3]))===JSON.stringify(cmteWants(rest[3])),"a member's ambitions change between calls");
+  // the member's file offers the gavel they want
+  ok(/data-cmmake="house\|education\|/.test(caucusMemberCard(cand))&&/Make chair of Education/.test(caucusMemberCard(cand)),"the file of a member who wants Education does not offer it");
   document.querySelector('[data-cmpass="house|education"]').click();
-  var sel=document.querySelector('[data-cmsel="house|education"]'); ok(sel&&sel.querySelector('option[value="'+cand+'"]'),"the picker does not offer a member without a post");
-  if(sel){ var ops=[].slice.call(sel.options), seenNo=false;
-    ok(ops.every(function(o){ var w=cmteWantsIt(o.value,"education"); if(!w)seenNo=true; else if(seenNo)return false; return /wants this gavel, \+4 loyalty/.test(o.textContent)===w; }),"the picker tags or orders the wrong members: "+ops.map(function(o){ return o.textContent; }).slice(0,4).join(" / "));
+  var pk=document.querySelector(".cpk"), mk=function(k){ return document.querySelector('[data-cmmake="house|education|'+k+'"]'); };
+  ok(pk&&mk(cand),"the list does not offer a member who wants the gavel");
+  if(pk&&mk(cand)){
+    // it opens on the members who want it, each tagged, with views on the committee's issues and what the gavel does
+    var rows=[].slice.call(pk.querySelectorAll(".cpk-row"));
+    ok(document.querySelector('.cpk-tab.on[data-cmfilt="want"]')&&rows.every(function(r){ return /Wants this gavel/.test(r.textContent)&&cmteWantsIt(r.querySelector("[data-cmmake]").dataset.cmmake.split("|")[2],"education"); }),"the list does not open on the members who want the gavel");
+    var cr=mk(cand).closest(".cpk-row");
+    ok(/Gains 14 loyalty/.test(cr.textContent)&&/loyalty 60/.test(cr.textContent)&&cr.querySelector('[data-cseat="'+cand+'"]'),"a candidate's row: "+cr.textContent.replace(/\s+/g," "));
+    ok(/School|schools|Party line|party line/i.test(cr.querySelector(".cpk-v").textContent),"no views on the committee's issues: "+cr.querySelector(".cpk-v").textContent);
+    ok(/would lose 15 loyalty, having wanted it/.test(pk.textContent),"the list does not say what the sitting chair loses: "+pk.querySelector(".cpk-h").textContent);
     ok(/wanted this gavel/.test(document.querySelector(".cmb").textContent),"the sitting chair's row does not say they wanted the gavel");
-    sel.value=cand; document.querySelector('[data-cmdo="house|education"]').click();
+    // the other views: the most loyal few, and everyone
+    document.querySelector('[data-cmfilt="loyal"]').click(); var lr=document.querySelectorAll(".cpk-row");
+    ok(lr.length>0&&lr.length<=CMTE_LOYAL_SHOWN,"most loyal shows "+lr.length);
+    document.querySelector('[data-cmfilt="all"]').click(); var ar=document.querySelectorAll(".cpk-row");
+    ok(ar.length>lr.length&&/All /.test(document.querySelector('.cpk-tab.on').textContent),"all shows "+ar.length);
+    mk(cand).click();
     T=cmteSeats("house");
     ok(T.ch.education.k===cand&&T.ch.education.you!=null&&GAME.capital===c2-CMTE_NAME_COST,"the gavel did not change hands as asked");
     var lg=GAME.log[GAME.log.length-1]||"";
