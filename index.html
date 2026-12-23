@@ -10068,6 +10068,22 @@ const DILEMMAS={
   /* ---- AFTER THE BIG ONE: the rebuild's four questions. They come on a
      schedule after the quake (RB_CARDS, fired in maybeFireDilemma), never
      on a roll, so each declares itself impossible to the random draw. ---- */
+  rbReady:{title:"The Emergency Managers' Request", icon:"siren", once:true,
+    text:()=>GAME.scenario==="bigOne"?"Oregon's Office of Emergency Management has the same request it brings every governor: money and attention for the earthquake everyone knows is coming someday. Most of the state's fuel sits in tank farms on liquefiable ground in northwest Portland, the hospitals have never run a statewide surge drill, and the supply caches are years out of date.\n\nOne quarter is not enough to retrofit anything. It is enough to buy fuel and supplies, or to drill.":"",
+    influence:()=>-1,
+    options:[
+      {label:"Stockpile fuel, water and supplies",
+       text:"Fuel, generators, water and medical supplies are bought and stored outside the liquefaction zones. Costs \u25c8 6 and $0.4B, borrowed. If a quake strikes, a fuel shortage lasts one quarter instead of three and power comes back faster.",
+       apply:()=>{ GAME.rbReady="stock"; GAME.capital=clamp(GAME.capital-6,0,100); GAME.structuralDebt=+((GAME.structuralDebt||0)+RB_READY_DEBT).toFixed(3);
+         GAME.log.push(ico('fuel')+" The state stockpiles fuel, water and supplies outside the liquefaction zones"); }},
+      {label:"Run a statewide earthquake drill",
+       text:"Schools, hospitals, counties and the National Guard run a full drill, and the state mails every household a preparedness kit. Costs \u25c8 3. If a quake strikes, fewer people are left without a home and the hospitals recover a little faster.",
+       apply:()=>{ GAME.rbReady="drill"; GAME.capital=clamp(GAME.capital-3,0,100);
+         GAME.log.push(ico('siren')+" A statewide earthquake drill: schools, hospitals and counties rehearse the response"); }},
+      {label:"Thank them and move on",
+       text:"The request goes into next biennium's budget, like it did last time. It costs nothing now.",
+       apply:()=>{ GAME.rbReady="none"; GAME.log.push(ico('doc')+" The emergency managers' request waits for next biennium"); }}
+    ]},
   rbPowers:{title:"Emergency Powers", icon:"gavel", once:true,
     text:()=>rbOn()?"The legislature is ready to give you powers no Oregon governor has held: to spend without waiting for an appropriation, sign contracts without bidding and set aside state rules that slow the rebuild. Leaders of both parties have said they will vote for it.\n\nThe other way is a joint recovery committee, with the leaders of both caucuses at the table for every decision. It is slower, and it keeps the opposition invested in the rebuild for longer.":"",
     influence:()=>-1,
@@ -13139,6 +13155,11 @@ function renderProposal(){
 }
 function maybeFireDilemma(){
   if(GAME.pendingDilemma)return;
+  // After the Big One: the quarter before the quake asks how ready the state is
+  if(GAME.scenario==="bigOne"&&GAME.turn===0&&DILEMMAS.rbReady&&!(GAME.dilemmaDone||{}).rbReady){
+    GAME.dilemmaDone=GAME.dilemmaDone||{}; GAME.dilemmaCtx={}; GAME.pendingDilemma="rbReady"; GAME.dilemmaDone.rbReady=GAME.turn;
+    GAME.dilemmaCooldown.rbReady=GAME.turn; GAME.lastDilemmaTurn=GAME.turn;
+    GAME.log.push("\u2756 Dilemma: "+DILEMMAS.rbReady.title); return; }
   // After the Big One: the rebuild's questions come on a schedule, not on a roll
   if(rbOn()&&GAME.quakeTurn!=null){
     GAME.dilemmaDone=GAME.dilemmaDone||{};
@@ -14477,6 +14498,21 @@ const SITUATIONS={
     clear:()=>!rbOn()||(GAME.rebuild.backQ||0)<=(GAME.rebuild.leftQ||0),
     indicatorEffect:{inMigration:6, downtown:3}, moodMag:1, minTurns:1,
     groupMood:{businessClass:3, homeowners:2}},
+  rbFuel:{name:"Fuel Shortage", kind:"bad", category:"event", scheduled:true,
+    get card(){ return "The Portland tank farms are damaged: gas lines, rationing, and every rebuild track "+Math.round((1-RB_FUEL_X)*100)+"% slower."; },
+    get desc(){ return "Most of Oregon's gasoline, diesel and jet fuel comes through a few dozen tank farms on the Willamette in northwest Portland, built on fill that liquefies in a quake. Tanks have ruptured, the pipeline from Washington is shut and the river is closed to barges until it is surveyed. Stations are rationing, and the rebuild's trucks and generators wait in line with everyone else.\n\n"
+      +"While it lasts every rebuild track goes "+Math.round((1-RB_FUEL_X)*100)+"% slower, the economy and incomes suffer, and drivers and rural Oregonians, who drive the farthest, are angriest. It lasts "+rbFuelLen()+(rbFuelLen()===1?" quarter":" quarters")+" of the rebuild"+(GAME.rbReady==="stock"?", cut short by the fuel the state stockpiled before the quake.":", until barges and trucks from Washington and California fill the gap."); },
+    metricEffect:{gdp:-0.6, disposableIncome:-1.5}, moodMag:0, minTurns:1,
+    groupMood:{motorists:-5, rural:-4, blueCollar:-2, businessClass:-2}},
+  rbRents:{name:"Rents Spike Where Homes Still Stand", kind:"bad", category:"condition",
+    get card(){ return rbDisplaced().toLocaleString("en-US")+" displaced Oregonians are competing for the apartments still standing, and rents are soaring."; },
+    get desc(){ return "Every apartment and spare room left standing has a line of displaced families and out-of-state crews wanting it, and rents in the undamaged neighborhoods and towns have jumped. Renters who never lost a wall are being priced out, and some of them are joining the displaced.\n\n"
+      +"It lasts while 60,000 or more Oregonians are displaced and eases below 40,000. A stricter rent cap softens it"+(rbRentX()<1?", and the one in force does.":rbRentX()>1?"; with no cap at all it is worse.":".")+" It costs housing affordability and adds to homelessness."; },
+    feeds:()=>({end:[[{name:"Fewer than 40,000 Oregonians displaced", ok:rbDisplaced()<40000, now:rbDisplaced().toLocaleString("en-US")}]]}),
+    trigger:()=>rbOn()&&rbDisplaced()>=60000,
+    clear:()=>!rbOn()||rbDisplaced()<40000,
+    indicatorEffect:{housingAffordability:-8}, metricEffect:{homelessness:0.8}, moodMag:0, minTurns:2,
+    groupMood:{renters:-5, poor:-3, students:-2}},
   rbCampusClosed:{name:"Campuses Closed", kind:"bad", category:"condition",
     get card(){ return "The universities are "+Math.round(rbServiceOpen("universities"))+"% open, and students are enrolling in other states."; },
     get desc(){ return "The quake closed Oregon's campuses. Portland State's towers are red-tagged, Oregon State and the University of Oregon are teaching in tents and online, and the community colleges are sheltering the displaced. The universities are "+Math.round(rbServiceOpen("universities"))+"% open.\n\n"
@@ -14530,7 +14566,7 @@ const SITUATIONS={
       for(const k in SIMULANTS)if(k!=="everybody")createGrudge("v_"+k,RALLY_LIFT0,RALLY_LIFT_DECAY,RALLY_LABEL);
       GAME.log.push(ico('handshake')+" Extraordinary politics: both parties want to be seen rebuilding. +"+RALLY_START_CAP+" political capital, and the opposition is ready to work with you");
     },
-    onEnd:()=>{ GAME.log.push(ico('columns')+" Extraordinary politics are over: the opposition is back to opposing"); }},
+    onEnd:()=>{ GAME.log.push(ico('columns')+" Extraordinary politics are over: the opposition is back to opposing"); rbRallyEnd(); }},
   // The Downturn's stimulus: six quarters of federal money, then the cliff.
   fedStimulus:{name:"Federal Recession Stimulus", kind:"good", category:"event", noChoice:true, scheduled:true,
     card:"Congress has passed a recession stimulus, and $1.5B a year of federal money is coming to Oregon for a year and a half.",
@@ -16480,6 +16516,7 @@ function eventLength(s){
   if(!s)return 1;
   if(s===SITUATIONS.quakeRally)return GAME.rallyLen||RALLY_LEN;
   if(s===SITUATIONS.fedDisasterAid)return s.fixedLen+rbAidExtra();
+  if(s===SITUATIONS.rbFuel)return rbFuelLen()+1;
   if(s.fixedLen)return s.fixedLen;
   // After the Big One: the emergency lasts until the rebuild averages RB_GOAL
   if(s===SITUATIONS.cascadiaQuake&&rbOn())return (GAME.situationAge.cascadiaQuake||0)+rbQuartersToEnd();
@@ -16785,7 +16822,37 @@ const RB_METRIC_IND={health:"hospitals", homelessness:"homes", gdp:"business", u
 function rbQ(){ return GAME.quakeTurn==null?0:Math.max(0,GAME.turn-GAME.quakeTurn); }
 function rbSeasonX(t){ t=t==null?GAME.turn:t; const q=((t%4)+4)%4; return (q===0||q===3)?1-RB_SEASON:1+RB_SEASON; }
 function rbRainy(t){ return rbSeasonX(t)<1; }
-function rbPower(R){ R=R||GAME.rebuild; if(!R)return 0; return Math.min(100,RB_POWER0+RB_POWER_RATE*rbQ()); }
+function rbPower(R){ R=R||GAME.rebuild; if(!R)return 0; return Math.min(100,RB_POWER0+(R.powerBoost||0)+RB_POWER_RATE*rbQ()); }
+/* READINESS, the quarter before. The first quarter's card can stockpile fuel
+   and supplies (the fuel shortage lasts RB_FUEL_STOCK quarters instead of
+   RB_FUEL_LEN, and power comes back RB_READY_POWER points ahead) or drill
+   the state (RB_READY_DRILL fewer displaced, hospitals a few points ahead). */
+const RB_FUEL_LEN=3, RB_FUEL_STOCK=1, RB_FUEL_X=0.8, RB_READY_POWER=10, RB_READY_DRILL=0.08, RB_READY_HOSP=5, RB_READY_DEBT=0.4;
+/* THE FUEL SHORTAGE. Most of Oregon's fuel comes through the tank farms on
+   the Willamette in northwest Portland, on ground that liquefies. For the
+   first quarters of the rebuild (R.fuelLen) every track goes RB_FUEL_X as
+   fast, until barges and trucks from Washington and California fill the gap. */
+function rbFuelLen(R){ R=R||GAME.rebuild; return (R&&R.fuelLen!=null)?R.fuelLen:RB_FUEL_LEN; }
+function rbFuelX(t){ const R=GAME.rebuild; if(!rbOn()||GAME.quakeTurn==null)return 1; const q=(t==null?GAME.turn:t)-GAME.quakeTurn; return (q>=1&&q<=rbFuelLen(R))?RB_FUEL_X:1; }
+/* WHEN THE RALLY ENDS. If the rebuild is behind what voters expect by more
+   than RB_BLAME_GAP, the opposition holds hearings: its momentum jumps and
+   you lose capital. Ahead by as much, it has nothing to attack. */
+const RB_BLAME_GAP=3, RB_BLAME_MOMENTUM=12, RB_BLAME_CAPITAL=4;
+function rbRallyEnd(){
+  if(!rbOn())return;
+  const gap=rbGap(), O=GAME.opposition;
+  if(gap>RB_BLAME_GAP){
+    if(O)O.momentum=clamp(O.momentum+RB_BLAME_MOMENTUM,0,100);
+    GAME.capital=clamp(GAME.capital-RB_BLAME_CAPITAL,0,100);
+    GAME.log.push(ico('columns')+" With extraordinary politics over, the opposition holds hearings on the rebuild");
+    pushSplash({title:"Who Lost the Rebuild?", icon:"columns", choice:"No decision: the hearings begin", noChoice:true,
+      fx:[{who:"Political Capital",val:-RB_BLAME_CAPITAL,kind:"cap"}],
+      desc:"Extraordinary politics are over, and the opposition has stopped standing beside you at press conferences. Its leaders have called hearings on the rebuild, with displaced families as witnesses.\n\nVoters expected the rebuild to average "+Math.round(rbExpected())+"% by now, and it averages "+Math.round(rbAvg())+"%. The opposition's momentum jumps by "+RB_BLAME_MOMENTUM+", and you lose "+RB_BLAME_CAPITAL+" political capital."});
+  } else if(gap<-RB_BLAME_GAP){
+    if(O)O.momentum=clamp(O.momentum-5,0,100);
+    GAME.log.push(ico('columns')+" Extraordinary politics are over, but the rebuild is ahead of what voters expected and the opposition has little to attack");
+  }
+}
 function rbBusiness(R){ R=R||GAME.rebuild; if(!R)return 0;
   return +clamp(20+0.45*R.bridges+0.2*R.homes+0.15*rbPower(R)-150*(R.left||0)/RB_OR_POP,0,100).toFixed(1); }
 function rbSchools(R){ R=R||GAME.rebuild; if(!R)return 0;
@@ -16858,6 +16925,8 @@ function rbAftershockHit(){
   for(const k in RB_TRACKS){ const was=R[k], hit=+Math.min(was,RB_SHOCK_HIT*rbShockX(R)).toFixed(1); R[k]=+(was-hit).toFixed(1); if(hit>0)fx.push({who:RB_TRACKS[k].name,val:-hit,kind:"r"}); }
   return fx;
 }
+/* rents after the quake: a stricter cap softens the spike, none at all makes it worse */
+function rbRentX(){ const p=POLICIES.rentStabilization; const t=p&&p.enacted!==false?(p.tierIndex??1):0; return [1.25,1,0.75,0.5][t]??1; }
 /* winter in the shelters: worse the more are displaced, half as bad with temporary housing sites */
 function rbWinterX(){ const R=GAME.rebuild; if(!R)return 1; return clamp(rbDisplaced(R)/100000,0.4,1.5)*(R.sites?0.5:1); }
 function rbStart(){
@@ -16868,11 +16937,15 @@ function rbStart(){
   const head=Math.max(0,Math.round((1-mit)*60));
   GAME.rebuild={homes:head, bridges:head, hospitals:head, d0:Math.round(RB_DISPLACED0*mit/1000)*1000,
     pace:"steady", prio:"even", mods:{homes:1, bridges:1, hospitals:1}, surcharge:[], met:null, t0:GAME.turn,
-    left:0, leftQ:0, backQ:0, leaveX:1, shocks:0};
+    left:0, leftQ:0, backQ:0, leaveX:1, shocks:0, fuelLen:RB_FUEL_LEN, powerBoost:0};
+  // what the quarter before bought
+  const R=GAME.rebuild, rd=GAME.rbReady;
+  if(rd==="stock"){ R.fuelLen=RB_FUEL_STOCK; R.powerBoost=RB_READY_POWER; }
+  else if(rd==="drill"){ R.d0=Math.round(R.d0*(1-RB_READY_DRILL)/1000)*1000; R.hospitals=Math.min(100,R.hospitals+RB_READY_HOSP); }
 }
 function rbAvg(R){ R=R||GAME.rebuild; return R?(R.homes+R.bridges+R.hospitals)/3:0; }
 function rbDisplaced(R){ R=R||GAME.rebuild; if(!R)return 0; return Math.round(R.d0*Math.pow(1-clamp(R.homes,0,100)/100,1.6)/100)*100; }
-function rbStep(k,R,t){ R=R||GAME.rebuild; return RB_TRACKS[k].rate*RB_PACE[R.pace].x*((R.mods&&R.mods[k])||1)*rbPrioX(k,R)*rbAuthorityX()*rbPowersX()*rbJobsX()*rbSeasonX(t); }
+function rbStep(k,R,t){ R=R||GAME.rebuild; return RB_TRACKS[k].rate*RB_PACE[R.pace].x*((R.mods&&R.mods[k])||1)*rbPrioX(k,R)*rbAuthorityX()*rbPowersX()*rbJobsX()*rbSeasonX(t)*rbFuelX(t); }
 /* the Cascadia Rebuilding Authority: every track 15% faster once it is running */
 const RB_AUTHORITY_X=0.15, RB_BOND_SHARE=0.6;
 function rbAuthorityX(){ const p=POLICIES.cascadiaAuthority; return (p&&p.enacted!==false)?1+RB_AUTHORITY_X*clamp(effLevelOf(p),0,1):1; }
@@ -17033,6 +17106,7 @@ function sitMitigation(sid,k){
   // fire crews: a funded Department of Forestry softens a fire season, a gutted one lets it run
   if(sid==="wildfireSeason"){ const f=(AGENCIES.forestry&&AGENCIES.forestry.funding)??0.5; return clamp(1-(f-0.5)*0.4,0.8,1.2); }
   if(sid==="rbShelterWinter")return rbWinterX();
+  if(sid==="rbRents")return rbRentX();
   if(sid!=="cascadiaQuake")return 1;
   const base=(GAME.activeSituations.cascadiaQuake&&GAME.quakeMit!=null)?GAME.quakeMit:(1-cascadiaPrepShare()*CASCADIA_PREP_MITIGATION)*quakeScenX();
   // After the Big One: each statistic follows the recovery measure it depends on
@@ -17091,6 +17165,7 @@ function startSituation(sid){
     GAME.quakeMit=qmit; GAME.quakeTurn=GAME.turn;
     rbStart();
     if(GAME.scenario==="bigOne"&&!GAME.activeSituations.quakeRally)startSituation("quakeRally");
+    if(rbOn()&&!GAME.activeSituations.rbFuel)startSituation("rbFuel");
     GAME.structuralDebt=+((GAME.structuralDebt||0)+borrowed).toFixed(2);
     GAME.deficitStreak=(GAME.deficitStreak||0)+1;
     GAME.log.push(ico('siren')+" Emergency response: $"+res.toFixed(1)+"B of reserves gone in a weekend and $"+borrowed.toFixed(1)+"B borrowed — the state will be paying for this quake for a decade");
@@ -28820,7 +28895,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="14.0";
+const GAME_VERSION="14.1";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -28914,7 +28989,8 @@ const VERSION_HISTORY=[
   ["13.7","December 22, 2026","Your legislators judge appointees by their politics, and removing one early has consequences. An appointee's politics show on their page and in the nominee table."],
   ["13.8","December 22, 2026","Load Game shows each save as a card with its approval over the game; click anywhere on it to resume. A signed order's Active badge no longer looks like the Sign button, and an event's odds box leads with the chance this quarter, then what moves it."],
   ["13.9","December 22, 2026","Replacing a chair opens a list of candidates, not a dropdown: who wants the gavel, their loyalty and where it is heading, where they stand on the committee's issues, every other issue they break with the party on, and what the gavel would do, with a link to each file. A member's file offers the gavel they want."],
-  ["14.0","December 22, 2026","After the Big One is now a rebuild. Homes, bridges and roads, and hospitals come back at a pace you set and pay for on the Governing Board; the quake costs less the more is rebuilt; and six choices along the way change how fast, among them what to do as the displaced move east into counties the quake barely touched. You also choose which region's repairs go first, and its counties remember. Federal aid now says what it pays when it arrives and when it ends. Power, businesses and schools come back with the rebuild, and each eases the statistics that depend on it. Universities, courts, human services offices, transit and state parks close in the quake and reopen as the rebuild reaches them; until then the laws and agencies behind them deliver only part of their effect, and students transfer out of state while the campuses are closed. The slower the rebuild, the more Oregonians give up and leave, taking their taxes with them. Voters expect steady progress and take stock on each anniversary, the rainy season slows the crews, and aftershocks, winters in the shelters, fraud and a card on uninsured homes test the rebuild. The port reopening is a bright spot, Congress can be asked to extend the disaster declaration, and a Jobs Corps and a Right to Return Act are on offer. The goal for the term is every track at 75% and fewer than 20,000 Oregonians displaced. Scenarios can now have laws of their own and take laws off the table; After the Big One adds a Rebuilding Authority and Recovery Bonds and takes the Preparedness Act off the table. The quake brings extraordinary politics: more political capital, an opposition readier to vote with you and slower to attack, and a choice between emergency powers and a joint recovery committee. Voters’ patience drains fast. The scenario leaves out crises that distract from the quake, and its quake hits 40% harder to make up for them."],
+  ["14.0","December 22, 2026","After the Big One is a rebuild: homes, bridges and roads, and hospitals come back at a pace you set and pay for, toward a goal for the term, with choices along the way, its own laws and extraordinary politics after the quake. Scenarios can now add laws of their own, take laws off the table and leave out crises that do not fit."],
+  ["14.1","December 23, 2026","After the Big One's recovery: power, businesses, schools, universities and other public services come back with the rebuild, and Oregonians leave the longer it takes, taking their taxes with them. A readiness choice before the quake, a fuel shortage, seasons, anniversaries, aftershocks, federal aid that says what it pays, and the hearings when the rally ends mark the passing quarters."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -41924,7 +42000,7 @@ function bootWorld(startId){
   GAME.mandateShock=0; GAME.changeAppetite=0; GAME.uturnCount=0; GAME.protestCrackdowns=0;
   GAME.scenario=activeScenario(); GAME.scenShift=null;
   scenLaws();   // the scenario's own laws in, the ones it takes off out
-  GAME.prepBuilt=0; GAME.quakeMit=null; GAME.quakeTurn=null; GAME.rebuild=null; GAME.splashNext=null; GAME.idahoVotes=null; GAME._stimShown=false; GAME.credit=null; GAME.pendingCreditNews=[];
+  GAME.prepBuilt=0; GAME.quakeMit=null; GAME.quakeTurn=null; GAME.rebuild=null; GAME.splashNext=null; GAME.rbReady=null; GAME.idahoVotes=null; GAME._stimShown=false; GAME.credit=null; GAME.pendingCreditNews=[];
   GAME.floorFail={}; GAME.cmte={}; GAME.cmteHeld={}; GAME.cmtePaid={}; GAME.enactedAt={}; GAME.senateClass=0; GAME.serviceDisrupt=0;
   GAME.pendingKicker=0; GAME.kickerStimulus=0; GAME.corpKickerToK12=0; GAME.apptDiscount={};
   GAME.loggingLocked=null; GAME.pendingProposal=null; GAME.lastProposalTurn=-9; GAME.agencyEventsDone={}; GAME.enactedVia={}; GAME.pendingSurplus=null; GAME.surplusPool=null; GAME.surplusOut=0; GAME.pendingSurplusBill=null; GAME.elliottResolved=false; GAME.sportsBook=null; GAME.dilemmaDone={}; GAME.offshoreLeased=false;

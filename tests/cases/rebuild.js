@@ -50,10 +50,14 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.rebuild.powers=true; ok(near(rbPowersX(),1.12),"emergency powers do not speed the rebuild"); GAME.rebuild.powers=false;
   ok(R&&R.homes===0&&R.bridges===0&&R.pace==="steady"&&rbDisplaced()===180000&&GAME.quakeTurn===1&&R.t0===1,"the rebuild does not start with the quake: "+JSON.stringify(R));
   rollScenarioBeats(); ok(R.homes===0,"the rebuild counts the quarter the quake struck");
+  // the fuel shortage: it starts with the quake and slows the first three quarters of the rebuild
+  ok(GAME.activeSituations.rbFuel&&eventLength(SITUATIONS.rbFuel)===RB_FUEL_LEN+1&&rbFuelX(2)===RB_FUEL_X&&rbFuelX(4)===RB_FUEL_X&&rbFuelX(5)===1&&/tank farms/.test(SITUATIONS.rbFuel.desc),"no fuel shortage after the quake: "+[!!GAME.activeSituations.rbFuel,rbFuelX(2),rbFuelX(5)].join(" "));
+  ok(SITUATIONS.rbRents.trigger()&&near(sitMitigation("rbRents"),1)&&/rents/.test(SITUATIONS.rbRents.desc),"rents do not spike with 180,000 displaced");
+  POLICIES.rentStabilization.tierIndex=3; ok(near(rbRentX(),0.5),"strict rent control does not soften the spike"); POLICIES.rentStabilization.tierIndex=1;
   ok(near(spendingByArea().rebuild,1.5)&&rbFedMatch()===0,"the steady pace is not $1.5B a year before the declaration: "+spendingByArea().rebuild);
   // the quarter after: the declaration, and the first quarter of rebuilding
   GAME.turn=2; rollScenarioBeats();
-  ok(GAME.activeSituations.fedDisasterAid&&near(R.homes,5*rbSeasonX(2),0.06)&&near(R.bridges,7.5*rbSeasonX(2),0.06)&&near(R.hospitals,8*rbSeasonX(2),0.06),"the first quarter of rebuilding: "+JSON.stringify(R));
+  ok(GAME.activeSituations.fedDisasterAid&&near(R.homes,5*rbSeasonX(2)*RB_FUEL_X,0.06)&&near(R.bridges,7.5*rbSeasonX(2)*RB_FUEL_X,0.06)&&near(R.hospitals,8*rbSeasonX(2)*RB_FUEL_X,0.06),"the first quarter of rebuilding: "+JSON.stringify(R));
   var allS=function(){ return [GAME.lastDilemmaResult].concat(GAME.splashNext||[]).filter(Boolean); };
   var aidS=allS().filter(function(r){ return r.title==="Federal Disaster Declaration"; })[0];
   var aidB=aidS&&aidS.fx.filter(function(x){ return x.kind==="b"; });
@@ -64,7 +68,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   document.getElementById("splashOk").click(); ok(GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="Next one","a waiting splash does not come next");
   document.getElementById("splashOk").click(); ok(!GAME.lastDilemmaResult,"the splash queue does not empty"); shut();
   ok(near(rbFedMatch(),0.75)&&near(revenueBySource().fedDisasterAid,FED_AID_SHARE*quakeBudgetCost()*clamp(GAME.fedIndex,0.6,1.1)+0.75),"Washington does not pay half of the rebuild: "+rbFedMatch());
-  rbSetPace("allOut"); ok(near(spendingByArea().rebuild,3,0.25)&&near(rbFedMatch(),1.5)&&near(rbStep("homes"),8*rbSeasonX()),"the all-out pace is not $3B a year at 1.6 times the speed: "+[spendingByArea().rebuild,rbFedMatch(),rbStep("homes")].join(" "));
+  rbSetPace("allOut"); ok(near(spendingByArea().rebuild,3,0.25)&&near(rbFedMatch(),1.5)&&near(rbStep("homes"),8*rbSeasonX()*rbFuelX()),"the all-out pace is not $3B a year at 1.6 times the speed: "+[spendingByArea().rebuild,rbFedMatch(),rbStep("homes")].join(" "));
   // the quake bites less the more is rebuilt, and age no longer eases it
   var sv0=sitSeverity("cascadiaQuake"); GAME.situationAge.cascadiaQuake=8; var sv8=sitSeverity("cascadiaQuake");
   ok(near(sv0,0.42+0.58*(1-rbAvg()/75),0.002)&&sv8===sv0,"the quake does not follow the rebuild: "+sv0+" "+sv8);
@@ -84,7 +88,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   rbPrioTick(); rbPrioTick();
   var mg=GAME.grudges.filter(function(g){ return g.target==="c_Multnomah"&&/first$/.test(g.label); });
   ok(mg.length===1&&near(countyGrudge("Multnomah")-pm,2*RB_PRIO_UP,0.05)&&countyGrudge("Clatsop")<pc-1&&countyGrudge("Harney")===pr,"the metro first does not warm the metro and cool the coast, or reaches the east: "+[countyGrudge("Multnomah")-pm,countyGrudge("Clatsop")-pc,countyGrudge("Harney")-pr,mg.length].join(" "));
-  rbSetPrio("coast"); ok(near(rbStep("hospitals"),RB_TRACKS.hospitals.rate*1.15*rbSeasonX()*rbAuthorityX()*rbPowersX()*R.mods.hospitals*RB_PACE[R.pace].x,0.001),"the coast first does not speed the hospitals");
+  rbSetPrio("coast"); ok(near(rbStep("hospitals"),RB_TRACKS.hospitals.rate*1.15*rbSeasonX()*rbFuelX()*rbAuthorityX()*rbPowersX()*R.mods.hospitals*RB_PACE[R.pace].x,0.001),"the coast first does not speed the hospitals");
   rbSetPrio("even"); ok(rbStep("bridges")===bs0,"spreading the repairs evenly does not restore the pace");
   var gN=GAME.grudges.length; rbPrioTick(); ok(GAME.grudges.length===gN,"spreading the repairs evenly still moves the counties");
   // the recovery beyond the tracks
@@ -278,6 +282,23 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="The Disaster Declaration Ends"&&GAME.lastDilemmaResult.fx[0].val<0&&/emergency is not over/.test(GAME.lastDilemmaResult.desc),"the aid's end has no splash in the regular game: "+JSON.stringify(GAME.lastDilemmaResult));
   GAME.lastDilemmaResult=null; GAME.turn=1;
   GAME.situationAge.cascadiaQuake=8; ok(near(sitSeverity("cascadiaQuake"),situationDecay("cascadiaQuake"),0.0001)&&sitSeverity("cascadiaQuake")<0.8,"the regular game's quake no longer eases with time");
+  // the quarter before: the readiness card, and what it buys when the quake strikes
+  localStorage.setItem("sc_scenario","bigOne"); bootWorld("liberal"); GAME.turn=0; GAME.pendingDilemma=null; GAME.dilemmaDone={}; maybeFireDilemma();
+  ok(GAME.pendingDilemma==="rbReady"&&/Emergency Management/.test(DILEMMAS.rbReady.text()),"the quarter before the quake does not ask how ready the state is: "+GAME.pendingDilemma);
+  var dbt=GAME.structuralDebt||0; resolveDilemma(0); shut(); GAME.lastDilemmaResult=null;
+  ok(GAME.rbReady==="stock"&&near(GAME.structuralDebt-dbt,RB_READY_DEBT,0.01),"stockpiling does not cost money");
+  GAME.turn=1; rollEvents(); var Rr=GAME.rebuild;
+  ok(Rr&&Rr.fuelLen===RB_FUEL_STOCK&&Rr.powerBoost===RB_READY_POWER&&rbPower()===RB_POWER0+RB_READY_POWER&&eventLength(SITUATIONS.rbFuel)===2&&rbFuelX(3)===1,"the stockpile does not shorten the fuel shortage: "+JSON.stringify(Rr));
+  GAME.turn=2; maybeFireDilemma(); ok(GAME.pendingDilemma!=="rbReady","the readiness card comes twice");
+  bootWorld("liberal"); GAME.turn=0; GAME.rbReady="drill"; GAME.turn=1; rollEvents();
+  ok(GAME.rebuild&&GAME.rebuild.d0===Math.round(Math.round(RB_DISPLACED0*GAME.quakeMit/quakeScenX()/1000)*1000*(1-RB_READY_DRILL)/1000)*1000&&GAME.rebuild.hospitals===RB_READY_HOSP,"the drill does not leave fewer displaced: "+JSON.stringify(GAME.rebuild));
+  // when the rally ends behind what voters expect, the opposition holds hearings
+  GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.turn=9; var Rb=GAME.rebuild; Rb.homes=Rb.bridges=Rb.hospitals=20;
+  var om=GAME.opposition.momentum=30, cb=GAME.capital=40; endSituation("quakeRally");
+  ok(GAME.opposition.momentum===om+RB_BLAME_MOMENTUM&&GAME.capital===cb-RB_BLAME_CAPITAL&&GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="Who Lost the Rebuild?","the opposition does not hold hearings on a rebuild behind: "+[GAME.opposition.momentum,GAME.capital].join(" "));
+  GAME.lastDilemmaResult=null; Rb.homes=Rb.bridges=Rb.hospitals=90; GAME.opposition.momentum=30; startSituation("quakeRally"); endSituation("quakeRally");
+  ok(GAME.opposition.momentum===25&&!GAME.lastDilemmaResult,"a rebuild ahead still draws hearings");
+  GAME.lastDilemmaResult=null; GAME.splashNext=null;
   // a save resumed into a page that was built as a regular game settles its own laws
   localStorage.setItem("sc_scenario","bigOne"); bootWorld("liberal");
   ok(GAME.scenario==="bigOne"&&CATALOG.cascadiaAuthority&&!CATALOG.highSpeedRail,"a new After the Big One game does not have its laws");
