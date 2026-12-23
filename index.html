@@ -562,6 +562,7 @@
   .cr-role{display:inline-block;margin-left:8px;font-size:11.5px;font-weight:600;color:var(--slate-blue);white-space:nowrap}
   .cm-rolel{font-size:12.5px;font-weight:600;color:var(--slate-blue);margin-top:2px}
   .cm-rolel .ico{width:13px;height:13px;vertical-align:-2px;margin-right:2px}
+  .cm-wantl{font-size:12px;color:var(--muted-2);margin-top:1px}
 
   .cmte-list{border-top:1px solid var(--line);margin:0 0 12px}
   .cmte-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 2px;border-bottom:1px solid var(--line-faint);font-size:13px}
@@ -1752,6 +1753,12 @@
   .eo-area{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-3);font-weight:600;margin:16px 0 6px}
   .eo-card{border:1px solid var(--line);background:var(--paper-2);padding:12px 14px;margin:8px 0}
   .eo-card.live{border-left:3px solid var(--moss)}
+  .eos{margin:12px 0 14px;border-bottom:1px solid var(--line-faint)}
+  .eos-row{display:grid;grid-template-columns:118px minmax(0,1fr);gap:12px;padding:8px 0;border-top:1px solid var(--line-faint);font-size:13.5px;line-height:1.45}
+  .eos-k{font-weight:600;color:var(--muted-2);font-size:12.5px;padding-top:1px}
+  .eos-v .eo-groups{margin:0}
+  .eos-n{display:block;font-size:12px;color:var(--muted-2);margin-top:3px}
+  @media (max-width:520px){ .eos-row{grid-template-columns:1fr;gap:2px} }
   .eo-head{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
   .eo-name{font-weight:600;font-size:15px;color:var(--ink);text-decoration:none}
   .eo-name:hover{text-decoration:underline}
@@ -5282,6 +5289,7 @@ function eoPartyReact(id){
   if(!pr)caucusControlCalc();
   if(hurt)GAME.log.push(ico('people')+" "+hurt+" of your "+myPartyName()+" legislators resent the "+E.name+" (up to "+worst.toFixed(1)+" loyalty, fading over about a year)."
     +(warm?" "+warm+" who take the "+eoSideWord(id)+" side warm to it a little.":""));
+  return {hurt, worst, warm};
 }
 /* The order in force that this one contradicts, if any. */
 function eoConflict(id){ return ((EXEC_ORDERS[id]||{}).conflicts||[]).find(eoLive)||null; }
@@ -5298,8 +5306,37 @@ function signExecOrder(id){
                        expires:E.emergency?GAME.turn+E.emergency:null, renewals:0};
   GAME.log.push(ico(E.icon)+" Executive order signed — "+E.name);
   const pu=(E.blocEffect||{}).publicUnions; if(pu)caucusUnionHit(pu,"Signed the "+E.name);
-  eoPartyReact(id);
-  return true;
+  const react=eoPartyReact(id);
+  return {id, cost, react:react||null};
+}
+/* SIGNED. A short card after you sign from the Executive Orders page or an
+   order's own page: that it is in force, what it does and to whom, how your
+   legislators took it, and how exposed it is in court. */
+function showEoSigned(res){
+  const id=res&&res.id, E=id&&EXEC_ORDERS[id], card=document.getElementById("eoEventCard"), modal=document.getElementById("eoEventModal");
+  if(!E||!card||!modal)return;
+  const ph=E.phaseIn||0, r=res.react, row=(k,v)=>`<div class="eos-row"><span class="eos-k">${k}</span><span class="eos-v">${v}</span></div>`;
+  let when="It is in force now"+(ph>0?" and reaches full strength over "+ph+" quarter"+(ph===1?"":"s"):"")+".";
+  if(E.emergency)when+=" As an emergency declaration it lapses in "+E.emergency+" quarter"+(E.emergency===1?"":"s")+" unless you renew it.";
+  else when+=" It stands until you rescind it or a court strikes it down.";
+  let leg;
+  if(!EO_ISSUES[id])leg="Nothing your legislators judge orders on.";
+  else if(!r||(!r.hurt&&!r.warm))leg="None of them feels strongly about it.";
+  else leg=(r.hurt?r.hurt+" resent it, up to "+r.worst.toFixed(1)+" loyalty, fading over about a year.":"Nobody resents it.")
+    +(r.warm?" "+r.warm+" who take the "+eoSideWord(id)+" side warm to it a little.":"");
+  const fx=eoEffectList(E), gp=eoGroupChips(E);
+  card.innerHTML=`<div class="prop-kicker">${ico('doc')} Executive order signed</div>
+    <h2 class="prop-who">${ico(E.icon)} ${E.name}</h2>
+    <div class="dilemma-text">${when}</div>
+    <div class="eos">${row("Cost","◈"+res.cost+" capital")}${fx?row("What it does",fx):""}${/coal-chip/.test(gp)?row("Voters",gp):""}
+      ${row(prOn()?"Your party":"Your legislators",leg)}
+      ${(E.legalBase||0)>0?row("In court",eoRiskGauge(id)+`<span class="eos-n">Open to a suit for its first ${EO_CHALLENGE_WINDOW} quarters. It keeps working while a case runs.</span>`):row("In court","Nobody is likely to sue over it.")}</div>
+    <button id="eoEventOk" class="enactbtn">Continue ▸</button>`;
+  modal.classList.remove("hidden");
+  const done=()=>{ modal.classList.add("hidden"); document.removeEventListener("keydown",onKey,true); renderInPlace(); };
+  const onKey=e=>{ if(modal.classList.contains("hidden"))return; if(e.key==="Enter"||e.key==="Escape"){ e.preventDefault(); e.stopPropagation(); done(); } };
+  document.getElementById("eoEventOk").onclick=done;
+  document.addEventListener("keydown",onKey,true);
 }
 function rescindExecOrder(id){
   const o=eoState(id); if(!o)return;
@@ -27147,7 +27184,7 @@ const CMTE_IDS=Object.keys(COMMITTEES);
 // how the state is run and how its elections work go to Rules; a referral on
 // taxes or spending goes to Revenue like any other tax bill
 const CMTE_RULES=new Set(["propRep","initiativeLimits","recallLimits","electionAdmin","motorVoter","rankedChoice","govOps","digitalGov","civilServiceReform","adminSimplification","outcomeContracting","localAutonomy","fullTimeLegislature","quorumReform","legTermLimits","termLimitRepeal","cabinetGovernment"]);
-const CMTE_HOLD_COST=2, CMTE_PULL_COST=5, CMTE_PULL_ANGRY=8, CMTE_PULL_STING=6, CMTE_NAME_COST=3, CMTE_NAME_WAVER=5, CMTE_NAME_GAIN=10, CMTE_NAME_LOSS=12, CMTE_FAC_RIPPLE=2, CMTE_PAID_FOR=4;
+const CMTE_HOLD_COST=2, CMTE_PULL_COST=5, CMTE_PULL_ANGRY=8, CMTE_PULL_STING=6, CMTE_NAME_COST=3, CMTE_NAME_WAVER=5, CMTE_NAME_GAIN=10, CMTE_WANT_GAIN=4, CMTE_NAME_LOSS=12, CMTE_WANT_LOSS=3, CMTE_FAC_RIPPLE=2, CMTE_PAID_FOR=4;
 function billCommittee(id){
   if(CMTE_RULES.has(id))return "rules";
   const s=sectionFor(id); return CMTE_IDS.find(c=>COMMITTEES[c].sec===s)||"labor"; }
@@ -27203,6 +27240,29 @@ function cmteSplit(pool){
 function cmteYours(T,c){ return cmteCanControl(T)&&(!T.alloc||T.alloc[c]==="gov"); }
 function cmteYears(m){ return Math.max(0,GAME.startYear+Math.floor(GAME.turn/4)-(m.yr||GAME.startYear)); }
 function cmteFit(m,c){ let b=0; for(const i of COMMITTEES[c].issues){ const v=m.v&&m.v[i]; if(v&&v.int>b)b=v.int; } return b; }
+/* CHAIR AMBITIONS. Most members want no gavel, an ambitious one wants one,
+   a few want two. The wish is fixed for the member: it leans toward the
+   committees on issues their district cares about most, Rules being the
+   pure power seat, and years served before the game began make one a
+   little likelier. A gavel they want earns more loyalty, and losing one
+   they wanted stings more. */
+const _cmteWantMemo=new Map();
+function cmteWants(k,m){
+  m=m||cmteRec(k); if(!m||m.ind||m.party==="ind"||!m.v)return [];
+  const key=k+"|"+m.n+"|"+(window.RUN_SEED||""); if(_cmteWantMemo.has(key))return _cmteWantMemo.get(key);
+  const r=caucusRng(k+"|"+m.n+"|gavel"), sen=Math.min(0.08,Math.max(0,GAME.startYear-(m.yr||GAME.startYear))*0.008), x=r();
+  const n=x<0.62-sen?0:x<0.91-sen/2?1:2;
+  const pool=CMTE_IDS.map(c=>({c, w:COMMITTEES[c].issues.length?1+(cmteFit(m,c)>=1?4:0):0.7})), out=[];
+  for(let i=0;i<n&&pool.length;i++){ let t=pool.reduce((s,p)=>s+p.w,0)*r(), j=0;
+    while(j<pool.length-1&&(t-=pool[j].w)>0)j++;
+    out.push(pool[j].c); pool.splice(j,1); }
+  out.sort((a,b)=>CMTE_IDS.indexOf(a)-CMTE_IDS.indexOf(b));
+  _cmteWantMemo.set(key,out); return out;
+}
+function cmteWantsIt(k,c,m){ return !!c&&cmteWants(k,m).includes(c); }
+/* The line under a member's name in their file: the gavels they want. */
+function cmteWantLine(k,m){ const w=cmteWants(k,m);
+  return `<div class="cm-wantl">${w.length?"Wants to chair: "+w.map(cmteName).join(", "):"No committee ambitions"}</div>`; }
 /* The gavels in one chamber, kept until their holder leaves, changes party
    or the chamber changes hands. An empty one goes to the most senior member
    of the majority not already holding one, weighted by interest. */
@@ -27231,7 +27291,7 @@ function cmteSeats(ch){
       for(const e of elig.values()){ if(used.has(e.k)||(strict&&!fits(e,c)))continue; const s=score(e); if(s>bs){ bs=s; b=e; } }
       if(b)return b; } return null; };
   if(!T.lead){ const e=best(e=>cmteYears(e.m)+rnd(e,"lead")*5,null); if(e){ T.lead={k:e.k, n:e.m.n}; used.add(e.k); } }
-  for(const c of CMTE_IDS)if(!T.ch[c]){ const e=best(e=>cmteYears(e.m)*0.6+cmteFit(e.m,c)*8+rnd(e,c)*5,c); if(e){ T.ch[c]={k:e.k, n:e.m.n}; used.add(e.k); } }
+  for(const c of CMTE_IDS)if(!T.ch[c]){ const e=best(e=>cmteYears(e.m)*0.6+(cmteWantsIt(e.k,c,e.m)?8:0)+rnd(e,c)*5,c); if(e){ T.ch[c]={k:e.k, n:e.m.n}; used.add(e.k); } }
   return T;
 }
 /* The gavels a coalition agreement gave each partner, by committee, less
@@ -27402,18 +27462,20 @@ function cmteNameChair(k,c){
   const cost=mood==="waver"?CMTE_NAME_WAVER:CMTE_NAME_COST;
   if(!window.SANDBOX&&GAME.capital<cost){ GAME.log.push("✗ Not enough capital to replace a chair"); render(); return; }
   GAME.capital=clamp(GAME.capital-cost,0,100);
-  const old=T.ch[c], om=old&&old.k!==k?cmteRec(old.k):null, oldWho=om?cmteWho(old.k):"";
+  const old=T.ch[c], om=old&&old.k!==k?cmteRec(old.k):null, lost=!!om&&cmteWantsIt(old.k,c,om), oldWho=om?cmteWho(old.k)+(lost?", who wanted it":""):"";
   let took="";
-  if(om){ cmteSting(om,CMTE_NAME_LOSS,"Lost the "+cmteName(c)+" gavel",true);
+  if(om){ cmteSting(om,CMTE_NAME_LOSS+(lost?CMTE_WANT_LOSS:0),"Lost the "+cmteName(c)+" gavel"+(lost?", a post they wanted":""),true);
     cmteRipple(old.k,om,-CMTE_FAC_RIPPLE,"Their ally lost the "+cmteName(c)+" gavel");
     if(cmteSide(om)==="ally"&&owedTo===om.party&&m.party!==om.party){
       C.gavelTaken=C.gavelTaken||{}; C.gavelTaken[c]=om.party; C.mood[om.party]=clamp(coalitionMood(om.party)-COAL_GAVEL_TAKE,0,100);
       took=" You took back a gavel your agreement gave "+prPartyWord(om.party)+": their trust in your government falls "+COAL_GAVEL_TAKE+"."; } }
   if(side==="ally"&&C&&C.gavelTaken&&C.gavelTaken[c]===m.party)delete C.gavelTaken[c];
   T.ch[c]={k, n:m.n, you:GAME.turn}; T.moved=GAME.turn;
-  cmteBoost(m,CMTE_NAME_GAIN,"You made them chair of "+cmteName(c),true);
+  const wants=cmteWantsIt(k,c,m);
+  cmteBoost(m,CMTE_NAME_GAIN+(wants?CMTE_WANT_GAIN:0),"You made them chair of "+cmteName(c)+(wants?", a post they wanted":""),true);
   const fn=cmteRipple(k,m,CMTE_FAC_RIPPLE,"Their ally got the "+cmteName(c)+" gavel");
   GAME.log.push(ico('gavel')+" "+cmteWho(k)+" now chairs the "+(prOn()?"":chamberWord(ch)+" ")+cmteName(c)+" Committee"+(oldWho?", replacing "+oldWho:"")+"."
+    +(wants?" It is the gavel they wanted, so they are especially grateful.":"")
     +(fn?" The "+cmteFacWord(m)+" faction is pleased.":"")+took);
   if(!prOn())caucusControlCalc();
   window._cmPick=null;
@@ -27446,7 +27508,7 @@ function cmteBoardHTML(ch){
     <div class="cm-note cmb-note"><b>Disloyal chairs.</b> A wavering chair of yours sits on your bills for a quarter (◈${CMTE_HOLD_COST} moves one now). An angry one buries them until the ${lt} pulls them out (◈${CMTE_PULL_COST}), which angers the chair further.${pr?" A partner's chair does the same as their party's trust in your government falls.":""}</div>`;
   if(split)h+=`<div class="cm-note cmb-note">Your government has no majority, so the gavels are shared out by seats: ${share?share+" of the eight committees are yours to fill":"none of the eight committees is yours"}, and the rest belong to the parties outside it. The Senate President comes from the largest party, ${prPartyWord(T.party)}.</div>`;
   if(ctl){
-    h+=`<div class="cm-note cmb-note">${split?"In your share, replacing":pr?"Your government holds the "+cw+" gavels. Replacing":"Your party holds the "+cw+" gavels. Replacing"} a chair costs ◈${CMTE_NAME_COST} (◈${CMTE_NAME_WAVER} while the ${lt} wavers), one change a quarter${pr?"":" in each chamber"}. The new chair gains ${CMTE_NAME_GAIN} loyalty at once and their faction ${CMTE_FAC_RIPPLE} each; the chair who loses it drops ${CMTE_NAME_LOSS} and their faction ${CMTE_FAC_RIPPLE} each. A chair you appointed hears your bills even while wavering.</div>`;
+    h+=`<div class="cm-note cmb-note">${split?"In your share, replacing":pr?"Your government holds the "+cw+" gavels. Replacing":"Your party holds the "+cw+" gavels. Replacing"} a chair costs ◈${CMTE_NAME_COST} (◈${CMTE_NAME_WAVER} while the ${lt} wavers), one change a quarter${pr?"":" in each chamber"}. The new chair gains ${CMTE_NAME_GAIN} loyalty at once (${CMTE_NAME_GAIN+CMTE_WANT_GAIN} if it is a gavel they want) and their faction ${CMTE_FAC_RIPPLE} each; the chair who loses it drops ${CMTE_NAME_LOSS} (${CMTE_NAME_LOSS+CMTE_WANT_LOSS} if they wanted it) and their faction ${CMTE_FAC_RIPPLE} each. A chair you appointed hears your bills even while wavering.</div>`;
     if(mood==="angry")h+=`<div class="cm-note cmb-warn">${cmteWho(T.lead.k)}, the ${lt}, is angry with you and will not hand out gavels at your request.</div>`;
     else if(moved)h+=`<div class="cm-note cmb-warn">A chair has been replaced in the ${cw} this quarter. You can replace another next quarter.</div>`;
   } else {
@@ -27459,6 +27521,7 @@ function cmteBoardHTML(ch){
     const side=cmteSide(m), sn=!isLead&&(side==="mine"||side==="ally")?cmteStance(m,side,r):null, ow=c&&cmteOwedTo(c);
     const tags=[pty(r.k,m)];
     if(!isLead&&r.you!=null)tags.push("appointed by you");
+    if(!isLead&&cmteWantsIt(r.k,c,m))tags.push("wanted this gavel");
     if(ow&&m.party===ow)tags.push("coalition gavel");
     let st="";
     if(isLead&&ctl&&side==="mine")st=`<span class="cmb-st ${mood==="ok"?"hear":mood==="waver"?"hold":"bury"}">${mood==="ok"?"Names chairs at your request":mood==="waver"?"Wavering: a gavel costs ◈"+CMTE_NAME_WAVER:"Angry: names no chairs for you"}</span>`;
@@ -27477,15 +27540,15 @@ function cmteBoardHTML(ch){
   return h;
 }
 /* The picker under a committee's row: your members without a post, the ones
-   who care most about its issues first, and a partner's members for a gavel
-   the agreement gave that partner. */
+   who want this gavel first (tagged, since it earns more loyalty from them),
+   then by loyalty, and a partner's members for a gavel the agreement gave
+   that partner. */
 function cmtePickHTML(ch,c,T,roles,cost,cur){
   const ow=cmteOwedTo(c);
   const cands=cmtePool(ch).filter(e=>!roles[e.k]&&(e.side==="mine"||(ow&&e.party===ow)))
-    .sort((a,b)=>(cmteFit(b.m,c)-cmteFit(a.m,c))||(b.m.L-a.m.L));
-  const top=cands.length?cmteFit(cands[0].m,c):0;
+    .sort((a,b)=>(cmteWantsIt(b.k,c,b.m)-cmteWantsIt(a.k,c,a.m))||(b.m.L-a.m.L));
   const word=e=>prOn()?(e.side==="ally"?prPartyWord(e.party)+", ":""):caucusCode(e.k)+", ";
-  const opts=cands.map(e=>`<option value="${e.k}">${e.m.n} (${word(e)}loyalty ${Math.round(e.m.L)})${top>0&&cmteFit(e.m,c)===top?" · cares most about its issues":""}</option>`).join("");
+  const opts=cands.map(e=>`<option value="${e.k}">${e.m.n} (${word(e)}loyalty ${Math.round(e.m.L)})${cmteWantsIt(e.k,c,e.m)?" · wants this gavel, +"+CMTE_WANT_GAIN+" loyalty":""}</option>`).join("");
   let warn="";
   if(cur&&ow&&cur.party===ow)warn=`<div class="cm-note cmb-warn">Your agreement gave this gavel to ${prPartyWord(ow)}. Giving the chair to one of your own breaks that promise: their trust in your government falls ${COAL_GAVEL_TAKE} at once, and the broken term keeps weighing on it until you give the gavel back.</div>`;
   else if(ow&&(!cur||cur.party!==ow))warn=`<div class="cm-note">You took this gavel back from ${prPartyWord(ow)}. Giving the chair to one of their members keeps the promise again.</div>`;
@@ -27753,7 +27816,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="17.4";
+const GAME_VERSION="17.6";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -27882,6 +27945,8 @@ const VERSION_HISTORY=[
   ["17.2","December 22, 2026","The Committees panel says Replace chair rather than Pass the gavel, and the picker's button says Make chair. The notes around it speak of replacing a chair as well."],
   ["17.3","December 22, 2026","The chair picker lists your members by loyalty alone and no longer tags who cares most about a committee's issues, since that never changed how a chair treats your bills."],
   ["17.4","December 22, 2026","The chair picker again puts the members who care most about a committee's issues first and tags them, the same leaning the game uses when it fills an empty chair itself."],
+  ["17.5","December 22, 2026","Chair ambitions: most legislators want no gavel, ambitious ones want one, a few want two, and each member's file says which. Giving someone a gavel they want earns 4 more loyalty, taking one from a chair who wanted it costs 3 more, and the picker lists the members who want that gavel first. Empty chairs go more often to members who want them. This replaces the tag for who cares most about a committee's issues."],
+  ["17.6","December 22, 2026","An order you sign on the Executive Orders page stays where it was, marked Active, and moves into In force when you next open the page. A card after signing sets out what the order does, whom it pleases and angers, how your legislators took it and how exposed it is in court."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -28500,7 +28565,7 @@ function prMemberCard(m){
   const P=GAME.pr, mineP=prMyParty(), mine=m.party===mineP, rank=(P.lists[m.party]||[]).indexOf(m.id)+1, seats=(GAME.legis.prCounts||{})[m.party]||0;
   const parts=m.party==="ind"?[["Expelled: sits as an independent",0]]:prTargetParts(m), T=m.party==="ind"?m.L:prTarget(m);
   const isLeader=!mine&&m.party!=="ind"&&rank===1;
-  let h=`<div class="cmem"><div class="cm-top"><span class="cm-code">${m.party==="ind"?"IND":"#"+rank}</span><div class="cm-topt"><div class="cm-h">${prTitle(m)}</div>${cmteRoleLine(m.id)}
+  let h=`<div class="cmem"><div class="cm-top"><span class="cm-code">${m.party==="ind"?"IND":"#"+rank}</span><div class="cm-topt"><div class="cm-h">${prTitle(m)}</div>${cmteRoleLine(m.id)}${cmteWantLine(m.id,m)}
     <div class="cm-sub">${m.party==="ind"?"Independent":prPartyWord(m.party)+(mine?", your party":coalitionPartners().includes(m.party)?", in your government":"")} · list #${rank||"–"} of ${seats} seated · ${prFlank(m.wing||0)} · serving since ${m.yr||"?"}</div></div></div>
     <div class="cf-bar">${mine?"Loyalty to you":"Loyalty to their party"} ${Math.round(m.L)} ${caucusMeter(m.L,caucusColor({p:mine?"mine":"opp",L:m.L}))} <span class="cm-to">trending toward ${Math.round(T)}</span></div>
     <div class="cm-parts">${parts.map((p,i)=>`<span>${p[0]}<b class="${i&&p[1]>0.5?"up":p[1]<-0.5?"dn":""}">${i?(p[1]>0?"+":"")+Math.round(p[1]):Math.round(p[1])}</b></span>`).join("")}</div>`;
@@ -29018,7 +29083,7 @@ function renderCaucus(){
       <li><b>Stand down</b> (◈${STAND_COST}, once a cycle per seat): your party fields nobody there, and they are ${STAND_PULL} less loyal to their leadership until the election; your members lose 1.</li>
       <li><b>Back them in their primary</b> (◈1 at a time): if their leadership challenges a member below ${OPP_PRIM_AT}, each ◈ cuts the challenger's odds, and they warm to you.</li>
     </ul>
-    <p><b>Committees.</b> Every new law, repeal and referral goes to one of eight committees in each chamber. The party holding a chamber holds its gavels: the Speaker or Senate President and the chairs, picked by seniority and interest. A loyal chair of your party hears your bills. A wavering one sits on a bill for a quarter (◈${CMTE_HOLD_COST} moves it now). An angry one buries it, and your Speaker can pull it out for ◈${CMTE_PULL_COST}, costing the chair ${CMTE_PULL_STING} loyalty. A chair of the other party hears a bill no colder to them than to the rest of their caucus, sits on one a little colder, and buries the rest unless you deal with them (◈4 to ◈9). Where your party holds the gavels, ask for one for a member (◈${CMTE_NAME_COST}): they gain ${CMTE_NAME_GAIN} loyalty and the chair they replace loses ${CMTE_NAME_LOSS}.</p>
+    <p><b>Committees.</b> Every new law, repeal and referral goes to one of eight committees in each chamber. The party holding a chamber holds its gavels: the Speaker or Senate President and the chairs, picked by seniority and by who wants the gavel. A loyal chair of your party hears your bills. A wavering one sits on a bill for a quarter (◈${CMTE_HOLD_COST} moves it now). An angry one buries it, and your Speaker can pull it out for ◈${CMTE_PULL_COST}, costing the chair ${CMTE_PULL_STING} loyalty. A chair of the other party hears a bill no colder to them than to the rest of their caucus, sits on one a little colder, and buries the rest unless you deal with them (◈4 to ◈9). Where your party holds the gavels, ask for one for a member (◈${CMTE_NAME_COST}): they gain ${CMTE_NAME_GAIN} loyalty, ${CMTE_WANT_GAIN} more if it is a gavel they want, and the chair they replace loses ${CMTE_NAME_LOSS}, ${CMTE_WANT_LOSS} more if they wanted it. Most members want no gavel, an ambitious one wants one and a few want two; their file says which.</p>
   </div></details>`;
   { const ni=Object.keys(C.m).filter(k=>C.m[k].ind).length;
     // seats by chamber, for each side
@@ -29904,7 +29969,7 @@ function caucusMemberCard(k){
   const T=caucusTarget(m,k), parts=caucusTargetParts(m,k);
   const mk=row?caucusMakeup(row,4):[];
   let h=`<div class="cmem">
-    <div class="cm-top"><span class="cm-code">${caucusCode(k)}</span><div class="cm-topt"><div class="cm-h">${caucusTitle(k)}</div>${cmteRoleLine(k)}</div>${caucusLocator(k)}</div>
+    <div class="cm-top"><span class="cm-code">${caucusCode(k)}</span><div class="cm-topt"><div class="cm-h">${caucusTitle(k)}</div>${cmteRoleLine(k)}${cmteWantLine(k,m)}</div>${caucusLocator(k)}</div>
     <div class="cm-sub">${caucusPlace(m.ch,m.id)} · ${party}${mine?" (your party)":""} · in office since ${m.yr||"?"} · district lean ${Math.round(lean)}% progressive${k[0]==="s"?" · "+caucusSenateUp(k):""}${caucusRetireNote(k)?` · <b class="cm-ret">${caucusRetireNote(k)}</b>`:""}</div>
     <div class="cf-bar">${mine?"Loyalty":"Loyalty to the "+oppPartyPlural()} ${Math.round(m.L)} ${caucusMeter(m.L,caucusColor(m))} <span class="cm-to">trending toward ${Math.round(T)}</span></div>
     <div class="cm-parts">${parts.map(p=>`<span>${p[0]}<b class="${p[1]>0.5&&p!==parts[0]?"up":p[1]<-0.5?"dn":""}">${p===parts[0]?Math.round(p[1]):(p[1]>0?"+":"")+Math.round(p[1])}</b></span>`).join("")}</div>`;
@@ -35995,7 +36060,7 @@ function renderDetail(){
     const bb=document.getElementById("eoBack");
     if(bb)bb.addEventListener('click',()=>{currentView="execorders";detailKey=null;render();});
     main.querySelectorAll('[data-eosign]').forEach(el=>el.addEventListener('click',e=>{
-      if(signExecOrder(e.currentTarget.dataset.eosign))renderInPlace();
+      const res=signExecOrder(e.currentTarget.dataset.eosign); if(res){ renderInPlace(); showEoSigned(res); }
     }));
     main.querySelectorAll('[data-eorescind]').forEach(el=>el.addEventListener('click',e=>{
       rescindExecOrder(e.currentTarget.dataset.eorescind); renderInPlace();
@@ -39190,17 +39255,20 @@ function renderExecOrders(){
   h+=`<div class="eo-cols"><div class="eo-col eo-col-std">`;
   h+=`<div class="eo-sec">Standing orders</div>`
     +`<div class="eo-note">A standing order directs your own agencies and stays in force until you rescind it or a court strikes it down. A suit can only be brought in the first ${EO_CHALLENGE_WINDOW} quarters; after that it is settled in practice.</div>`;
-  const stdLive=std.filter(eoLive);
+  // an order signed on this visit keeps its place, so the card you just
+  // signed stays under your hand; it joins In force when you come back
+  const held=new Set(window._eoHold||[]), up=id=>eoLive(id)&&!held.has(id);
+  const stdLive=std.filter(up);
   if(stdLive.length)h+=`<div class="eo-area">In force</div>`+stdLive.map(eoCardHTML).join("");
   for(const [ak,al] of EO_AREAS){
-    const inArea=std.filter(id=>!eoLive(id)&&(EXEC_ORDERS[id].area||"budget")===ak);
+    const inArea=std.filter(id=>!up(id)&&(EXEC_ORDERS[id].area||"budget")===ak);
     if(!inArea.length)continue;
     h+=`<div class="eo-area">${al}</div>`+inArea.map(eoCardHTML).join("");
   }
   h+=`</div><div class="eo-col eo-col-emg">`;
   h+=`<div class="eo-sec">Emergency declarations</div>`
     +`<div class="eo-note">An emergency declaration uses powers Oregon's emergency statutes give you only for a set period. It acts faster than a standing order, and it lapses unless you renew it. Each renewal costs half the base price more and is easier to challenge, because it is harder to argue that something is still an emergency, and a renewal is a new declaration, so it can be sued over again.</div>`;
-  const emgLive=emg.filter(eoLive), emgFree=emg.filter(id=>!eoLive(id));
+  const emgLive=emg.filter(up), emgFree=emg.filter(id=>!up(id));
   if(emgLive.length)h+=`<div class="eo-area">In force</div>`+emgLive.map(eoCardHTML).join("");
   if(emgFree.length)h+=`<div class="eo-area">Available</div>`+emgFree.map(eoCardHTML).join("");
   h+=`</div></div>`;
@@ -39209,7 +39277,8 @@ function renderExecOrders(){
     e.preventDefault(); detailKey="eo_"+e.currentTarget.dataset.eoopen; currentView="detail"; render();
   }));
   main.querySelectorAll('[data-eosign]').forEach(el=>el.addEventListener('click',e=>{
-    if(signExecOrder(e.currentTarget.dataset.eosign))renderInPlace();
+    const res=signExecOrder(e.currentTarget.dataset.eosign);
+    if(res){ (window._eoHold=window._eoHold||[]).push(res.id); renderInPlace(); showEoSigned(res); }
   }));
   main.querySelectorAll('[data-eorenew]').forEach(el=>el.addEventListener('click',e=>{
     if(renewExecOrder(e.currentTarget.dataset.eorenew))renderInPlace();
@@ -40425,6 +40494,7 @@ function render(){
   // one of those was the jarring jump to the top of the screen.
   const navKey=currentView+(currentView==="detail"?"|"+detailKey:"");
   if(navKey!==_lastNavKey){
+    window._eoHold=null;   // orders signed on the last visit sort into In force
     if(main)main.scrollTop=0;
     window.scrollTo(0,0);
   }
