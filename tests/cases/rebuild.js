@@ -24,8 +24,20 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(scenLawsHTML("deficit")==="","a scenario without laws of its own lists some");
   ["cascadiaAuthority","rebuildBonds"].forEach(function(id){ detailKey="p_"+id; currentView="detail"; render(); ok(/Cascadia/.test(document.getElementById("main").textContent),"the page for "+id+" does not render"); });
   currentView="board"; detailKey=null; render();
+  ok(!CATALOG.cascadiaPrep&&/Retrofits take years/.test(sp),"the Preparedness Act is still on offer after the Big One");
+  GAME.capital=50; GAME.mandateShock=0;
   GAME.turn=0; rollEvents(); GAME.turn=1; rollEvents();
   var R=GAME.rebuild;
+  // extraordinary politics: capital, a lift to the mandate, and an opposition ready to work with you
+  ok(GAME.activeSituations.quakeRally&&eventLength(SITUATIONS.quakeRally)===RALLY_LEN&&rallyStrength()===1&&GAME.capital>50&&GAME.mandateShock>0,"the quake does not bring extraordinary politics: capital "+GAME.capital+" mandate "+GAME.mandateShock);
+  ok(rallyCapital()===RALLY_CAP&&near(rallyEase("rebuildBonds"),RALLY_EASE)&&near(rallyEase("taxCut"),RALLY_EASE*RALLY_EASE_OTHER)&&rallyEase("taxCut")>0,"the rally does not pay capital or ease the floor");
+  ok(walkoutTrigger("right")===false&&walkoutTrigger("left")===false,"a caucus can walk out during extraordinary politics");
+  var oppIncl=function(id){ var w=whipCount(id,"enact",1,0,true), s=0; [w.house,w.senate].forEach(function(C){ C.members.forEach(function(m){ if(!m.mine)s+=m.incl; }); }); return s; };
+  var withR=oppIncl("cascadiaAuthority"); GAME.activeSituations.quakeRally=false; var noR=oppIncl("cascadiaAuthority"); GAME.activeSituations.quakeRally=true;
+  ok(withR>noR+10,"the opposition is no readier to vote for a rebuilding law: "+withR.toFixed(1)+" against "+noR.toFixed(1));
+  var oq=GAME.situationAge.quakeRally; GAME.situationAge.quakeRally=4; ok(near(rallyStrength(),0.625,0.001),"the rally does not fade: "+rallyStrength()); GAME.situationAge.quakeRally=oq;
+  ok(sitTag(SITUATIONS.quakeRally)==="Rally"&&/opposition votes with you/.test(sitCardLine("quakeRally")),"the rally is not labeled as one");
+  GAME.rebuild.powers=true; ok(near(rbPowersX(),1.12),"emergency powers do not speed the rebuild"); GAME.rebuild.powers=false;
   ok(R&&R.homes===0&&R.bridges===0&&R.pace==="steady"&&rbDisplaced()===180000&&GAME.quakeTurn===1&&R.t0===1,"the rebuild does not start with the quake: "+JSON.stringify(R));
   rollScenarioBeats(); ok(R.homes===0,"the rebuild counts the quarter the quake struck");
   ok(near(spendingByArea().rebuild,1.5)&&rbFedMatch()===0,"the steady pace is not $1.5B a year before the declaration: "+spendingByArea().rebuild);
@@ -72,18 +84,23 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // the four cards: on a schedule, in order, never on a roll
   ok(RB_CARDS.every(function(c){ return DILEMMAS[c[0]]&&DILEMMAS[c[0]].influence()<0&&DILEMMAS[c[0]].once; }),"a rebuild card can come up on a roll");
   GAME.dilemmaDone={}; GAME.pendingDilemma=null; GAME.lastDilemmaTurn=1;
-  GAME.turn=2; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbShelter"&&/Oregonians lost their homes/.test(DILEMMAS.rbShelter.text()),"the shelter question does not come the quarter after the quake: "+GAME.pendingDilemma);
-  var h0=R.mods.homes; resolveDilemma(1); shut(); ok(near(GAME.rebuild.mods.homes,h0*1.15,0.001),"repairing homes in place does not speed homes");
+  GAME.turn=2; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbPowers"&&/powers no Oregon governor has held/.test(DILEMMAS.rbPowers.text()),"the emergency powers question does not come the quarter after the quake: "+GAME.pendingDilemma);
+  var rl=eventLength(SITUATIONS.quakeRally); resolveDilemma(1); shut(); ok(eventLength(SITUATIONS.quakeRally)===rl+4&&!GAME.rebuild.powers,"a joint recovery committee does not lengthen extraordinary politics");
   GAME.pendingDilemma=null; maybeFireDilemma(); ok(!GAME.pendingDilemma,"a second card comes in the same quarter: "+GAME.pendingDilemma);
-  GAME.turn=3; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbGouging","the price question does not come next: "+GAME.pendingDilemma);
+  GAME.turn=3; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbShelter"&&/Oregonians lost their homes/.test(DILEMMAS.rbShelter.text()),"the shelter question does not come next: "+GAME.pendingDilemma);
+  var h0=R.mods.homes; resolveDilemma(1); shut(); ok(near(GAME.rebuild.mods.homes,h0*1.15,0.001),"repairing homes in place does not speed homes");
+  GAME.pendingDilemma=null; GAME.turn=4; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbGouging","the price question does not come next: "+GAME.pendingDilemma);
   resolveDilemma(1); shut(); ok(near(rbCostX(),1.3)&&near(rbSpend(),1.95),"letting prices find their level does not raise the line: "+rbSpend());
-  GAME.turn=8; ok(rbCostX()===1,"the price surcharge does not end after four quarters"); GAME.turn=3;
-  GAME.pendingDilemma=null; GAME.turn=4; maybeFireDilemma(); ok(!GAME.pendingDilemma||!/^rb/.test(GAME.pendingDilemma),"the code question comes early");
-  GAME.pendingDilemma=null; GAME.turn=5; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbCode","the code question does not come four quarters on: "+GAME.pendingDilemma);
+  GAME.turn=9; ok(rbCostX()===1,"the price surcharge does not end after four quarters"); GAME.turn=4;
+  GAME.pendingDilemma=null; GAME.turn=5; maybeFireDilemma(); ok(!GAME.pendingDilemma||!/^rb/.test(GAME.pendingDilemma),"the code question comes early");
+  GAME.pendingDilemma=null; GAME.turn=6; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbCode","the code question does not come five quarters on: "+GAME.pendingDilemma);
   var b0=GAME.rebuild.mods.bridges; resolveDilemma(1); shut(); ok(near(GAME.rebuild.mods.bridges,b0*1.1,0.001),"fast-tracking does not speed the bridges");
-  GAME.pendingDilemma=null; GAME.turn=7; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbRetreat","the coast question does not come six quarters on: "+GAME.pendingDilemma);
+  GAME.pendingDilemma=null; GAME.turn=8; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbRetreat","the coast question does not come seven quarters on: "+GAME.pendingDilemma);
   var cg=countyGrudge("Clatsop"); resolveDilemma(0); shut(); ok(countyGrudge("Clatsop")<cg-5,"buying out the tsunami zone does not anger the coast");
-  GAME.pendingDilemma=null; GAME.turn=9; maybeFireDilemma(); ok(!GAME.pendingDilemma||!/^rb/.test(GAME.pendingDilemma),"a rebuild card comes twice");
+  GAME.pendingDilemma=null; GAME.turn=10; maybeFireDilemma(); ok(!GAME.pendingDilemma||!/^rb/.test(GAME.pendingDilemma),"a rebuild card comes twice");
+  // taking the powers instead: faster while the emergency lasts, and the goodwill runs out sooner
+  GAME.rallyLen=RALLY_LEN; GAME.situationAge.quakeRally=1; var rl2=eventLength(SITUATIONS.quakeRally); DILEMMAS.rbPowers.options[0].apply();
+  ok(GAME.rebuild.powers===true&&eventLength(SITUATIONS.quakeRally)===rl2-3,"taking emergency powers does not shorten extraordinary politics");
   GAME.pendingDilemma=null;
   // a save keeps it
   saveGame(); var sv=saveSlotRead(GAME.saveSlot||1);
@@ -92,10 +109,11 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.scenario=""; scenLaws();
   ok(CATALOG.highSpeedRail&&CATALOG.jordanCoveLNG&&!CATALOG.cascadiaAuthority&&POLICIES.cascadiaAuthority,"a regular game does not get its laws back: "+[!!CATALOG.highSpeedRail,!!CATALOG.jordanCoveLNG,!!CATALOG.cascadiaAuthority].join(" "));
   GAME.scenario="bigOne"; scenLaws(); ok(!CATALOG.highSpeedRail&&!CATALOG.cascadiaAuthority&&!CATALOG.rebuildBonds&&POLICIES.rebuildBonds,"going back to the scenario does not take them off again");
-  // the regular game's quake is left as it was
+  // the regular game's quake is left as it was, with no rally
+  
   GAME.scenario=""; GAME.rebuild=null; GAME.activeSituations={}; GAME.situationAge={}; GAME.turn=1;
   startSituation("cascadiaQuake");
-  ok(!GAME.rebuild&&eventLength(SITUATIONS.cascadiaQuake)===10&&rbSpend()===0&&rbDeskHTML()===""&&rbElectionHTML()===""&&!DILEMMAS.rbShelter.text(),"the regular game's quake has a rebuild");
+  ok(!GAME.rebuild&&eventLength(SITUATIONS.cascadiaQuake)===10&&rbSpend()===0&&rbDeskHTML()===""&&rbElectionHTML()===""&&!DILEMMAS.rbShelter.text()&&!GAME.activeSituations.quakeRally&&rallyStrength()===0,"the regular game's quake has a rebuild or a rally");
   GAME.situationAge.cascadiaQuake=8; ok(near(sitSeverity("cascadiaQuake"),situationDecay("cascadiaQuake"),0.0001)&&sitSeverity("cascadiaQuake")<0.8,"the regular game's quake no longer eases with time");
   // a save resumed into a page that was built as a regular game settles its own laws
   localStorage.setItem("sc_scenario","bigOne"); bootWorld("liberal");

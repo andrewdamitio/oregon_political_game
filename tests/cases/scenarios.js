@@ -131,6 +131,8 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // events roll as a quarter ends, before the turn advances: turn 0 is the first quarter ending
   // the Preparedness Act: the quick part counts at once, the retrofits build over two years, a cut lands at once
   ok(GAME.prepBuilt===0&&!POLICIES.cascadiaPrep&&sitMitigation("cascadiaQuake")===1,"a new game starts with Cascadia protection: "+GAME.prepBuilt);
+  ok(!CATALOG.cascadiaPrep&&_scenLawStash.cascadiaPrep,"the Preparedness Act is on offer in After the Big One");
+  CATALOG.cascadiaPrep=_scenLawStash.cascadiaPrep; delete _scenLawStash.cascadiaPrep;   // (borrowed back to test how it builds)
   _applyEnact("cascadiaPrep"); POLICIES.cascadiaPrep.value=1;
   var m0=sitMitigation("cascadiaQuake"); tickCascadiaPrep(); var m1=sitMitigation("cascadiaQuake");
   for(var q=0;q<8;q++)tickCascadiaPrep(); var m9=sitMitigation("cascadiaQuake");
