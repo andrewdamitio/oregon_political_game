@@ -34,7 +34,7 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
     // Load lists slot 1 and an empty slot 2 you can start in
     ok(shown()&&!box("load").disabled&&!$("#titleHello").hidden,"the title screen does not welcome a returning player");
     box("load").click();
-    ok(panel().querySelectorAll("[data-rslot]").length===1&&/Empty/.test(panel().textContent)&&/Term 1/.test(panel().textContent),"Load does not show one save and one empty slot");
+    ok(panel().querySelectorAll("[data-rslot]").length===1&&/Empty/.test(panel().textContent)&&/term 1/i.test(panel().textContent),"Load does not show one save and one empty slot");
     ok(panel().querySelector('[data-rnew="2"]')&&panel().querySelector('[data-rscen="2"]'),"the empty slot cannot be chosen");
     panel().querySelector('[data-rscen="2"]').click();
     var pg=$("#titlePage"); ok(!pg.hidden&&/slot 2/.test(pg.textContent)&&pg.querySelectorAll("[data-tscen]").length===Object.keys(SCENARIOS).length,"a scenario for the empty slot does not open the scenarios");

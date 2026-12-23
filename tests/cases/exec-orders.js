@@ -48,7 +48,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
 
   // --- signing on the page: the card keeps its place, a card says what you signed, and it sorts into In force next visit
   hide(); GAME.capital=80; currentView="execorders"; detailKey=null; render();
-  var areaOf=function(id){ var b=document.querySelector('.eo-card [data-eosign="'+id+'"],.eo-card [data-eoopen="'+id+'"].fcard-btn,.eo-card [data-eorenew="'+id+'"]'), c=b&&b.closest(".eo-card"), p=c&&c.previousElementSibling;
+  var areaOf=function(id){ var b=document.querySelector('.eo-card [data-eosign="'+id+'"],.eo-card .eo-on[data-eoopen="'+id+'"],.eo-card [data-eorenew="'+id+'"]'), c=b&&b.closest(".eo-card"), p=c&&c.previousElementSibling;
     while(p&&!p.classList.contains("eo-area"))p=p.previousElementSibling; return p?p.textContent:null; };
   var sid=["eoFentanyl","eoDetainers"].filter(function(id){ return !eoLive(id)&&!eoConflict(id); })[0]||Object.keys(EXEC_ORDERS).filter(function(id){ return !EXEC_ORDERS[id].emergency&&!eoLive(id)&&!eoConflict(id)&&EO_ISSUES[id]; })[0];
   var area0=areaOf(sid), btn=document.querySelector('[data-eosign="'+sid+'"]');
@@ -59,7 +59,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
     ok(!md.classList.contains("hidden")&&/Executive order signed/.test(cd.textContent)&&cd.textContent.indexOf(EXEC_ORDERS[sid].name)>=0,"no signing card: "+cd.textContent.slice(0,80));
     ok(/Your legislators/.test(cd.textContent)&&/resent it|warm to it|feels strongly/.test(cd.textContent)&&/In court/.test(cd.textContent)&&/Cost◈/.test(cd.textContent.replace(/\s+/g,"")),"the signing card misses a row: "+cd.textContent.replace(/\s+/g," ").slice(0,300));
     ok(areaOf(sid)===area0,"the signed card jumped from "+area0+" to "+areaOf(sid));
-    var cardEl=document.querySelector('.eo-card [data-eoopen="'+sid+'"].fcard-btn'); ok(cardEl&&/Active/.test(cardEl.textContent)&&cardEl.closest(".eo-card").classList.contains("live"),"the signed card does not show Active in place");
+    var cardEl=document.querySelector('.eo-card .eo-on[data-eoopen="'+sid+'"]'); ok(cardEl&&/Active/.test(cardEl.textContent)&&cardEl.closest(".eo-card").classList.contains("live"),"the signed card does not show Active in place");
     document.getElementById("eoEventOk").click(); ok(md.classList.contains("hidden")&&areaOf(sid)===area0,"Continue moved the card or left the card open");
     currentView="dashboard"; render(); currentView="execorders"; render();
     ok(areaOf(sid)==="In force","after leaving and coming back the order sits in "+areaOf(sid)); }
