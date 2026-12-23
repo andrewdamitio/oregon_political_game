@@ -20,15 +20,13 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   currentView="policies"; detailKey=null; GAME.polSearch=""; GAME.openPolSections={}; for(var sk in SECTIONS)GAME.openPolSections[sk]=true; render();
   var mt=document.getElementById("main").textContent;
   ok(/Only in After the Big One/.test(mt)&&/Cascadia Rebuilding Authority/.test(mt)&&!/High Speed Rail/.test(mt),"New Policies does not show the scenario laws, or shows the ones taken off: "+[/Only in After/.test(mt),/Cascadia Rebuilding Authority/.test(mt),/High Speed Rail/.test(mt),mt.length].join(" "));
-  var sp=scenPageHTML("bigOne"); ok(/Laws only in this scenario/.test(sp)&&/Cascadia Recovery Bonds/.test(sp)&&/Laws not on offer/.test(sp)&&/High Speed Rail/.test(sp)&&/tsunami zone/.test(sp),"the scenario page does not list its laws");
-  ok(scenLawsHTML("deficit")==="","a scenario without laws of its own lists some");
+  var sp=scenPageHTML("bigOne"); ok(!/Laws only in this scenario/.test(sp)&&!/Crises left out/.test(sp)&&/taking their taxes with them/.test(sp),"the scenario page lists what it adds and leaves out, or does not describe the scenario");
   ["cascadiaAuthority","rebuildBonds"].forEach(function(id){ detailKey="p_"+id; currentView="detail"; render(); ok(/Cascadia/.test(document.getElementById("main").textContent),"the page for "+id+" does not render"); });
   currentView="board"; detailKey=null; render();
-  ok(!CATALOG.cascadiaPrep&&/Retrofits take years/.test(sp),"the Preparedness Act is still on offer after the Big One");
+  ok(!CATALOG.cascadiaPrep,"the Preparedness Act is still on offer after the Big One");
   // the quake is the crisis: the distractions are left out, and cannot begin
   ok(!GAME.activeSituations.nonprofitComplex&&!GAME.activeSituations.addictionCrisis&&!GAME.activeSituations.doomLoop&&!GAME.activeSituations.oregonBrand&&GAME.activeSituations.homelessEmergency&&GAME.activeSituations.housingShortage,"After the Big One starts with the crises it leaves out: "+Object.keys(GAME.activeSituations).join(","));
   startSituation("doomLoop"); startSituation("nonprofitComplex"); ok(!GAME.activeSituations.doomLoop&&!GAME.activeSituations.nonprofitComplex,"a crisis left out can still begin");
-  ok(/Crises left out/.test(sp)&&/Nonprofit Industrial Complex/.test(sp)&&/calmer year/.test(sp),"the scenario page does not list the crises left out");
   // and the quake is worse, to make up for them
   ok(quakeScenX()===QUAKE_BIGONE_X&&QUAKE_BIGONE_X>1&&near(sitMitigation("cascadiaQuake"),QUAKE_BIGONE_X),"After the Big One's quake is no worse than the regular game's");
   var hm0=honeymoonLift(); ok(hm0>0,"a new governor has no honeymoon before the quake");
@@ -55,7 +53,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(near(spendingByArea().rebuild,1.5)&&rbFedMatch()===0,"the steady pace is not $1.5B a year before the declaration: "+spendingByArea().rebuild);
   // the quarter after: the declaration, and the first quarter of rebuilding
   GAME.turn=2; rollScenarioBeats();
-  ok(GAME.activeSituations.fedDisasterAid&&near(R.homes,5)&&near(R.bridges,7.5)&&near(R.hospitals,8),"the first quarter of rebuilding: "+JSON.stringify(R));
+  ok(GAME.activeSituations.fedDisasterAid&&near(R.homes,5*rbSeasonX(2),0.06)&&near(R.bridges,7.5*rbSeasonX(2),0.06)&&near(R.hospitals,8*rbSeasonX(2),0.06),"the first quarter of rebuilding: "+JSON.stringify(R));
   var allS=function(){ return [GAME.lastDilemmaResult].concat(GAME.splashNext||[]).filter(Boolean); };
   var aidS=allS().filter(function(r){ return r.title==="Federal Disaster Declaration"; })[0];
   var aidB=aidS&&aidS.fx.filter(function(x){ return x.kind==="b"; });
@@ -66,7 +64,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   document.getElementById("splashOk").click(); ok(GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="Next one","a waiting splash does not come next");
   document.getElementById("splashOk").click(); ok(!GAME.lastDilemmaResult,"the splash queue does not empty"); shut();
   ok(near(rbFedMatch(),0.75)&&near(revenueBySource().fedDisasterAid,FED_AID_SHARE*quakeBudgetCost()*clamp(GAME.fedIndex,0.6,1.1)+0.75),"Washington does not pay half of the rebuild: "+rbFedMatch());
-  rbSetPace("allOut"); ok(near(spendingByArea().rebuild,3,0.25)&&near(rbFedMatch(),1.5)&&near(rbStep("homes"),8),"the all-out pace is not $3B a year at 1.6 times the speed: "+[spendingByArea().rebuild,rbFedMatch(),rbStep("homes")].join(" "));
+  rbSetPace("allOut"); ok(near(spendingByArea().rebuild,3,0.25)&&near(rbFedMatch(),1.5)&&near(rbStep("homes"),8*rbSeasonX()),"the all-out pace is not $3B a year at 1.6 times the speed: "+[spendingByArea().rebuild,rbFedMatch(),rbStep("homes")].join(" "));
   // the quake bites less the more is rebuilt, and age no longer eases it
   var sv0=sitSeverity("cascadiaQuake"); GAME.situationAge.cascadiaQuake=8; var sv8=sitSeverity("cascadiaQuake");
   ok(near(sv0,0.42+0.58*(1-rbAvg()/75),0.002)&&sv8===sv0,"the quake does not follow the rebuild: "+sv0+" "+sv8);
@@ -86,9 +84,98 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   rbPrioTick(); rbPrioTick();
   var mg=GAME.grudges.filter(function(g){ return g.target==="c_Multnomah"&&/first$/.test(g.label); });
   ok(mg.length===1&&near(countyGrudge("Multnomah")-pm,2*RB_PRIO_UP,0.05)&&countyGrudge("Clatsop")<pc-1&&countyGrudge("Harney")===pr,"the metro first does not warm the metro and cool the coast, or reaches the east: "+[countyGrudge("Multnomah")-pm,countyGrudge("Clatsop")-pc,countyGrudge("Harney")-pr,mg.length].join(" "));
-  rbSetPrio("coast"); ok(near(rbStep("hospitals"),RB_TRACKS.hospitals.rate*1.15*rbAuthorityX()*rbPowersX()*R.mods.hospitals*RB_PACE[R.pace].x,0.001),"the coast first does not speed the hospitals");
+  rbSetPrio("coast"); ok(near(rbStep("hospitals"),RB_TRACKS.hospitals.rate*1.15*rbSeasonX()*rbAuthorityX()*rbPowersX()*R.mods.hospitals*RB_PACE[R.pace].x,0.001),"the coast first does not speed the hospitals");
   rbSetPrio("even"); ok(rbStep("bridges")===bs0,"spreading the repairs evenly does not restore the pace");
   var gN=GAME.grudges.length; rbPrioTick(); ok(GAME.grudges.length===gN,"spreading the repairs evenly still moves the counties");
+  // the recovery beyond the tracks
+  ok(rbSeasonX(0)===0.85&&rbSeasonX(1)===1.15&&rbSeasonX(2)===1.15&&rbSeasonX(3)===0.85&&rbRainy(3)&&!rbRainy(2),"the seasons are wrong");
+  ok(GAME.quakeTurn===1&&rbQ()===1&&rbPower()===RB_POWER0+RB_POWER_RATE,"power does not come back on its own: "+rbPower());
+  var Rs=JSON.stringify(GAME.rebuild), tn=GAME.turn;
+  ok(R.left>0&&R.leftQ===R.left&&R.backQ===0,"no one leaves Oregon in the first quarter of rebuilding: "+JSON.stringify(R));
+  R.homes=0; R.bridges=0; R.hospitals=0; R.left=0;
+  ok(near(rbBusiness(),20+0.15*rbPower())&&near(rbSchools(),15+0.15*rbPower()),"businesses or schools with nothing rebuilt: "+rbBusiness()+" "+rbSchools());
+  R.homes=R.bridges=R.hospitals=75; GAME.turn=9;
+  ok(near(rbBusiness(),RB_MEASURES.business.goal,0.06)&&near(rbSchools(),RB_MEASURES.schools.goal,0.06)&&rbPower()===100,"the measures' goals do not match the tracks' goal: "+rbBusiness()+" "+rbSchools());
+  GAME.turn=tn; R.left=100000; ok(rbBusiness()<RB_MEASURES.business.goal-3,"businesses do not lose customers who leave");
+  // each statistic follows its own measure
+  R.homes=0; R.bridges=40; R.hospitals=75; R.left=0;
+  ok(near(rbIndSev("hospitals"),SITUATIONS.cascadiaQuake.decays.floor,0.001)&&rbMetricX("health")<1&&rbMetricX("homelessness")>1&&rbMetricX("environment")===1,"the statistics do not follow their measures: "+[rbMetricX("health"),rbMetricX("homelessness"),rbMetricX("environment")].join(" "));
+  ok(near(sitMitigation("cascadiaQuake","health"),sitMitigation("cascadiaQuake")*rbMetricX("health"),0.0001),"the quake's pull on health does not follow the hospitals");
+  // people leave, more as time passes; they take their taxes; some come back
+  R.homes=10; R.bridges=10; R.hospitals=10; R.left=0; R.leaveX=1; GAME.turn=3; rbMigrate(); var early=R.leftQ;
+  R.left=0; GAME.turn=9; rbMigrate(); var late=R.leftQ;
+  ok(early>2000&&late>early*1.4,"people do not leave faster as the months pass: "+early+" "+late);
+  R.left=0; GAME.turn=8; R.leaveX=0.5; rbMigrate(); var lowX=R.leftQ; R.left=0; R.leaveX=1; rbMigrate(); ok(near(lowX,R.leftQ*0.5,200),"a choice that keeps people here does not");
+  R.left=0; var p0=revenueBySource().personalIncome; R.left=100000; var p1=revenueBySource().personalIncome;
+  ok(near(p1/p0,1-RB_TAX_W*100000/RB_OR_POP,0.002)&&rbTaxLost()>0.3&&rbTaxBaseX()<1,"the people who left do not take their income taxes: "+(p1/p0)+" "+rbTaxLost());
+  R.homes=95; R.bridges=95; R.hospitals=95; R.left=60000; GAME.turn=12; rbMigrate(); ok(R.backQ>R.leftQ&&R.backQ>1500,"no one comes home when the rebuild is nearly done: "+R.backQ+" "+R.leftQ);
+  ok(SITUATIONS.rbComingHome.trigger()&&!SITUATIONS.rbExodus.trigger(),"coming home is not a bright spot");
+  R.leftQ=7000; R.backQ=0; ok(SITUATIONS.rbExodus.trigger()&&!SITUATIONS.rbComingHome.trigger()&&/have left the state since the quake/.test(SITUATIONS.rbExodus.desc),"many leaving is not a crisis");
+  R.leftQ=3000; ok(SITUATIONS.rbExodus.clear(),"the exodus does not ease");
+  // voters' patience
+  R.homes=R.bridges=R.hospitals=10; GAME.turn=5;
+  ok(rbQ()===4&&rbExpected()===30&&near(rbGap(),20),"what voters expect: "+rbExpected());
+  GAME.grudges=GAME.grudges.filter(function(g){ return !/voters expected/.test(g.label); });
+  rbPatienceTick(); rbPatienceTick();
+  var pg=GAME.grudges.filter(function(g){ return g.target==="v_moderate"&&/behind what voters expected/.test(g.label); });
+  ok(pg.length===1&&near(pg[0].value,-2*RB_PATIENCE_K*20,0.01),"a rebuild behind what voters expect does not cool them: "+JSON.stringify(pg));
+  R.homes=R.bridges=R.hospitals=50; rbPatienceTick();
+  ok(GAME.grudges.some(function(g){ return g.target==="v_moderate"&&/ahead of what voters expected/.test(g.label)&&g.value>0; }),"a rebuild ahead of what voters expect does not warm them");
+  GAME.grudges=GAME.grudges.filter(function(g){ return !/voters expected/.test(g.label); });
+  // the anniversary
+  R.homes=R.bridges=R.hospitals=10; GAME.lastDilemmaResult=null; GAME.splashNext=null; var ms=GAME.mandateShock||0; rbAnniversary(1);
+  ok(GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="One Year After the Quake"&&GAME.mandateShock===ms-6&&/mandate falls by 6/.test(GAME.lastDilemmaResult.desc),"the anniversary does not judge the rebuild: "+JSON.stringify(GAME.lastDilemmaResult)+" "+(GAME.mandateShock-ms));
+  GAME.lastDilemmaResult=null; GAME.mandateShock=ms;
+  // aftershocks, softened by the current code and worsened by the old
+  R.homes=R.bridges=R.hospitals=40; R.shocks=0; R.code=null; startSituation("rbAftershock");
+  var ash=GAME.lastDilemmaResult||{};
+  ok(R.homes===40-RB_SHOCK_HIT&&R.shocks===1&&ash.title==="Major Aftershock"&&ash.fx.filter(function(x){ return x.kind==="r"; }).length===3,"an aftershock does not knock the rebuild back: "+JSON.stringify(R)+" "+JSON.stringify(ash));
+  endSituation("rbAftershock"); GAME.lastDilemmaResult=null; R.code="current"; startSituation("rbAftershock"); endSituation("rbAftershock");
+  ok(near(R.homes,40-RB_SHOCK_HIT-RB_SHOCK_HIT*0.6,0.01),"the current code does not soften an aftershock: "+R.homes);
+  GAME.lastDilemmaResult=null; GAME.splashNext=null;
+  // winter in the shelters
+  R.homes=0; R.sites=false; var wx=rbWinterX(); R.sites=true;
+  ok(near(rbWinterX(),wx*0.5)&&near(sitMitigation("rbShelterWinter"),rbWinterX()),"temporary housing sites do not soften the winter");
+  R.sites=false; GAME.activeSituations.rbShelterWinter=false; GAME.turn=6; GAME.activeSituations.rbAftershock=true; rollScenarioBeats();
+  ok(GAME.activeSituations.rbShelterWinter&&eventLength(SITUATIONS.rbShelterWinter)===2,"winter in the shelters does not come as the summer ends");
+  endSituation("rbShelterWinter"); delete GAME.activeSituations.rbAftershock;
+  GAME.lastDilemmaResult=null; GAME.splashNext=null;
+  GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=tn;
+  // the Jobs Corps and the Right to Return
+  ok(CATALOG.rebuildJobs&&CATALOG.rightToReturn&&CATALOG.rebuildJobs.scen==="bigOne","the recovery's laws are not on offer");
+  var js0=rbStep("homes"); R.homes=R.bridges=R.hospitals=10; R.left=0; GAME.turn=8; rbMigrate(); var lj0=R.leftQ;
+  _applyEnact("rebuildJobs"); POLICIES.rebuildJobs.eff=1;
+  R.left=0; rbMigrate(); var lj1=R.leftQ;
+  ok(near(rbJobsX(),1.05)&&lj1<lj0&&spendingByArea().rebuild>rbSpend()+0.35,"the Jobs Corps does not speed the rebuild, keep workers here or cost money: "+[rbJobsX(),lj0,lj1].join(" "));
+  R.homes=R.bridges=R.hospitals=60; R.left=50000; rbMigrate(); var rb0=R.backQ;
+  _applyEnact("rightToReturn"); POLICIES.rightToReturn.eff=1; R.left=50000; rbMigrate();
+  ok(R.backQ>rb0*1.75&&R.backQ>0,"the Right to Return does not bring people home sooner: "+rb0+" "+R.backQ);
+  delete POLICIES.rebuildJobs; delete POLICIES.rightToReturn; scenLaws();
+  ok(CATALOG.rebuildJobs&&rbJobsX()===1,"repealing the Jobs Corps does not put it back on offer");
+  GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=tn;
+  // Congress can extend the declaration, but only while the emergency and the declaration last
+  var cg0=RB_CARDS.find(function(c){ return c[0]==="rbCongress"; });
+  ok(cg0&&cg0[1]===8&&cg0[2]()===!!(GAME.activeSituations.fedDisasterAid&&GAME.activeSituations.cascadiaQuake),"the Congress card is not gated on the declaration");
+  var al=eventLength(SITUATIONS.fedDisasterAid); GAME.activeSituations.fedDisasterAid=true; GAME.capital=50;
+  ok(/runs out in/.test(DILEMMAS.rbCongress.text())&&/supplemental appropriation/.test(DILEMMAS.rbCongress.text()),"the Congress card does not explain itself");
+  DILEMMAS.rbCongress.options[0].apply();
+  ok(eventLength(SITUATIONS.fedDisasterAid)===al+4&&GAME.capital===40,"lobbying Congress does not extend the declaration a year: "+eventLength(SITUATIONS.fedDisasterAid));
+  var mh=R.mods.homes; DILEMMAS.rbCongress.options[1].apply();
+  ok(eventLength(SITUATIONS.fedDisasterAid)===al+8&&near(R.mods.homes,mh*0.94,0.001),"taking federal rules does not extend the declaration and slow the rebuild");
+  GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild;
+  // the port reopens once, when bridges and roads pass half
+  GAME.lastDilemmaResult=null; GAME.splashNext=null; R.bridges=49; R.port=null; GAME.turn=tn+1; rbTick();
+  ok(R.bridges>=50&&R.port===GAME.turn&&GAME.activeSituations.rbPortOpen&&allS().some(function(r){ return r.title==="The Port Reopens"; }),"the port does not reopen when bridges and roads pass half: "+JSON.stringify(R));
+  endSituation("rbPortOpen"); R.bridges=49; GAME.turn=tn+2; rbTick(); ok(!GAME.activeSituations.rbPortOpen,"the port reopens twice");
+  // fraud: costlier at the all-out pace, cheaper under the Authority's auditors; it adds to the price
+  GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=tn;
+  var fp=rbFraudP(); R.pace="allOut"; ok(near(rbFraudP(),fp*RB_FRAUD_ALLOUT)&&fp>0,"fraud is no likelier at the all-out pace");
+  R.pace="steady"; GAME.lastDilemmaResult=null; GAME.splashNext=null; var c1=GAME.capital, x1=rbCostX(); startSituation("rbFraud");
+  ok(near(rbCostX(),x1*1.1)&&GAME.capital<c1&&GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="Rebuilding Fraud","fraud does not cost capital and money: "+[rbCostX(),GAME.capital,c1].join(" "));
+  endSituation("rbFraud"); GAME.lastDilemmaResult=null; GAME.splashNext=null;
+  GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=tn;
+  render(); var rc=$(".rbdesk .rb-rec");
+  ok(rc&&rc.querySelectorAll(".rb-t").length===5&&/Have left Oregon/.test(rc.textContent)&&/Schools open/.test(rc.textContent)&&/season/.test($(".rbdesk").textContent),"the card does not show the recovery: "+(rc?rc.textContent:"none"));
   // the budget ledger
   renderBudget(); ok(/Cascadia Rebuild/.test((document.querySelector(".budget-ledger")||{}).textContent||""),"the ledger does not show the rebuild line");
   // the emergency lasts until the rebuild averages 75%, at least six quarters, and the aid ends with it
@@ -138,6 +225,9 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.pendingDilemma=null; maybeFireDilemma(); ok(!GAME.pendingDilemma||!/^rb/.test(GAME.pendingDilemma),"the code question comes early");
   GAME.pendingDilemma=null; GAME.turn=6; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbCode","the code question does not come five quarters on: "+GAME.pendingDilemma);
   var b0=GAME.rebuild.mods.bridges; resolveDilemma(1); shut(); ok(near(GAME.rebuild.mods.bridges,b0*1.1,0.001),"fast-tracking does not speed the bridges");
+  GAME.pendingDilemma=null; GAME.turn=7; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbInsurance"&&/earthquake insurance/.test(DILEMMAS.rbInsurance.text()),"the insurance question does not come six quarters on: "+GAME.pendingDilemma);
+  var ih=GAME.rebuild.mods.homes, il=GAME.rebuild.leaveX||1; resolveDilemma(2); shut();
+  ok(near(GAME.rebuild.mods.homes,ih*0.9,0.001)&&near(GAME.rebuild.leaveX,il*1.25,0.001),"leaving it to FEMA does not slow homes and send more people away");
   GAME.pendingDilemma=null; GAME.turn=8; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbRetreat","the coast question does not come seven quarters on: "+GAME.pendingDilemma);
   var cg=countyGrudge("Clatsop"); resolveDilemma(0); shut(); ok(countyGrudge("Clatsop")<cg-5,"buying out the tsunami zone does not anger the coast");
   GAME.pendingDilemma=null; GAME.turn=10; maybeFireDilemma(); ok(!GAME.pendingDilemma||!/^rb/.test(GAME.pendingDilemma),"a rebuild card comes twice");
@@ -159,6 +249,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(!GAME.rebuild&&eventLength(SITUATIONS.cascadiaQuake)===10&&rbSpend()===0&&rbDeskHTML()===""&&rbElectionHTML()===""&&!DILEMMAS.rbShelter.text()&&!GAME.activeSituations.quakeRally&&rallyStrength()===0,"the regular game's quake has a rebuild or a rally");
   ok(quakeScenX()===1&&near(sitMitigation("cascadiaQuake"),1)&&honeymoonLift()===4.8-1.2&&startSituation.length>=0,"the regular game's quake is made harsher, or its honeymoon cut");
   startSituation("doomLoop"); ok(GAME.activeSituations.doomLoop,"a regular game cannot have the Portland Doom Loop"); endSituation("doomLoop");
+  ok(!SITUATIONS.rbExodus.trigger()&&!SITUATIONS.rbComingHome.trigger()&&rbTaxBaseX()===1&&rbMetricX("health")===1,"the regular game's quake has the recovery measures");
   GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.turn=2; startSituation("fedDisasterAid");
   var raS=allS().filter(function(r){ return r.title==="Federal Disaster Declaration"; })[0];
   ok(raS&&raS.fx.length===1&&raS.fx[0].kind==="b"&&raS.fx[0].val>0&&/runs for 9 quarters/.test(raS.desc)&&!/Rebuild/.test(raS.desc),"the regular game's aid splash is wrong: "+JSON.stringify(raS));
