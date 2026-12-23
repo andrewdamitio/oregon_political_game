@@ -11,7 +11,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
  var shut=function(){ document.querySelectorAll(".modal").forEach(function(m){ if(m.id!=="titleModal")m.classList.add("hidden"); }); };
  var home=function(){ shut(); titleScreen("home"); };
  // a scenario from its own page: the party and the legislature chosen there, then Play
- var scen=function(k,start,mand){ home(); $('[data-title="scen"]').click(); $('#titlePage [data-tscen="'+k+'"]').click();
+ var scen=function(k,start,mand){ home(); $('[data-title="scen"]').click(); var c=$('#titlePage [data-tscen="'+k+'"]'); if(c)c.click(); else titleScreen("scenOne",{scen:k});
    if(start)$('#titlePage [data-spart="'+start+'"]').click(); if(mand)$('#titlePage [data-smand="'+mand+'"]').click(); $('#titlePage [data-tsplay]').click(); };
  var today=function(){ home(); $('[data-title="new"]').click(); };
  var vis=function(id){ return !$("#"+id).classList.contains("hidden"); };
@@ -19,11 +19,12 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var base={bal:budgetBalance().balance, ra:INDICATORS.ruralAlienation.derive(), rainy:GAME.rainyDay};
   ok(GAME.scenario===""&&base.rainy>1.5&&base.bal>-1.8,"today's Oregon is not the default: "+GAME.scenario+" "+base.bal.toFixed(2));
   ok(titleUp(),"the page does not open on the title screen");
-  $('[data-title="scen"]').click(); ok(document.querySelectorAll("#titlePage [data-tscen]").length===Object.keys(SCENARIOS).length&&Object.keys(SCENARIOS).length===7&&$(".title-screen").classList.contains("paged"),"Play Scenario does not open a page of seven scenarios");
+  $('[data-title="scen"]').click(); ok(document.querySelectorAll("#titlePage [data-tscen]").length===scenVisible().length&&scenVisible().length===4&&!$('#titlePage [data-tscen="idaho"]')&&!$('#titlePage [data-tscen="downturn"]')&&!$('#titlePage [data-tscen="blackout"]')&&$(".title-screen").classList.contains("paged"),"Play Scenario does not open a page of the four scenarios on view");
+  ok(SCENARIOS.deficit.name==="Severe Recession"&&/Severe Recession/.test($("#titlePage").textContent)&&!/Deficit Session/.test($("#titlePage").textContent),"the deficit scenario is not called Severe Recession");
   // the cards carry the drawings, and every card keeps the same space for one
-  ok(document.querySelectorAll("#titlePage .ts-scen .ts-thumb").length===7&&$('#titlePage [data-tscen="idaho"] .ts-thumb img[src*="convoy"]')&&$('#titlePage [data-tscen="bigOne"] .ts-thumb svg.quake-map')&&$('#titlePage [data-tscen="downturn"] .ts-thumb img[src*="elevator"]')&&$('#titlePage [data-tscen="blackout"] .ts-thumb img[src*="bridge"]')&&$('#titlePage [data-tscen="deficit"] .ts-thumb img[src*="revenue"]')&&$('#titlePage [data-tscen="propOregon"] .ts-thumb img[src*="hemicycle"]')&&$('#titlePage [data-tscen="legisChooses"] .ts-thumb img[src*="chamber"]'),"the scenario cards do not show their drawings");
+  ok(document.querySelectorAll("#titlePage .ts-scen .ts-thumb").length===4&&$('#titlePage [data-tscen="bigOne"] .ts-thumb svg.quake-map')&&$('#titlePage [data-tscen="deficit"] .ts-thumb img[src*="revenue"]')&&$('#titlePage [data-tscen="propOregon"] .ts-thumb img[src*="hemicycle"]')&&$('#titlePage [data-tscen="legisChooses"] .ts-thumb img[src*="chamber"]'),"the scenario cards do not show their drawings");
   // each scenario has its own page: the legislature, where it starts against today's Oregon, its drawing, and its choices
-  var page=function(k){ $('#titlePage [data-tsback="scen"]')&&$('#titlePage [data-tsback="scen"]').click(); $('#titlePage [data-tscen="'+k+'"]').click(); return $("#titlePage"); };
+  var page=function(k){ $('#titlePage [data-tsback="scen"]')&&$('#titlePage [data-tsback="scen"]').click(); var c=$('#titlePage [data-tscen="'+k+'"]'); if(c)c.click(); else titleScreen("scenOne",{scen:k}); return $("#titlePage"); };
   var pd=page("deficit"), diff=function(p){ return [].map.call(p.querySelectorAll(".ts-stats tr.diff td:first-child"),function(x){ return x.textContent; }).join("|"); };
   ok(pd.querySelectorAll(".ts-stats tbody tr").length===7&&/Budget balance/.test(diff(pd))&&/Rainy Day/.test(diff(pd))&&pd.querySelector(".ts-art img")&&pd.querySelector('[data-tsplay="deficit"]'),"the Deficit Session page: "+diff(pd));
   var play=function(){ return $('#titlePage [data-tsplay]'); };
@@ -31,9 +32,16 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   $('#titlePage [data-spart="conservative"]').click();
   ok(GAME.startId==="conservative"&&$('#titlePage [data-spart="conservative"]').classList.contains("selected")&&!$('#titlePage [data-smand="minority"]').disabled&&play().disabled,"choosing a party on the page does not take");
   $('#titlePage [data-smand="minority"]').click();
-  ok(!play().disabled&&/Play The Deficit Session/.test(play().textContent)&&/27 House seats and 13/.test($("#tsStarts").textContent)&&GAME.legis.house===27,"choosing the legislature on the page does not ready Play: "+$("#tsStarts").textContent.slice(0,200));
+  ok(!play().disabled&&/Take office/.test(play().textContent)&&/27 House seats and 13/.test($("#tsStarts").textContent)&&GAME.legis.house===27,"choosing the legislature on the page does not ready Play: "+$("#tsStarts").textContent.slice(0,200));
   $('#titlePage [data-spart="liberal"]').click(); ok(GAME.startId==="liberal"&&$('#titlePage [data-smand="minority"]').classList.contains("selected"),"changing party drops the legislature chosen");
+  // the term limit and the tutorial are the same two switches on every opening page
+  var tsl=$("#tsTermLimit"), tst=$("#tsTutorial"); ok(tsl&&tst&&tsl.classList.contains("tutbtn")&&tst.classList.contains("tutbtn")&&tsl.parentNode===tst.parentNode,"the scenario page's term limit and tutorial are not matching switches");
+  tst.click(); ok($("#tsTutorial").classList.contains("selected")&&window._scenPick.tut===true,"the tutorial switch does not turn on"); $("#tsTutorial").click();
+  // Escape goes back a step
+  document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})); ok(window._tsView==="scen"&&$("#titlePage [data-tscen]"),"Escape on a scenario's page does not go back to the list: "+window._tsView);
+  pd=page("deficit");
   var pb=page("bigOne"); ok(pb.querySelector(".ts-art svg.quake-map")&&/House of 60/.test(pb.textContent),"After the Big One has no Cascadia drawing or no districts");
+  ok(/The Cascadia quake/.test(diff(pb))&&/without a home/.test(diff(pb))&&/As your second quarter ends/.test(pb.textContent),"the Big One page does not say what will be different: "+diff(pb));
   // Greater Idaho is a Democratic Salem: the party is fixed, and the Republicans are the minority
   var pi=page("idaho"); ok(pi.querySelector('.ts-art img[src*="convoy"]')&&/Rural alienation/.test(diff(pi)),"Greater Idaho has no convoy drawing, or its alienation does not differ: "+diff(pi));
   ok($('#titlePage [data-spart="liberal"]').classList.contains("selected")&&$('#titlePage [data-spart="conservative"]').disabled&&$('#titlePage [data-smand="minority"]').disabled&&!$('#titlePage [data-smand="supermajority"]').disabled&&/govern as a Democrat/.test(pi.textContent),"Greater Idaho is not fixed as a Democrat with both chambers");
@@ -52,6 +60,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(GAME.scenario==="deficit"&&localStorage.getItem("sc_scenario")==="deficit"&&!titleUp()&&!vis("welcomeModal")&&vis("platformModal"),"the Deficit Session does not go straight to the platform");
   ok(GAME.startId==="liberal"&&GAME.startMandate==="majority"&&GAME.legis.house===33&&GAME.enforceTermLimit===false&&!CATALOG.termLimitRepeal,"the page's choices did not carry into the game: "+GAME.startMandate+" "+GAME.enforceTermLimit);
   ok(budgetBalance().balance<-2&&GAME.rainyDay<0.3&&GAME.eduStability<0.2&&GAME.activeSituations.fiscalCrisis,"the Deficit Session: balance "+budgetBalance().balance.toFixed(2)+", reserves "+GAME.rainyDay+"/"+GAME.eduStability);
+  ok(GAME.activeSituations.recession&&METRICS.unemployment.value>=7&&eventLength(SITUATIONS.recession)===DOWNTURN_REC_LEN&&/severe recession/.test(GAME.log.join(" ")),"Severe Recession does not open in a long recession: "+[!!GAME.activeSituations.recession,METRICS.unemployment.value,eventLength(SITUATIONS.recession)].join(" "));
   ok(creditState().r===2&&creditState().outlook==="negative"&&creditImplied()>=5,"the Deficit Session does not open at AA on negative outlook: "+CREDIT_LADDER[creditState().r]+" "+creditState().outlook+", score points to "+CREDIT_LADDER[creditImplied()]);
   // the rebalance is called as the first quarter ends: the second opens on the board
   shut(); ok(GAME.turn===0&&!GAME.pendingAusterity,"the Deficit Session opens on the board already"); doEndTurn();

@@ -37,7 +37,7 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
     ok(panel().querySelectorAll("[data-rslot]").length===1&&/Empty/.test(panel().textContent)&&/term 1/i.test(panel().textContent),"Load does not show one save and one empty slot");
     ok(panel().querySelector('[data-rnew="2"]')&&panel().querySelector('[data-rscen="2"]'),"the empty slot cannot be chosen");
     panel().querySelector('[data-rscen="2"]').click();
-    var pg=$("#titlePage"); ok(!pg.hidden&&/slot 2/.test(pg.textContent)&&pg.querySelectorAll("[data-tscen]").length===Object.keys(SCENARIOS).length,"a scenario for the empty slot does not open the scenarios");
+    var pg=$("#titlePage"); ok(!pg.hidden&&/SAVE 2/.test(pg.textContent)&&pg.querySelectorAll("[data-tscen]").length===scenVisible().length,"a scenario for the empty slot does not open the scenarios");
     pg.querySelector('[data-tsback="home"]').click(); ok(pg.hidden&&!$(".title-screen").classList.contains("paged"),"the scenario page does not go back to the title screen");
     box("load").click(); panel().querySelector('[data-rnew="2"]').click();
     ok(!shown()&&GAME.saveSlot===2,"starting in the empty slot left the game in slot "+GAME.saveSlot);
@@ -52,9 +52,9 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
     var pop=function(){ var m=document.getElementById("slotModal"); return m&&!m.classList.contains("hidden")?m:null; };
     box("new").click(); ok(shown()&&pop()&&/Both save slots/.test(pop().textContent)&&pop().querySelectorAll("[data-rslot]").length===2&&/Replace/.test(pop().querySelector("[data-rslot]").textContent),"New Game does not ask which to replace in a popup");
     $("#slotCancel").click(); ok(!pop()&&shown()&&GAME.turn===0,"Cancel does not close the popup on the title screen");
-    box("scen").click(); $('#titlePage [data-tscen="idaho"]').click(); $('#titlePage [data-smand="majority"]').click(); $('#titlePage [data-tsplay]').click();
-    ok(pop()&&/Greater Idaho/.test(pop().textContent)&&!$("#titlePage").hidden&&$('#titlePage [data-tsplay="idaho"]'),"a scenario with both slots full does not ask over its own page");
-    document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})); ok(!pop()&&$('#titlePage [data-tsplay="idaho"]'),"Escape does not close the popup, or leaves the scenario page");
+    box("scen").click(); $('#titlePage [data-tscen="bigOne"]').click(); $('#titlePage [data-spart="liberal"]').click(); $('#titlePage [data-smand="majority"]').click(); $('#titlePage [data-tsplay]').click();
+    ok(pop()&&/After the Big One/.test(pop().textContent)&&!$("#titlePage").hidden&&$('#titlePage [data-tsplay="bigOne"]'),"a scenario with both slots full does not ask over its own page");
+    document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})); ok(!pop()&&$('#titlePage [data-tsplay="bigOne"]'),"Escape does not close the popup, or leaves the scenario page");
     box("load").click(); ok(/Resume/.test(panel().querySelector("[data-rslot]").textContent),"Load does not go back to the saves");
     keep(); localStorage.setItem("__slotStage","3"); panel().querySelector('[data-rslot="1"]').click(); return;   // resume the older save in slot 1
   }

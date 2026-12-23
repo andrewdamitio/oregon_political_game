@@ -194,6 +194,10 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.lastDilemmaResult=null; GAME.splashNext=null; R.bridges=49; R.port=null; GAME.turn=tn+1; rbTick();
   ok(R.bridges>=50&&R.port===GAME.turn&&GAME.activeSituations.rbPortOpen&&allS().some(function(r){ return r.title==="The Port Reopens"; }),"the port does not reopen when bridges and roads pass half: "+JSON.stringify(R));
   endSituation("rbPortOpen"); R.bridges=49; GAME.turn=tn+2; rbTick(); ok(!GAME.activeSituations.rbPortOpen,"the port reopens twice");
+  // the milestones: half the homes, and the bridges and hospitals at three-quarters, each once
+  GAME.lastDilemmaResult=null; GAME.splashNext=null; R.miles={}; R.homes=49.5; R.hospitals=74.5; GAME.turn=tn+3; rbTick();
+  ok(GAME.activeSituations.rbMileHomes&&GAME.activeSituations.rbMileHospitals&&R.miles.homes===GAME.turn&&allS().some(function(r){ return r.title==="Whole Neighborhoods Come Back"; }),"half the homes rebuilt is not marked: "+JSON.stringify(R.miles));
+  endSituation("rbMileHomes"); endSituation("rbMileHospitals"); GAME.turn=tn+4; rbTick(); ok(!GAME.activeSituations.rbMileHomes&&!GAME.activeSituations.rbMileHospitals,"a milestone is marked twice"); GAME.lastDilemmaResult=null; GAME.splashNext=null;
   // fraud: costlier at the all-out pace, cheaper under the Authority's auditors; it adds to the price
   GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=tn;
   var fp=rbFraudP(); R.pace="allOut"; ok(near(rbFraudP(),fp*RB_FRAUD_ALLOUT)&&fp>0,"fraud is no likelier at the all-out pace");
