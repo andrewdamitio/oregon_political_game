@@ -606,6 +606,8 @@
   .cpk-l b{font-family:var(--font-data);font-size:15px}
   .cpk-v{font-size:13px;line-height:1.5;margin-top:2px;color:var(--ink)}
   .cpk-brk{color:var(--bad)}
+  .cpk-lab{display:inline-block;min-width:74px;font-size:11.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted-2);margin-right:6px}
+  .cpk-tr{display:block;text-align:right;font-size:12px;font-weight:600}
   .cpk-q{color:var(--muted-2)}
   .cpk-fx{font-size:12.5px;line-height:1.45;color:var(--muted-2);margin-top:2px}
   .cpk-act{display:flex;justify-content:flex-end;align-items:center;gap:12px}
@@ -27618,12 +27620,20 @@ function cmteFacCount(m){ if(!m||!m.f)return 0; const pr=prOn(); let n=0;
 /* Where a member stands on a committee's issues: the ones they break with
    their party on or care most about, then how many more follow the line. */
 function cmteViewsLine(m,c){
-  const iss=COMMITTEES[c].issues; if(!iss.length)return `<span class="cpk-q">It handles no single issue.</span>`;
+  const iss=COMMITTEES[c].issues; if(!iss.length)return `<span class="cpk-q">Rules handles no single issue.</span>`;
   const br=prOn()?prBreaks(m):caucusBreaks(m), out=[]; let quiet=0;
   for(const i of iss){ const v=m.v&&m.v[i]; if(!v)continue; const b=br.includes(i), st=v.int>=1;
     if(b||st)out.push(`<span class="${b?"cpk-brk":""}">${ISSUES[i].name}${st?" ★":""}: ${caucusViewLabel(i,v.pos)}${b?" (breaks with the party)":""}</span>`); else quiet++; }
   if(quiet)out.push(`<span class="cpk-q">${out.length?"party line on "+quiet+" more":quiet===1?"Party line on its issue":"Party line on all "+quiet+" of its issues"}</span>`);
   return out.join(" · ");
+}
+/* Everywhere else: the issues outside the committee where a member breaks
+   with their party, where your other laws could cost you their loyalty. */
+function cmteElsewhereLine(m,c){
+  const iss=COMMITTEES[c].issues, br=(prOn()?prBreaks(m):caucusBreaks(m)).filter(i=>!iss.includes(i));
+  const xs=br.map(i=>ISSUES[i].name+(m.v[i]&&m.v[i].int>=1?" ★":""));
+  return (xs.length?`<span class="cpk-brk">Breaks with the party on ${xs.join(", ")}</span>`:`<span class="cpk-q">Party line on everything else</span>`)
+    +(!prOn()&&m.x?` · <span class="cpk-brk">seat leans the other way</span>`:"");
 }
 function cmtePickHTML(ch,c,T,roles,cost,cur){
   const ow=cmteOwedTo(c), pr=prOn(), attr=pr?"data-prm":"data-cseat";
@@ -27631,15 +27641,18 @@ function cmtePickHTML(ch,c,T,roles,cost,cur){
     .sort((a,b)=>(cmteWantsIt(b.k,c,b.m)-cmteWantsIt(a.k,c,a.m))||(b.m.L-a.m.L));
   const want=all.filter(e=>cmteWantsIt(e.k,c,e.m));
   let f=window._cmFilter||(want.length?"want":"loyal"); if(f==="want"&&!want.length)f="loyal";
-  const shown=f==="want"?want:f==="loyal"?all.slice().sort((a,b)=>b.m.L-a.m.L).slice(0,CMTE_LOYAL_SHOWN):all;
+  const tgt=e=>pr?prTarget(e.m):caucusTarget(e.m,e.k), nbr=e=>(pr?prBreaks(e.m):caucusBreaks(e.m)).length;
+  const shown=f==="want"?want:f==="loyal"?all.slice().sort((a,b)=>(Math.round(b.m.L)-Math.round(a.m.L))||(tgt(b)-tgt(a))||(nbr(a)-nbr(b))).slice(0,CMTE_LOYAL_SHOWN):all;
   const ink=m=>{ const at=pr?prAngryAt(m):caucusAngryAt(); return m.L<at?"var(--bad)":m.L<at+12?"var(--gold)":"var(--ink)"; };
   const row=e=>{ const m=e.m, w=cmteWantsIt(e.k,c,m), gain=CMTE_NAME_GAIN+(w?CMTE_WANT_GAIN:0), fn=cmteFacCount(m);
     const who=pr?(e.side==="ally"?prPartyWord(e.party):""):caucusCode(e.k);
     return `<div class="cpk-row"><div class="cpk-main"><div class="cpk-top"><span class="cpk-n">${m.n}</span>${who?`<span class="cpk-c">${who}</span>`:""}`
       +`${w?`<span class="cpk-want">${ico('star')} Wants this gavel</span>`:""}</div>`
-      +`<div class="cpk-v">${cmteViewsLine(m,c)}</div>`
+      +`<div class="cpk-v"><span class="cpk-lab">Its issues</span>${cmteViewsLine(m,c)}</div>`
+      +`<div class="cpk-v"><span class="cpk-lab">Elsewhere</span>${cmteElsewhereLine(m,c)}</div>`
       +`<div class="cpk-fx">Gains ${gain} loyalty${w?", 4 of it for a gavel they want":""}.${m.f?` The ${cmteFacWord(m)} faction gains ${CMTE_FAC_RIPPLE} each${fn?" ("+fn+" other member"+(fn===1?"":"s")+")":""}.`:""}</div></div>`
-      +`<div class="cpk-side"><span class="cpk-l" style="color:${ink(m)}">loyalty <b>${Math.round(m.L)}</b></span>`
+      +`<div class="cpk-side"><span class="cpk-l" style="color:${ink(m)}">loyalty <b>${Math.round(m.L)}</b>${(()=>{ const t=Math.round(tgt(e)), d=t-Math.round(m.L);
+        return Math.abs(d)>=2?`<span class="cpk-tr" style="color:${d<0?"var(--bad)":"var(--good)"}" title="Where their loyalty is heading, as in their file">${d<0?"▼":"▲"} toward ${t}</span>`:""; })()}</span>`
       +`<div class="cpk-act"><button class="cmb-x" ${attr}="${e.k}">Their file</button><button class="fcard-btn" data-cmmake="${ch}|${c}|${e.k}">Make chair · ◈${cost}</button></div></div></div>`; };
   const ck=cur&&T.ch[c]&&T.ch[c].k, lost=!!cur&&cmteWantsIt(ck,c,cur);
   const tab=(id,label)=>`<button class="cpk-tab${f===id?" on":""}" data-cmfilt="${id}">${label}</button>`;
@@ -28017,7 +28030,7 @@ const VERSION_HISTORY=[
   ["13.6","December 22, 2026","Executive orders and your party: each of your legislators reacts to a left or right order by their own views. A card after signing shows what the order does and who it angered."],
   ["13.7","December 22, 2026","Your legislators judge appointees by their politics, and removing one early has consequences. An appointee's politics show on their page and in the nominee table."],
   ["13.8","December 22, 2026","Load Game shows each save as a card with its approval over the game; click anywhere on it to resume. A signed order's Active badge no longer looks like the Sign button."],
-  ["13.9","December 22, 2026","Replacing a chair opens a list of candidates, not a dropdown: who wants the gavel, their loyalty, where they stand on the committee's issues and what the gavel would do, with a link to each file. A member's file offers the gavel they want."],
+  ["13.9","December 22, 2026","Replacing a chair opens a list of candidates, not a dropdown: who wants the gavel, their loyalty and where it is heading, where they stand on the committee's issues, every other issue they break with the party on, and what the gavel would do, with a link to each file. A member's file offers the gavel they want."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;

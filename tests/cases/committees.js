@@ -87,6 +87,10 @@ setTimeout(function(){ var out=[], bad=0, n=0;
     var cr=mk(cand).closest(".cpk-row");
     ok(/Gains 14 loyalty/.test(cr.textContent)&&/loyalty 60/.test(cr.textContent)&&cr.querySelector('[data-cseat="'+cand+'"]'),"a candidate's row: "+cr.textContent.replace(/\s+/g," "));
     ok(/School|schools|Party line|party line/i.test(cr.querySelector(".cpk-v").textContent),"no views on the committee's issues: "+cr.querySelector(".cpk-v").textContent);
+    // and everywhere else: every break with the party outside the committee, and where their loyalty is heading
+    var vs=cr.querySelectorAll(".cpk-v"), ob=caucusBreaks(M[cand]).filter(function(i){ return COMMITTEES.education.issues.indexOf(i)<0; });
+    ok(vs.length===2&&/Elsewhere/i.test(vs[1].textContent)&&(ob.length?ob.every(function(i){ return vs[1].textContent.indexOf(ISSUES[i].name)>=0; }):/Party line on everything else/.test(vs[1].textContent)),"the elsewhere line: "+(vs[1]&&vs[1].textContent)+" for breaks "+ob.join(","));
+    var tg=Math.round(caucusTarget(M[cand],cand)); ok(Math.abs(tg-60)>=2?new RegExp("toward "+tg).test(cr.textContent):!/toward/.test(cr.textContent),"the loyalty trend: heading to "+tg+", row says "+cr.querySelector(".cpk-l").textContent);
     ok(/would lose 15 loyalty, having wanted it/.test(pk.textContent),"the list does not say what the sitting chair loses: "+pk.querySelector(".cpk-h").textContent);
     ok(/wanted this gavel/.test(document.querySelector(".cmb").textContent),"the sitting chair's row does not say they wanted the gavel");
     // the other views: the most loyal few, and everyone
