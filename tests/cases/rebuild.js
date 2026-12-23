@@ -130,6 +130,8 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   R.homes=R.bridges=R.hospitals=10; GAME.lastDilemmaResult=null; GAME.splashNext=null; var ms=GAME.mandateShock||0; rbAnniversary(1);
   ok(GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="One Year After the Quake"&&GAME.mandateShock===ms-6&&/mandate falls by 6/.test(GAME.lastDilemmaResult.desc),"the anniversary does not judge the rebuild: "+JSON.stringify(GAME.lastDilemmaResult)+" "+(GAME.mandateShock-ms));
   GAME.lastDilemmaResult=null; GAME.mandateShock=ms;
+  rbAnniversary(3); ok(GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="Three Years After the Quake"&&/^Three years ago/.test(GAME.lastDilemmaResult.desc),"the third anniversary does not take stock: "+(GAME.lastDilemmaResult||{}).title);
+  GAME.lastDilemmaResult=null; GAME.mandateShock=ms;
   // aftershocks, softened by the current code and worsened by the old
   R.homes=R.bridges=R.hospitals=40; R.shocks=0; R.code=null; startSituation("rbAftershock");
   var ash=GAME.lastDilemmaResult||{};
@@ -186,7 +188,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   DILEMMAS.rbCongress.options[0].apply();
   ok(eventLength(SITUATIONS.fedDisasterAid)===al+4&&GAME.capital===40,"lobbying Congress does not extend the declaration a year: "+eventLength(SITUATIONS.fedDisasterAid));
   var mh=R.mods.homes; DILEMMAS.rbCongress.options[1].apply();
-  ok(eventLength(SITUATIONS.fedDisasterAid)===al+8&&near(R.mods.homes,mh*0.94,0.001),"taking federal rules does not extend the declaration and slow the rebuild");
+  ok(eventLength(SITUATIONS.fedDisasterAid)===al+8&&near(R.mods.homes,mh*0.94,0.001)&&R.fedRules===true,"taking federal rules does not extend the declaration and slow the rebuild");
   GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild;
   // the port reopens once, when bridges and roads pass half
   GAME.lastDilemmaResult=null; GAME.splashNext=null; R.bridges=49; R.port=null; GAME.turn=tn+1; rbTick();
@@ -255,14 +257,35 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(near(GAME.rebuild.mods.homes,ih*0.9,0.001)&&near(GAME.rebuild.leaveX,il*1.25,0.001),"leaving it to FEMA does not slow homes and send more people away");
   GAME.pendingDilemma=null; GAME.turn=8; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbRetreat","the coast question does not come seven quarters on: "+GAME.pendingDilemma);
   var cg=countyGrudge("Clatsop"); resolveDilemma(0); shut(); ok(countyGrudge("Clatsop")<cg-5,"buying out the tsunami zone does not anger the coast");
-  GAME.pendingDilemma=null; GAME.turn=10; maybeFireDilemma(); ok(!GAME.pendingDilemma||!/^rb/.test(GAME.pendingDilemma),"a rebuild card comes twice");
+  // the term's second half: the labor shortage, the buyers, the audit and the tank farms
+  GAME.pendingDilemma=null; GAME.turn=10; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbLabor"&&/twice the electricians/.test(DILEMMAS.rbLabor.text()),"the labor question does not come nine quarters on: "+GAME.pendingDilemma);
+  var lm=GAME.rebuild.mods.bridges, ll=GAME.rebuild.leaveX||1, lc=rbCostX(); resolveDilemma(1); shut();
+  ok(near(GAME.rebuild.mods.bridges,lm*1.04,0.001)&&near(GAME.rebuild.leaveX,ll*0.85,0.001)&&near(rbCostX(),lc*1.1),"training Oregonians does not speed the rebuild, keep people and cost money: "+[GAME.rebuild.mods.bridges/lm,GAME.rebuild.leaveX/ll,rbCostX()/lc].join(" "));
+  GAME.pendingDilemma=null; GAME.turn=11; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbBuyers"&&/Investment funds from out of state/.test(DILEMMAS.rbBuyers.text()),"the buyers question does not come ten quarters on: "+GAME.pendingDilemma);
+  var bd=GAME.structuralDebt||0, bd0=GAME.rebuild.d0, bh=GAME.rebuild.mods.homes; resolveDilemma(2); shut();
+  ok(near(GAME.structuralDebt,bd+RB_LANDBANK_DEBT)&&GAME.rebuild.d0===Math.round(bd0*0.95/1000)*1000&&near(GAME.rebuild.mods.homes,bh*1.05,0.001),"the land bank does not borrow, house the displaced and speed homes");
+  GAME.lastDilemmaResult=null; GAME.pendingDilemma=null; GAME.turn=12; maybeFireDilemma(); ok(!GAME.pendingDilemma||!/^rb/.test(GAME.pendingDilemma),"a rebuild card comes between the buyers and the audit: "+GAME.pendingDilemma);
+  var RA=GAME.rebuild; RA.fraud=5; RA.powers=false; RA.fedRules=false;
+  var cw=rbClawback(); ok(near(cw,+((RB_CLAW_BASE+RB_CLAW_FRAUD)*(1-RB_CLAW_AUTH*rbLawOn("cascadiaAuthority"))).toFixed(2)),"the audit's bill is not the paperwork and the fraud: "+cw);
+  RA.fedRules=true; ok(rbClawback()<cw,"federal rules do not shrink the audit"); RA.fedRules=false;
+  RA.powers=true; ok(rbClawback()>cw,"no-bid contracts under emergency powers do not add to the audit"); RA.powers=false;
+  GAME.pendingDilemma=null; GAME.turn=13; maybeFireDilemma(); var at=DILEMMAS.rbAudit.text();
+  ok(GAME.pendingDilemma==="rbAudit"&&/wants <b>\$/.test(at)&&/billed for work they never did/.test(at)&&DILEMMAS.rbAudit.options[2].avail(),"the audit does not come twelve quarters on, or does not say why: "+GAME.pendingDilemma+" "+at.slice(0,80));
+  RA.fraud=null; ok(!DILEMMAS.rbAudit.options[2].avail(),"suing the contractors is offered with no fraud to sue over"); RA.fraud=5;
+  GAME.rainyDay=0.1; var ad=GAME.structuralDebt||0; resolveDilemma(2);
+  ok(near(GAME.rainyDay,0)&&near(GAME.structuralDebt,ad+Math.max(0,cw-RB_CLAW_RECOVER-0.1))&&/paid back/.test(GAME.lastDilemmaResult.desc||""),"suing the contractors does not repay from the Rainy Day Fund first: "+[GAME.rainyDay,GAME.structuralDebt-ad,(GAME.lastDilemmaResult||{}).desc].join(" "));
+  shut(); GAME.lastDilemmaResult=null;
+  GAME.pendingDilemma=null; GAME.turn=14; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbTankFarms"&&/tank farms on the Willamette/.test(DILEMMAS.rbTankFarms.text()),"the tank farm question does not come thirteen quarters on: "+GAME.pendingDilemma);
+  var tg=GAME.grudges.length; resolveDilemma(0); shut(); ok(GAME.grudges.slice(tg).some(function(g){ return g.target==="i_infraStrain"&&g.value<0; }),"making the tank farms retrofit does not ease the strain");
+  ["rbLabor","rbBuyers","rbAudit","rbTankFarms"].forEach(function(id){ DILEMMAS[id].options.forEach(function(o,i){ var tx=typeof o.text==="function"?o.text():o.text; ok(/^[A-Z]/.test(o.label)&&tx.length>80&&!/  /.test(tx)&&!/NaN|undefined/.test(tx),id+" option "+i+" reads badly"); }); });
+  GAME.lastDilemmaResult=null; GAME.pendingDilemma=null; GAME.turn=16; maybeFireDilemma(); ok(!GAME.pendingDilemma||!/^rb/.test(GAME.pendingDilemma),"a rebuild card comes twice");
   // taking the powers instead: faster while the emergency lasts, and the goodwill runs out sooner
   GAME.rallyLen=RALLY_LEN; GAME.situationAge.quakeRally=1; var rl2=eventLength(SITUATIONS.quakeRally); DILEMMAS.rbPowers.options[0].apply();
   ok(GAME.rebuild.powers===true&&eventLength(SITUATIONS.quakeRally)===rl2-3,"taking emergency powers does not shorten extraordinary politics");
   GAME.pendingDilemma=null;
   // a save keeps it
   saveGame(); var sv=saveSlotRead(GAME.saveSlot||1);
-  ok(sv&&sv.game.rebuild&&sv.game.rebuild.homes===GAME.rebuild.homes&&sv.game.rebuild.surcharge.length===3&&sv.game.rebuild.prio==="even","a save does not keep the rebuild: "+(sv?Object.keys(sv).join(",")+" "+JSON.stringify(sv.game&&sv.game.rebuild):"no save "+GAME.saveSlot));
+  ok(sv&&sv.game.rebuild&&sv.game.rebuild.homes===GAME.rebuild.homes&&sv.game.rebuild.surcharge.length===4&&sv.game.rebuild.prio==="even","a save does not keep the rebuild: "+(sv?Object.keys(sv).join(",")+" "+JSON.stringify(sv.game&&sv.game.rebuild):"no save "+GAME.saveSlot));
   // a regular game gets its laws back and loses the scenario's; an enacted one stays
   GAME.scenario=""; scenLaws();
   ok(CATALOG.highSpeedRail&&CATALOG.jordanCoveLNG&&!CATALOG.cascadiaAuthority&&POLICIES.cascadiaAuthority,"a regular game does not get its laws back: "+[!!CATALOG.highSpeedRail,!!CATALOG.jordanCoveLNG,!!CATALOG.cascadiaAuthority].join(" "));
