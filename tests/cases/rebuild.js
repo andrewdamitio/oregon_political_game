@@ -15,6 +15,15 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   $('#titlePage [data-spart="liberal"]').click(); $('#titlePage [data-smand="majority"]').click(); $('#titlePage [data-tsplay]').click(); shut();
   ok(GAME.scenario==="bigOne"&&!GAME.rebuild&&!(spendingByArea().rebuild>0),"the rebuild starts before the quake");
   ok(/rebuild of homes, bridges and roads, and hospitals/.test(SCENARIOS.bigOne.blurb),"the scenario page does not describe the rebuild");
+  // its own laws, and the laws it takes off the table
+  ok(CATALOG.cascadiaAuthority&&CATALOG.rebuildBonds&&CATALOG.cascadiaAuthority.scen==="bigOne"&&!CATALOG.highSpeedRail&&!CATALOG.jordanCoveLNG,"After the Big One does not have its own laws: "+[!!CATALOG.cascadiaAuthority,!!CATALOG.rebuildBonds,!!CATALOG.highSpeedRail,!!CATALOG.jordanCoveLNG].join(" "));
+  currentView="policies"; detailKey=null; GAME.polSearch=""; GAME.openPolSections={}; for(var sk in SECTIONS)GAME.openPolSections[sk]=true; render();
+  var mt=document.getElementById("main").textContent;
+  ok(/Only in After the Big One/.test(mt)&&/Cascadia Rebuilding Authority/.test(mt)&&!/High Speed Rail/.test(mt),"New Policies does not show the scenario laws, or shows the ones taken off: "+[/Only in After/.test(mt),/Cascadia Rebuilding Authority/.test(mt),/High Speed Rail/.test(mt),mt.length].join(" "));
+  var sp=scenPageHTML("bigOne"); ok(/Laws only in this scenario/.test(sp)&&/Cascadia Recovery Bonds/.test(sp)&&/Laws not on offer/.test(sp)&&/High Speed Rail/.test(sp)&&/tsunami zone/.test(sp),"the scenario page does not list its laws");
+  ok(scenLawsHTML("deficit")==="","a scenario without laws of its own lists some");
+  ["cascadiaAuthority","rebuildBonds"].forEach(function(id){ detailKey="p_"+id; currentView="detail"; render(); ok(/Cascadia/.test(document.getElementById("main").textContent),"the page for "+id+" does not render"); });
+  currentView="board"; detailKey=null; render();
   GAME.turn=0; rollEvents(); GAME.turn=1; rollEvents();
   var R=GAME.rebuild;
   ok(R&&R.homes===0&&R.bridges===0&&R.pace==="steady"&&rbDisplaced()===180000&&GAME.quakeTurn===1&&R.t0===1,"the rebuild does not start with the quake: "+JSON.stringify(R));
@@ -51,6 +60,15 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   R.homes=R.bridges=R.hospitals=100; ok(rbSpend()===0&&!(spendingByArea().rebuild>0),"a finished rebuild still costs money");
   render(); ok(/rebuild is finished/.test(($(".rbdesk")||{}).textContent||""),"the card does not say the rebuild is finished");
   R.homes=30; R.bridges=40; R.hospitals=40; R.met=null;
+  // the Rebuilding Authority speeds every track once it is running; the bonds borrow 60% of the state's share
+  var st0=rbStep("homes"); _applyEnact("cascadiaAuthority"); POLICIES.cascadiaAuthority.eff=1;
+  ok(near(rbStep("homes"),st0*1.15,0.001)&&spendingByArea().rebuild>rbSpend()+0.2,"the Rebuilding Authority does not speed the rebuild, or costs nothing: "+rbStep("homes"));
+  GAME.activeSituations.fedDisasterAid=true; _applyEnact("rebuildBonds");
+  var br=revenueBySource().rebuildBonds, d0=GAME.structuralDebt; rbTick();
+  ok(br>0&&near(br,0.6*(rbSpend()-rbFedMatch()),0.001)&&near(GAME.structuralDebt-d0,br/4,0.01),"the recovery bonds do not borrow 60% of the state's share: "+br+" debt +"+(GAME.structuralDebt-d0));
+  render(); var rt=($(".rbdesk")||{}).textContent||"";
+  ok(/Rebuilding Authority has every track 15% faster/.test(rt)&&/Recovery bonds pay/.test(rt),"the rebuild card does not mention the laws");
+  delete GAME.activeSituations.fedDisasterAid;
   // the four cards: on a schedule, in order, never on a roll
   ok(RB_CARDS.every(function(c){ return DILEMMAS[c[0]]&&DILEMMAS[c[0]].influence()<0&&DILEMMAS[c[0]].once; }),"a rebuild card can come up on a roll");
   GAME.dilemmaDone={}; GAME.pendingDilemma=null; GAME.lastDilemmaTurn=1;
@@ -70,11 +88,24 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // a save keeps it
   saveGame(); var sv=saveSlotRead(GAME.saveSlot||1);
   ok(sv&&sv.game.rebuild&&sv.game.rebuild.homes===GAME.rebuild.homes&&sv.game.rebuild.surcharge.length===2,"a save does not keep the rebuild: "+(sv?Object.keys(sv).join(",")+" "+JSON.stringify(sv.game&&sv.game.rebuild):"no save "+GAME.saveSlot));
+  // a regular game gets its laws back and loses the scenario's; an enacted one stays
+  GAME.scenario=""; scenLaws();
+  ok(CATALOG.highSpeedRail&&CATALOG.jordanCoveLNG&&!CATALOG.cascadiaAuthority&&POLICIES.cascadiaAuthority,"a regular game does not get its laws back: "+[!!CATALOG.highSpeedRail,!!CATALOG.jordanCoveLNG,!!CATALOG.cascadiaAuthority].join(" "));
+  GAME.scenario="bigOne"; scenLaws(); ok(!CATALOG.highSpeedRail&&!CATALOG.cascadiaAuthority&&!CATALOG.rebuildBonds&&POLICIES.rebuildBonds,"going back to the scenario does not take them off again");
   // the regular game's quake is left as it was
   GAME.scenario=""; GAME.rebuild=null; GAME.activeSituations={}; GAME.situationAge={}; GAME.turn=1;
   startSituation("cascadiaQuake");
-  ok(!GAME.rebuild&&eventLength(SITUATIONS.cascadiaQuake)===10&&!(spendingByArea().rebuild>0)&&rbDeskHTML()===""&&rbElectionHTML()===""&&!DILEMMAS.rbShelter.text(),"the regular game's quake has a rebuild");
+  ok(!GAME.rebuild&&eventLength(SITUATIONS.cascadiaQuake)===10&&rbSpend()===0&&rbDeskHTML()===""&&rbElectionHTML()===""&&!DILEMMAS.rbShelter.text(),"the regular game's quake has a rebuild");
   GAME.situationAge.cascadiaQuake=8; ok(near(sitSeverity("cascadiaQuake"),situationDecay("cascadiaQuake"),0.0001)&&sitSeverity("cascadiaQuake")<0.8,"the regular game's quake no longer eases with time");
+  // a save resumed into a page that was built as a regular game settles its own laws
+  localStorage.setItem("sc_scenario","bigOne"); bootWorld("liberal");
+  ok(GAME.scenario==="bigOne"&&CATALOG.cascadiaAuthority&&!CATALOG.highSpeedRail,"a new After the Big One game does not have its laws");
+  _applyEnact("cascadiaAuthority"); GAME.saveSlot=1; saveGame(); var svb=saveSlotRead(1);
+  localStorage.setItem("sc_scenario",""); bootWorld("liberal");
+  ok(GAME.scenario===""&&CATALOG.highSpeedRail&&!CATALOG.cascadiaAuthority&&!POLICIES.cascadiaAuthority&&!CATALOG.rebuildBonds,"a regular game keeps another scenario's laws");
+  resumeSave(svb);
+  ok(GAME.scenario==="bigOne"&&POLICIES.cascadiaAuthority&&POLICIES.cascadiaAuthority.enacted&&CATALOG.rebuildBonds&&!CATALOG.highSpeedRail&&!CATALOG.jordanCoveLNG,"a resumed After the Big One save does not have its laws: "+[GAME.scenario,!!POLICIES.cascadiaAuthority,!!CATALOG.rebuildBonds,!!CATALOG.highSpeedRail].join(" "));
+  localStorage.removeItem("sc_scenario");
  }catch(e){ out.push("ERR "+e.message+" "+(e.stack||"").split("\n")[1]); bad++; }
  out.push("rebuild checks: "+n+", problems: "+bad);
  out.push("errors: "+JSON.stringify(window.__terr||[]));

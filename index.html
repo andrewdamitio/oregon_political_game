@@ -1196,6 +1196,11 @@
   .wb-what summary{cursor:pointer;color:var(--slate-blue);font-size:13px}
   .wdesk-h{font-family:var(--font-display);font-size:16px;display:flex;align-items:center;gap:7px}
   .wdesk-t{font-size:13.5px;color:var(--muted-1);margin:4px 0 2px;line-height:1.45}
+  .ts-laws{text-align:left;margin:14px auto 4px;width:min(640px,100%);font-size:14px;line-height:1.45}
+  .ts-lh{font-family:var(--font-display);font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted-2);margin:10px 0 4px}
+  .ts-laws ul{margin:0;padding-left:18px}
+  .ts-laws li{margin:3px 0}
+  .prv-note.cat-scen{color:var(--clay)}
   .rbdesk{border-left-color:var(--clay);background:linear-gradient(180deg,rgba(176,92,62,.10),var(--paper-2))}
   .rbdesk[data-wlink]:hover{border-color:var(--clay)}
   .rbdesk .wdesk-more{color:var(--clay)}
@@ -3832,6 +3837,8 @@ function applySave(sv){
     for(const id in sv.indicators){ const x=INDICATORS[id]; if(!x)continue; x.value=sv.indicators[id].v; x.base0=sv.indicators[id].b; }
     for(const id in sv.agencies){ const a=AGENCIES[id]; if(!a)continue; const s=sv.agencies[id]; a.funding=s.f; a.logging=s.l; a.fundingBase=s.fb; }
     for(const id in sv.sims){ const s=SIMULANTS[id]; if(!s)continue; const x=sv.sims[id]; s.approval=x.a; s.calib=x.c; s.size=x.s; s.cynicism=x.cy; s.complacency=x.cp||0; }
+    // the world was built under whichever scenario was last chosen: settle this save's laws
+    if(typeof scenLaws==="function")scenLaws();
     for(const id in NUCLEAR_BILLS)if(!CATALOG[id]&&!POLICIES[id]){ CATALOG[id]=JSON.parse(JSON.stringify(NUCLEAR_BILLS[id])); }
     for(const id in sv.policies){
       const st=sv.policies[id];
@@ -4056,6 +4063,8 @@ const REVENUE={
     note:"Measure 91 retail tax — funded Measure 110 treatment networks. Scales with both legalization tier and tax rate."},
   fedDisasterAid:{name:"Federal Disaster Aid", base:0, linkedPolicy:null, hideZero:true,
     note:()=>"Washington's share of the Cascadia emergency: 55% of what the quake costs the budget"+(rbOn()?", and half of the rebuild line,":"")+" while the disaster declaration lasts."},
+  rebuildBonds:{name:"Recovery Bond Proceeds", base:0, linkedPolicy:null, hideZero:true,
+    note:"Borrowed under the Cascadia Recovery Bonds law: 60% of the state's share of the rebuild line. It is added to the state's debt as it comes in."},
   fedStimulus:{name:"Federal Stimulus", base:0, linkedPolicy:null, hideZero:true,
     note:"Congress's recession aid to the states. It runs six quarters and then stops."},
   policyMisc:{name:"Other Policy Revenue", base:0, linkedPolicy:null,
@@ -4098,7 +4107,7 @@ const SPENDING={
     note:"DEQ, Transportation, Forestry, Parks, wildfire fund"},
   social:{name:"Social Programs", base:0.0, agencies:[], policies:["abortion","childcareSubsidy","sexWorkDecrim","gunStorage","gunControl","universalMeals","rankedChoice","rightToRepair","psilocybin","paidLeave","motorVoter","middleHousing","deathWithDignity","minWageTiers","safeConsumption"],
     note:"Reproductive health, childcare, civil programs"},
-  rebuild:{name:"Cascadia Rebuild", base:0, agencies:[], policies:[],
+  rebuild:{name:"Cascadia Rebuild", base:0, agencies:[], policies:["cascadiaAuthority"],
     note:()=>rbOn()?"Rebuilding the homes, bridges and roads, and hospitals the quake brought down, at the "+RB_PACE[GAME.rebuild.pace].name.toLowerCase()+" pace set on the Governing Board."+(GAME.activeSituations.fedDisasterAid?" Washington pays half of it while the disaster declaration lasts, shown as Federal Disaster Aid.":""):"Only in After the Big One."},
   debtAdmin:{name:"Debt Service & Administration", base:0.50, agencies:[], policies:["kickerReform","govOps"],
     note:()=>"Bond debt service, central government."+((GAME.structuralDebt||0)>0.01?" The state's structural debt costs "+(creditDebtRate()*100).toFixed(2)+"% a year, set by the credit rating it was borrowed at.":"")},
@@ -16346,7 +16355,12 @@ function rbStart(){
 }
 function rbAvg(R){ R=R||GAME.rebuild; return R?(R.homes+R.bridges+R.hospitals)/3:0; }
 function rbDisplaced(R){ R=R||GAME.rebuild; if(!R)return 0; return Math.round(R.d0*Math.pow(1-clamp(R.homes,0,100)/100,1.6)/100)*100; }
-function rbStep(k,R){ R=R||GAME.rebuild; return RB_TRACKS[k].rate*RB_PACE[R.pace].x*((R.mods&&R.mods[k])||1); }
+function rbStep(k,R){ R=R||GAME.rebuild; return RB_TRACKS[k].rate*RB_PACE[R.pace].x*((R.mods&&R.mods[k])||1)*rbAuthorityX(); }
+/* the Cascadia Rebuilding Authority: every track 15% faster once it is running */
+const RB_AUTHORITY_X=0.15, RB_BOND_SHARE=0.6;
+function rbAuthorityX(){ const p=POLICIES.cascadiaAuthority; return (p&&p.enacted!==false)?1+RB_AUTHORITY_X*clamp(effLevelOf(p),0,1):1; }
+/* Cascadia Recovery Bonds: 60% of the state's share of the rebuild line, borrowed */
+function rbBondRevenue(){ const p=POLICIES.rebuildBonds; if(!p||p.enacted===false||!rbOn())return 0; return RB_BOND_SHARE*Math.max(0,rbSpend()-rbFedMatch()); }
 function rbDone(R){ R=R||GAME.rebuild; return !!R&&R.homes>=100&&R.bridges>=100&&R.hospitals>=100; }
 /* what a choice has added to the price for a while: each {x, until} */
 function rbCostX(R){ R=R||GAME.rebuild; let x=1; for(const s of (R&&R.surcharge)||[])if(GAME.turn<=s.until)x*=s.x; return x; }
@@ -16377,6 +16391,8 @@ function rbSetPace(k){
 /* a quarter of rebuilding, as each quarter ends */
 function rbTick(){
   if(!rbOn())return; const R=GAME.rebuild;
+  // what the recovery bonds paid this quarter is now owed
+  { const b=rbBondRevenue(); if(b>0)GAME.structuralDebt=+((GAME.structuralDebt||0)+b/4).toFixed(3); }
   if(GAME.turn<=R.t0||rbDone())return;
   for(const k in RB_TRACKS){
     const was=R[k]; R[k]=+Math.min(100,was+rbStep(k)).toFixed(1);
@@ -16418,6 +16434,8 @@ function rbDeskHTML(){
   if(aid)notes.push(`Washington pays half of the rebuild line while the disaster declaration lasts: <b>${aidLeft} more quarter${aidLeft===1?"":"s"}</b>.`);
   else if(GAME.activeSituations.cascadiaQuake&&GAME.turn<=GAME.quakeTurn+1)notes.push(`The disaster declaration comes as this quarter ends, and from then Washington pays half of this line.`);
   else notes.push(`The disaster declaration has ended, so the state pays the whole rebuild line.`);
+  if(rbAuthorityX()>1.001)notes.push(`The Rebuilding Authority has every track ${Math.round((rbAuthorityX()-1)*100)}% faster.`);
+  if(rbBondRevenue()>0.001)notes.push(`Recovery bonds pay $${rbBondRevenue().toFixed(2)}B a year of the state's share, and it is added to the debt.`);
   if(cx>1.001)notes.push(`Prices are running ${Math.round((cx-1)*100)}% over for ${rbSurchargeLeft()} more quarter${rbSurchargeLeft()===1?"":"s"}.`);
   if(GAME.activeSituations.cascadiaQuake)notes.push(`The emergency ends when the three average ${RB_GOAL}% (now ${Math.round(rbAvg())}%), and until then it costs less the more is rebuilt.`);
   const goal=R.met!=null
@@ -17741,6 +17759,7 @@ function revenueBySource(){
     }
     if(id==="fedDisasterAid")amt=fedAidRevenue();
     if(id==="fedStimulus")amt=fedStimulusRevenue();
+    if(id==="rebuildBonds")amt=rbBondRevenue();
     out[id]=amt;
   }
   // the across-the-board tax cut comes off the two big taxes, in proportion
@@ -28330,7 +28349,7 @@ const VERSION_HISTORY=[
   ["13.7","December 22, 2026","Your legislators judge appointees by their politics, and removing one early has consequences. An appointee's politics show on their page and in the nominee table."],
   ["13.8","December 22, 2026","Load Game shows each save as a card with its approval over the game; click anywhere on it to resume. A signed order's Active badge no longer looks like the Sign button, and an event's odds box leads with the chance this quarter, then what moves it."],
   ["13.9","December 22, 2026","Replacing a chair opens a list of candidates, not a dropdown: who wants the gavel, their loyalty and where it is heading, where they stand on the committee's issues, every other issue they break with the party on, and what the gavel would do, with a link to each file. A member's file offers the gavel they want."],
-  ["14.0","December 22, 2026","After the Big One is now a rebuild. Homes, bridges and roads, and hospitals come back at a pace you set and pay for on the Governing Board; the quake costs less the more is rebuilt; and four choices along the way change how fast. The goal for the term is every track at 75% and fewer than 20,000 Oregonians displaced."],
+  ["14.0","December 22, 2026","After the Big One is now a rebuild. Homes, bridges and roads, and hospitals come back at a pace you set and pay for on the Governing Board; the quake costs less the more is rebuilt; and four choices along the way change how fast. The goal for the term is every track at 75% and fewer than 20,000 Oregonians displaced. Scenarios can now have laws of their own and take laws off the table, listed on each scenario page; After the Big One adds a Rebuilding Authority and Recovery Bonds."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -37437,6 +37456,7 @@ function renderPolicies(){
       ${beaten?`<div class="cat-beaten">${ico('ban')} Defeated on the floor — it cannot be brought back for ${back} more quarter${back===1?'':'s'}.</div>`:''}
       <div class="cat-desc">${descHTML(p.desc)}</div>
       ${MEASURE_VARIANTS[id]?`<div class="prv-note">${ico('columns')} Comes in ${Object.keys(MEASURE_VARIANTS[id]).length} forms: you choose which on the floor.</div>`:""}
+      ${p.scen&&SCENARIOS[p.scen]?`<div class="prv-note cat-scen">${ico('star')} Only in ${SCENARIOS[p.scen].name}.</div>`:""}
       <div class="cat-meta"><span class="pill ${isRevPol?'rev':'spend'}">${costLabel}</span>${publicSupportPill(publicSupport(id,"enact"))}
         ${floorPol
           ? `<span class="pill cap">${floorMin===null?'No version of this can pass the floor'
@@ -41051,7 +41071,10 @@ const SCENARIOS={
   deficit:{name:"The Deficit Session", tag:"A $2B hole, empty reserves",
     blurb:"A budget hole of more than $2B a year, with the Rainy Day Fund and the Education Stability Fund all but empty and the Structural Deficit Crisis already under way. The legislature calls an emergency rebalance as your first quarter ends, so your second opens on the cuts and revenue that close the gap."},
   bigOne:{name:"After the Big One", tag:"Cascadia in quarter two",
-    blurb:"The Cascadia Subduction Zone ruptures as your second quarter ends. The rest of the term is a rebuild of homes, bridges and roads, and hospitals, at a pace you set and pay for, and the quake costs less the more is rebuilt. A federal disaster declaration follows a quarter later and pays about half of the quake's cost and half of the rebuild while it lasts. The goal is every track three-quarters rebuilt and fewer than 20,000 Oregonians displaced by the end of the term, and the rebuild brings choices of its own along the way."},
+    blurb:"The Cascadia Subduction Zone ruptures as your second quarter ends. The rest of the term is a rebuild of homes, bridges and roads, and hospitals, at a pace you set and pay for, and the quake costs less the more is rebuilt. A federal disaster declaration follows a quarter later and pays about half of the quake's cost and half of the rebuild while it lasts. The goal is every track three-quarters rebuilt and fewer than 20,000 Oregonians displaced by the end of the term, and the rebuild brings choices of its own along the way.",
+    laws:{add:["cascadiaAuthority","rebuildBonds"],
+      off:{highSpeedRail:"No one starts a new rail line while the I-5 bridges are down.",
+           jordanCoveLNG:"The terminal site on the Coos Bay waterfront is in the tsunami zone, and the tsunami took it."}}},
   idaho:{name:"Greater Idaho", tag:"Eastern Oregon wants out",
     blurb:"Rural alienation is at its peak. County after county in eastern Oregon has voted to make its commissioners meet on moving the state line so it can join Idaho. Rural and timber voters start well behind you, and a Republican minority is quick to walk out over a bill it hates. Each May primary another county votes on one of these measures. While rural alienation is 65 or above the measure passes and the anger deepens. Below 65 it fails, and two failures in a row end the movement.",
     // the story is a Democratic Salem the east wants out of
@@ -41064,6 +41087,51 @@ const SCENARIOS={
     blurb:"The first cold snap found the grid's limit: the utilities are shedding load in rotating outages, gas prices are spiking, and ransomware is already inside the state's systems. Until the strain on the grid comes down, the blackouts are likely to return every winter, and a summer heat dome brings them back too."}
 };
 
+/* A SCENARIO'S OWN LAWS. A scenario can bring laws that exist only in it
+   (SCEN_LAWS, named in its laws.add) and take laws off the table that make
+   no sense in it (laws.off, each with the reason its page gives). Both are
+   settled in the catalog as a game is built and again as a save is resumed,
+   so everything that offers a law (the New Policies page, a director's
+   proposal, the opposition's bills, a citizen petition) follows without
+   knowing. A scenario law is data only, like any other, and carries
+   scen: the scenario it belongs to. A law taken off is kept aside so a game
+   in another scenario gets it back. Only laws not yet enacted can be taken
+   off. */
+const SCEN_LAWS={
+  cascadiaAuthority:{name:"Cascadia Rebuilding Authority", domain:"envInfra", icon:"wrench", binary:true, mechanic:"law", phaseIn:2, scen:"bigOne",
+    blurb:"A state authority that runs the rebuild over local permitting: every track faster, and rural counties resent it.",
+    desc:"Create a state authority with the power to run the Cascadia rebuild: it can override local permitting, contract directly and move crews between counties as the work needs them.\n\nOnce it is running, two quarters after it passes, every rebuild track goes 15% faster. It costs $0.25B a year, on the Cascadia Rebuild line. Counties lose the final say over what is rebuilt where, which rural voters resent.",
+    costFull:0.25, capital:8, enactCapital:12, repealCost:8,
+    effects:{homelessness:-1},
+    indicatorEffects:{ruralAlienation:4},
+    blocEffect:{homeowners:4, moderate:2, businessClass:2, blueCollar:2, renters:2, rural:-5, libertarian:-5, conservative:-3},
+    ideology:{govSize:-0.4}},
+  rebuildBonds:{name:"Cascadia Recovery Bonds", domain:"economy", icon:"bank", binary:true, mechanic:"law", scen:"bigOne",
+    blurb:"Borrow most of the state's share of the rebuild: easier budgets now, more debt and a weaker credit rating later.",
+    desc:"Sell general obligation bonds to pay for the rebuild over thirty years instead of out of this year's budget.\n\nWhile it is law, bonds pay 60% of the state's share of the Cascadia Rebuild line (what is left after Washington's half), shown as Recovery Bond Proceeds on the revenue side. Every dollar borrowed is added to the state's debt, where it costs interest every year and counts against the credit rating.",
+    costFull:0, capital:6, enactCapital:10, repealCost:6,
+    effects:{},
+    blocEffect:{homeowners:3, renters:2, poor:2, publicUnions:3, liberal:3, moderate:2, blueCollar:2, parents:2, conservative:-4, libertarian:-5, wealthy:-2},
+    ideology:{economic:-0.3, govSize:-0.3}}
+};
+const _scenLawStash={};
+function scenLaws(){
+  const L=(SCENARIOS[GAME.scenario]||{}).laws||{}, add=L.add||[], off=L.off||{};
+  // another scenario's laws go, unless this game has enacted them
+  for(const id in SCEN_LAWS)if(add.indexOf(id)<0&&CATALOG[id])delete CATALOG[id];
+  for(const id of add)if(SCEN_LAWS[id]&&!CATALOG[id]&&!POLICIES[id]){ CATALOG[id]=JSON.parse(JSON.stringify(SCEN_LAWS[id])); CATALOG[id]._id=id; }
+  // laws taken off elsewhere come back here
+  for(const id in _scenLawStash)if(!off[id]&&!CATALOG[id]&&!POLICIES[id]){ CATALOG[id]=_scenLawStash[id]; delete _scenLawStash[id]; }
+  for(const id in off)if(CATALOG[id]){ _scenLawStash[id]=CATALOG[id]; delete CATALOG[id]; }
+}
+function scenLawName(id){ const p=CATALOG[id]||POLICIES[id]||_scenLawStash[id]||SCEN_LAWS[id]; return p?p.name:id; }
+/* the laws a scenario adds and takes away, on its page */
+function scenLawsHTML(k){
+  const L=(SCENARIOS[k]||{}).laws; if(!L)return "";
+  const add=(L.add||[]).filter(id=>SCEN_LAWS[id]).map(id=>`<li><b>${SCEN_LAWS[id].name}.</b> ${SCEN_LAWS[id].blurb}</li>`).join("");
+  const off=Object.keys(L.off||{}).map(id=>`<li><b>${scenLawName(id)}.</b> ${L.off[id]}</li>`).join("");
+  return `<div class="ts-laws">${add?`<div class="ts-lh">Laws only in this scenario</div><ul>${add}</ul>`:""}${off?`<div class="ts-lh">Laws not on offer</div><ul>${off}</ul>`:""}</div>`;
+}
 const IDAHO_ALIENATION=16, WALK_IDAHO_HEAT=0.34, WALK_IDAHO_FROM=2, DEFICIT_GAP=-2.3;
 /* The Downturn: a recession that runs six quarters, not the usual three.
    Blackout Winter: the grid starts 20 points more strained, and each winter
@@ -41264,6 +41332,7 @@ function bootWorld(startId){
   GAME.agendaBaseline=0; GAME.compassStart={ec:0,so:0}; GAME.compassEvents={ec:0,so:0};
   GAME.mandateShock=0; GAME.changeAppetite=0; GAME.uturnCount=0; GAME.protestCrackdowns=0;
   GAME.scenario=activeScenario(); GAME.scenShift=null;
+  scenLaws();   // the scenario's own laws in, the ones it takes off out
   GAME.prepBuilt=0; GAME.quakeMit=null; GAME.quakeTurn=null; GAME.rebuild=null; GAME.idahoVotes=null; GAME._stimShown=false; GAME.credit=null; GAME.pendingCreditNews=[];
   GAME.floorFail={}; GAME.cmte={}; GAME.cmteHeld={}; GAME.cmtePaid={}; GAME.enactedAt={}; GAME.senateClass=0; GAME.serviceDisrupt=0;
   GAME.pendingKicker=0; GAME.kickerStimulus=0; GAME.corpKickerToK12=0; GAME.apptDiscount={};
@@ -41604,6 +41673,7 @@ function scenPageHTML(k,opts){
     ${scenWipHTML()}
     ${art?`<div class="ts-art">${art}</div>`:""}
     <div class="ts-sblurb">${S.blurb}</div>
+    ${scenLawsHTML(k)}
     <div class="ts-starts" id="tsStarts">${scenStartsHTML(k)}</div>
     <div class="ts-choose" id="tsChoose">${scenChoiceHTML(k)}</div>
     <button class="enactbtn welcome-go ts-play" data-tsplay="${k}"${scenReady(k)?"":" disabled"}>${scenPlayLabel(k)}</button>`;
