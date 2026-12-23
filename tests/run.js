@@ -122,7 +122,7 @@ const CASES=[
     const t=result((await chrome(b+"/"+build("scenarios.js","scenarios.html")+"?seed=MVY8TEST",{budget:60000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/scenario checks.*/)||["no result"])[0]}; }},
-  {name:"rebuild", about:"After the Big One: the rebuild starts with the quake, climbs at the pace set on the Governing Board, is half paid by Washington while the declaration lasts, eases and ends the quake, pays its goal once, and brings four scheduled cards", run:async b=>{
+  {name:"rebuild", about:"After the Big One: the rebuild starts with the quake, climbs at the pace set on the Governing Board, is half paid by Washington while the declaration lasts, eases and ends the quake, pays its goal once, and brings six scheduled cards, a choice of where repairs go first and a federal aid notice", run:async b=>{
     const t=result((await chrome(b+"/"+build("rebuild.js","rebuild.html")+"?seed=MVY8TEST",{budget:30000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/rebuild checks.*/)||["no result"])[0]}; }},
