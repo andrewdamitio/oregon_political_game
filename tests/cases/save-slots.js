@@ -50,7 +50,7 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
     box("load").click(); ok(panel().querySelectorAll("[data-rslot]").length===2&&/Resume/.test(panel().querySelector("[data-rslot]").textContent),"Load does not offer both saves");
     // with both full the question is a popup over the screen you are on, and Cancel leaves you there
     var pop=function(){ var m=document.getElementById("slotModal"); return m&&!m.classList.contains("hidden")?m:null; };
-    box("new").click(); ok(shown()&&pop()&&/Both save slots/.test(pop().textContent)&&pop().querySelectorAll("[data-rslot]").length===2&&/Replace/.test(pop().querySelector("[data-rslot]").textContent),"New Game does not ask which to replace in a popup");
+    box("new").click(); ok(shown()&&pop()&&/Select a save slot/.test(pop().textContent)&&pop().querySelectorAll("[data-rslot]").length===2&&/Replace/.test(pop().querySelector("[data-rslot]").textContent),"New Game does not ask which to replace in a popup");
     $("#slotCancel").click(); ok(!pop()&&shown()&&GAME.turn===0,"Cancel does not close the popup on the title screen");
     box("scen").click(); $('#titlePage [data-tscen="bigOne"]').click(); $('#titlePage [data-spart="liberal"]').click(); $('#titlePage [data-smand="majority"]').click(); $('#titlePage [data-tsplay]').click();
     ok(pop()&&/After the Big One/.test(pop().textContent)&&!$("#titlePage").hidden&&$('#titlePage [data-tsplay="bigOne"]'),"a scenario with both slots full does not ask over its own page");
@@ -72,7 +72,7 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
     localStorage.setItem("sc_freshGame","1"); localStorage.setItem("__slotStage","4"); keep(); location.reload(); return;
   }
   if(stage==="4"){
-    var pm=document.getElementById("slotModal"); ok(shown()&&pm&&!pm.classList.contains("hidden")&&/Both save slots/.test(pm.textContent),"a new game from the menu does not ask which slot to replace");
+    var pm=document.getElementById("slotModal"); ok(shown()&&pm&&!pm.classList.contains("hidden")&&/Select a save slot/.test(pm.textContent),"a new game from the menu does not ask which slot to replace");
     pm.querySelector('[data-rslot="2"]').click(); ok(!shown()&&GAME.saveSlot===2,"replacing slot 2 left the game in slot "+GAME.saveSlot);
     play();
     saveGame(); ok(saveSlotRead(2).turn===0&&saveSlotRead(1).turn===4,"the replacing game wrote over the wrong slot");
