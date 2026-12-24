@@ -193,6 +193,38 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   R.homes=R.bridges=R.hospitals=60; R.left=50000; rbMigrate(); var rb0=R.backQ;
   _applyEnact("rightToReturn"); POLICIES.rightToReturn.eff=1; R.left=50000; rbMigrate();
   ok(R.backQ>rb0*1.75&&R.backQ>0,"the Right to Return does not bring people home sooner: "+rb0+" "+R.backQ);
+  // the electorate after the quake: who left, who is displaced, and where they vote
+  R.homes=R.bridges=R.hospitals=55; R.left=140000; R.voteRule=null; R.eastN=0; GAME.turn=6;
+  var EL=rbElectorate();
+  ok(EL&&EL.left===140000&&EL.rule==="file"&&EL.prog<0&&EL.renters<0,"those who leave do not skew young, renting and progressive: "+JSON.stringify(EL&&{p:EL.prog,r:EL.renters,rule:EL.rule}));
+  ok(EL.cty.Lincoln.away>EL.cty.Multnomah.away*0.9&&EL.cty.Clatsop.away>0.03&&EL.cty.Harney.away<0.01&&EL.cty["Hood River"].away<0.01&&EL.cty.Wasco.away<0.01&&EL.cty.Lincoln.prog<-RB_LEAVER_GAP*EL.cty.Lincoln.away*0.8,"the coast does not lose the most voters and move right, or counties the quake missed lose them too: "+[EL.cty.Lincoln.away,EL.cty.Multnomah.away,EL.cty.Harney.away].join(" "));
+  var coastal=VOTERS.reduce(function(b,v){ return (v.cw[OR_COUNTIES.findIndex(function(c){return c[0]==="Lincoln";})]||0)>(b.cw[OR_COUNTIES.findIndex(function(c){return c[0]==="Lincoln";})]||0)?v:b; },VOTERS[0]);
+  var t1=turnoutProb(coastal); var keepE=rbElectorate; rbElectorate=function(){ return null; }; var t0=turnoutProb(coastal); rbElectorate=keepE;
+  ok(t1<t0&&rbVoterX(coastal)<1,"a coastal voter turns out as often after the quake: "+t0+" "+t1);
+  // the legislative districts take on their county's change
+  ok(districtCounty("house",42)==="Multnomah"&&districtCounty("house",27)==="Washington"&&districtCounty("house",32)==="Tillamook"&&districtCounty("house",60)!=null,"a district is placed in the wrong county: "+[districtCounty("house",42),districtCounty("house",27),districtCounty("house",32)].join(" "));
+  var sw=districtCounties("senate",16), sws=0; for(var sk2 in sw)sws+=sw[sk2]; ok(near(sws,1),"a Senate district does not take half of each House district");
+  rbElectorate=function(){ return null; }; var lr0=legCompRows("house"); rbElectorate=keepE; var lr1=legCompRows("house");
+  var h1=function(rows){ return rows.find(function(r){ return r[0]===1; }); };
+  ok(h1(lr1)[3]<h1(lr0)[3]-0.2&&lr1.length===lr0.length,"a coastal district's lean does not move with who left: "+h1(lr0)[3]+" "+h1(lr1)[3]);
+  var ren=LEG_BLOCS.indexOf("renters"); ok(h1(lr1)[1][ren]<h1(lr0)[1][ren],"a coastal district keeps as many renters after they leave");
+  // the voting card's rule is real now
+  var aFile=EL.cty.Lincoln.away; R.voteRule="follow"; var aFol=rbElectorate().cty.Lincoln.away;
+  ok(aFol<aFile,"ballots that follow the displaced do not bring more of them to vote: "+aFile+" "+aFol);
+  R.voteRule="local"; R.eastN=30000; var EE=rbElectorate();
+  ok(EE.east>0&&EE.cty.Deschutes.inflow>0&&EE.cty.Deschutes.prog>EL.cty.Deschutes.prog&&EE.cty.Harney.inflow===0,"the displaced voting east do not move the host counties: "+JSON.stringify(EE.cty.Deschutes));
+  R.voteRule=null; R.eastN=0;
+  ["follow","local","file"].forEach(function(rule,i){ R.voteRule=null; DILEMMAS.rbVote.options[i].apply(); ok(R.voteRule===rule&&new RegExp(Math.round(RB_VOTE_DROP[rule]*100)+" in every 100").test(DILEMMAS.rbVote.options[i].text()),"the voting card's "+rule+" option does not set the rule or say what it does"); });
+  R.voteRule=null; var en0=R.eastN||0, dd0=rbDisplaced(); DILEMMAS.rbEast.options[0].apply(); ok(R.eastN>en0&&near(R.eastN,Math.round(dd0*0.2/100)*100,1),"resettling the displaced east does not count them there: "+R.eastN);
+  R.eastN=0; R.d0=JSON.parse(Rs).d0;
+  // where it shows: the desk, the county map, the results
+  render(); var dk=$(".rbdesk"); ok(dk&&/The electorate/.test(dk.textContent)&&/have left since the quake/.test(dk.textContent)&&/more conservative|more progressive/.test(dk.textContent),"the desk does not say who is left to vote");
+  ok(/The quake changed who voted/.test(rbRecordHTML("mid"))&&/have left since the quake/.test(rbRecordHTML("now")),"the record does not say how the quake changed the vote");
+  cmapMode="quake"; currentView="countymap"; detailKey=null; render(); var cm=document.getElementById("main");
+  ok(cm.querySelector('.cmap-modes [data-mode="quake"]')&&/Since the quake/.test(cm.textContent)&&/Voters gone or without a ballot/.test(cm.textContent),"the county map has no view of the quake's toll on the voters");
+  var lin=cm.querySelector('.cm-cty[aria-label="Lincoln County"]'); if(lin){ lin.dispatchEvent(new Event("mouseenter")); ok(/Voters since the quake/.test(document.getElementById("cmapInfo").textContent),"a county's panel does not show its voters since the quake"); }
+  cmapMode="electorate"; currentView="board"; render();
+  GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=tn;
   // the Rebuild Oregon Tax Credit: homes faster, fewer owners leave
   ok(CATALOG.rebuildCredit&&CATALOG.rebuildCredit.scen==="bigOne"&&new RegExp(Math.round(RB_CREDIT_X*100)+"% faster").test(CATALOG.rebuildCredit.desc)&&new RegExp(Math.round(RB_CREDIT_STAY*100)+"% fewer").test(CATALOG.rebuildCredit.desc),"the tax credit is not on offer or its page does not match what it does");
   R.homes=R.bridges=R.hospitals=10; R.left=0; delete POLICIES.rebuildJobs; var ch0=rbStep("homes"); rbMigrate(); var cl0=R.leftQ;

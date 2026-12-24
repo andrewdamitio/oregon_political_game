@@ -10207,7 +10207,7 @@ const DILEMMAS={
     options:[
       {label:"Resettle families east of the mountains",
        text:"The state leases land and motels in Central and Eastern Oregon and pays to move families there. A fifth of the displaced find homes sooner, and homelessness eases. The rebuild line costs 10% more for four quarters. The eastern counties are furious, rural alienation climbs, and rural and conservative voters object. Renters and poor voters approve.",
-       apply:()=>{ const R=GAME.rebuild; if(R){ R.d0=Math.round(R.d0*0.8/1000)*1000; R.surcharge.push({x:1.1, until:GAME.turn+4}); }
+       apply:()=>{ const R=GAME.rebuild; if(R){ R.eastN=(R.eastN||0)+Math.round(rbDisplaced(R)*0.2/100)*100; R.d0=Math.round(R.d0*0.8/1000)*1000; R.surcharge.push({x:1.1, until:GAME.turn+4}); }
          createGrudge("m_homelessness",-2.5,0.9,"Displaced families resettled east of the mountains");
          createCountyMood(COUNTY_GROUPS.greaterIdaho,-8,0.93,"State resettlement sites in the east");
          createGrudge("i_ruralAlienation",6,0.92,"Salem sent the west's displaced to us");
@@ -10219,7 +10219,7 @@ const DILEMMAS={
       {label:"Pay the towns that take families in",
        text:"Grants to any county or city east of the Cascades that houses displaced families, on terms it sets. A tenth of the displaced find homes sooner. Costs \u25c8 4, and the rebuild line costs 15% more for four quarters. The towns that sign up are glad of the money and the counties that refuse are left alone. Rural alienation rises a little, and moderate voters approve.",
        apply:()=>{ const R=GAME.rebuild; GAME.capital=clamp(GAME.capital-4,0,100);
-         if(R){ R.d0=Math.round(R.d0*0.9/1000)*1000; R.surcharge.push({x:1.15, until:GAME.turn+4}); }
+         if(R){ R.eastN=(R.eastN||0)+Math.round(rbDisplaced(R)*0.1/100)*100; R.d0=Math.round(R.d0*0.9/1000)*1000; R.surcharge.push({x:1.15, until:GAME.turn+4}); }
          createGrudge("m_homelessness",-1.2,0.9,"Eastern towns took in displaced families");
          createCountyMood({Deschutes:1, Umatilla:1, Morrow:0.6, Jefferson:0.6, Crook:0.6, Malheur:0.4},3,0.93,"State grants for taking in displaced families");
          createGrudge("i_ruralAlienation",2,0.9,"Displaced families moving east");
@@ -10620,8 +10620,8 @@ const DILEMMAS={
     influence:()=>-1,
     options:[
       {label:"Every ballot follows its voter",
-       text:"Clerks mail each displaced voter's ballot wherever they are staying, counted in the district they lost their home in. Costs \u25c8 2. The counties the quake hit warm to you, and poor, renter and minority voters approve; conservative voters worry about ballots mailed to shelters.",
-       apply:()=>{ GAME.capital=clamp(GAME.capital-2,0,100);
+       text:()=>"Clerks mail each displaced voter's ballot wherever they are staying, counted in the district they lost their home in, for as long as they are displaced. Only "+Math.round(RB_VOTE_DROP.follow*100)+" in every 100 of the displaced do not vote. Costs \u25c8 2. The counties the quake hit warm to you, and poor, renter and minority voters approve; conservative voters worry about ballots mailed to shelters.",
+       apply:()=>{ GAME.capital=clamp(GAME.capital-2,0,100); if(GAME.rebuild)GAME.rebuild.voteRule="follow";
          createCountyMood(COUNTY_GROUPS.cascadiaZone,2,0.9,"Ballots that followed the displaced");
          createGrudge("v_poor",2,0.9,"Ballots that followed the displaced");
          createGrudge("v_renters",2,0.9,"Ballots that followed the displaced");
@@ -10629,14 +10629,14 @@ const DILEMMAS={
          createGrudge("v_conservative",-1,0.9,"Ballots mailed to shelters");
          GAME.log.push(ico('ballot')+" Every displaced voter's ballot follows them, counted at home"); }},
       {label:"They vote where they are staying",
-       text:"The displaced may register wherever they are living now, for this election. It costs nothing. Liberal voters approve; the eastern counties hosting the displaced object to newcomers deciding their races.",
-       apply:()=>{ createGrudge("v_liberal",1,0.9,"The displaced vote where they are staying");
+       text:()=>"The displaced may register wherever they are living now, for as long as they are displaced. "+Math.round(RB_VOTE_DROP.local*100)+" in every 100 do not vote, and those who moved east are counted in the eastern counties and districts hosting them, which move toward the displaced's politics. It costs nothing. Liberal voters approve; the eastern counties hosting the displaced object to newcomers deciding their races.",
+       apply:()=>{ if(GAME.rebuild)GAME.rebuild.voteRule="local"; createGrudge("v_liberal",1,0.9,"The displaced vote where they are staying");
          createCountyMood(COUNTY_GROUPS.greaterIdaho,-3,0.9,"The displaced voting in eastern races");
          createGrudge("v_rural",-2,0.9,"The displaced voting in eastern races");
          GAME.log.push(ico('ballot')+" The displaced may vote where they are staying"); }},
       {label:"Leave the rules as they are",
-       text:"Ballots go to the addresses on file, and the post office forwards what it can. It costs nothing. Many of the displaced do not vote: poor, renter and minority voters are angry, and conservative voters approve of leaving the rolls alone.",
-       apply:()=>{ createGrudge("v_poor",-3,0.9,"Ballots mailed to homes that are gone");
+       text:()=>"Ballots go to the addresses on file, and the post office forwards what it can. It costs nothing. Many of the displaced do not vote, "+Math.round(RB_VOTE_DROP.file*100)+" in every 100 of them: poor, renter and minority voters are angry, and conservative voters approve of leaving the rolls alone.",
+       apply:()=>{ if(GAME.rebuild)GAME.rebuild.voteRule="file"; createGrudge("v_poor",-3,0.9,"Ballots mailed to homes that are gone");
          createGrudge("v_renters",-2,0.9,"Ballots mailed to homes that are gone");
          createGrudge("v_minorities",-2,0.9,"Ballots mailed to homes that are gone");
          createGrudge("v_conservative",1,0.9,"Left the voter rolls alone");
@@ -14072,7 +14072,8 @@ function turnoutProb(v){
   // quarter. An average over every group they touch would dilute it away.
   const cy=voterCynicism(v);
   if(cy>0)t=clamp(t*(1-Math.min(0.25,cy*0.025)),0.03,0.97);
-  return t;
+  // after the Big One: the share of this voter still here to vote
+  return t*rbVoterX(v);
 }
 function voterCynicism(v){
   let top=0;
@@ -17364,6 +17365,140 @@ function rbMigrate(){
   for(const m of [50000,100000,150000,200000])if(R.left>=m&&R.left-out+back<m)
     GAME.log.push(ico('truck')+" "+m.toLocaleString("en-US")+" Oregonians have now left the state since the quake, and their taxes went with them");
 }
+/* THE ELECTORATE AFTER THE QUAKE. Who is left to vote, and where.
+   Those who leave Oregon are not a cross-section: they live where the quake
+   hit hardest (RB_EXPOSE: the tsunami coast most, then the valley), and
+   among them renters, the young, the poor, students and those who can work
+   from anywhere go first and retirees last. Those groups vote further left
+   than their incomes and ages alone would say, so a voter's own lean counts
+   toward leaving too. Each simulated voter carries
+   a share of having left, scaled so the shares add up to the rebuild's own
+   count (R.left), and coming home takes it back. The displaced who are still
+   in Oregon skew the same way, less sharply (worse-built rentals came down
+   first), and RB_VOTE_DROP of them do not vote under the rules the
+   Secretary of State chose on the voting card ("file" until then).
+   What it moves: turnout in every election (turnoutProb), so the counties
+   the quake emptied count for less statewide; each county's mix of groups
+   and its lean, which the legislative districts in it take on
+   (legCompRows); and the approval the county map shows. Where the displaced
+   may vote where they are staying, those who moved east (RB_EAST_SELF of
+   the displaced on their own, plus anyone the state resettled) are counted
+   in the eastern host counties instead, and bring their politics with them. */
+/* RB_LEAVE_LEFT: how much a voter's own lean counts toward leaving.
+   RB_LEAVER_GAP: those who leave a county, or cannot vote in it, vote this
+   much further left than the neighbors who stay, as young renters do. The
+   voters the model places in one county are too alike to show it on their
+   own, so each county's lean moves by the gap times its share of voters
+   away: a coast county with a fifth of its voters gone moves about a point
+   and a half to the right. */
+const RB_VOTE_DROP={follow:0.1, local:0.2, file:0.45}, RB_EAST_SELF=0.04, RB_LEAVE_LEFT=1.6, RB_LEAVER_GAP=0.07;
+const RB_EXPOSE={Clatsop:1, Tillamook:1, Lincoln:1, Coos:0.9, Curry:0.85, Douglas:0.3, Multnomah:0.55, Washington:0.5, Clackamas:0.45,
+  Columbia:0.45, Marion:0.45, Polk:0.4, Yamhill:0.4, Benton:0.4, Linn:0.35, Lane:0.4};
+const RB_EAST_HOSTS={Deschutes:0.42, Umatilla:0.14, Jefferson:0.1, Crook:0.1, Klamath:0.08, Malheur:0.07, Morrow:0.05, Union:0.04};
+function rbVoteRule(R){ R=R||GAME.rebuild; return (R&&R.voteRule)||"file"; }
+/* the displaced living east of the Cascades: those who drove over on their
+   own, and the families the state resettled, who go home as homes come back */
+function rbEastNow(R){ R=R||GAME.rebuild; if(!R)return 0; return Math.round((RB_EAST_SELF*rbDisplaced(R)+(R.eastN||0)*clamp(1-R.homes/100,0,1))/100)*100; }
+/* how progressive a voter is, 0 to 1, from where they sit */
+function rbProg(v){ return 1/(1+Math.exp(((v.econ||0)*0.55+(v.social||0)*0.45)*5)); }
+let _rbEl=null;
+function rbElectorate(){
+  const R=GAME.rebuild; if(GAME.scenario!=="bigOne"||!R||!VOTERS.length||!VOTERS[0].cw)return null;
+  const left=R.left||0, disp=rbDisplaced(R)||0, rule=rbVoteRule(R), east=rule==="local"?(rbEastNow(R)||0):0, E=_rbEl;
+  if(E&&E.left===left&&E.disp===disp&&E.rule===rule&&E.east===east&&E.n===VOTERS.length&&E.v0===VOTERS[0])return E;
+  return (_rbEl=rbElectorateBuild(left,disp,rule,east));
+}
+function rbElectorateBuild(left,disp,rule,east){
+  // each county's share of a voter leaves at that county's own rate: a voter
+  // who lives partly in Hood River and partly in Portland only leaves from Portland
+  const names=OR_COUNTIES.map(c=>c[0]), nC=names.length, N=VOTERS.length, K=LEG_BLOCS.length;
+  const zl=names.map(n=>Math.pow(RB_EXPOSE[n]||0,1.5)), zd=names.map(n=>Math.pow(RB_EXPOSE[n]||0,1.7));
+  const mob=new Float64Array(N); let sl=0, sd=0;
+  for(let i=0;i<N;i++){ const v=VOTERS[i], m=v.m||{};
+    mob[i]=clamp(0.15+0.4*(m.renters||0)+0.3*(1-(v.age||0))+0.2*(m.poor||0)+0.3*(m.students||0)+0.2*(m.collegeEducated||0)-0.2*(m.retirees||0)+RB_LEAVE_LEFT*rbProg(v),0.05,3);
+    let el=0, ed=0; for(let c=0;c<nC;c++){ const cw=v.cw[c]; if(!(cw>0.001))continue; el+=cw*zl[c]; ed+=cw*zd[c]; }
+    sl+=el*mob[i]; sd+=ed*Math.sqrt(mob[i]); }
+  const kL=sl>0?(left/RB_OR_POP)*N/sl:0, kD=sd>0?(disp/RB_OR_POP)*N/sd:0, drop=RB_VOTE_DROP[rule]!=null?RB_VOTE_DROP[rule]:RB_VOTE_DROP.file;
+  const b0=[],b1=[],w0=new Float64Array(nC),w1=new Float64Array(nC),g=new Float64Array(nC);
+  for(let c=0;c<nC;c++){ b0.push(new Float64Array(K+1)); b1.push(new Float64Array(K+1)); }
+  const P=new Float64Array(K+1); let pw=0, s1=0, p0=0, p1=0, a0=0, a1=0, r0=0, r1=0;
+  for(let i=0;i<N;i++){ const v=VOTERS[i], m=v.m||{}, pr=rbProg(v), mk=LEG_BLOCS.map(bl=>m[bl]||0), sm=Math.sqrt(mob[i]);
+    let x=0, dv=0;
+    for(let c=0;c<nC;c++){ const cw=v.cw[c]; if(!(cw>0.001))continue;
+      const gone=Math.min(0.85,kL*zl[c]*mob[i]), d=Math.min(0.9,kD*zd[c]*sm), xc=(1-gone)*(1-d*drop);
+      x+=cw*xc; dv+=cw*d;
+      w0[c]+=cw; w1[c]+=cw*xc; g[c]+=cw*gone;
+      const B0=b0[c], B1=b1[c]; for(let k=0;k<K;k++){ B0[k]+=cw*mk[k]; B1[k]+=cw*xc*mk[k]; } B0[K]+=cw*pr; B1[K]+=cw*xc*pr; }
+    v._rbX=x;
+    s1+=x; p0+=pr; p1+=pr*x; a0+=v.age||0; a1+=(v.age||0)*x; r0+=m.renters||0; r1+=(m.renters||0)*x;
+    if(dv>0){ for(let k=0;k<K;k++)P[k]+=dv*mk[k]; P[K]+=dv*pr; pw+=dv; }
+  }
+  const cty={};
+  for(let c=0;c<nC;c++){ const n=names[c];
+    const base=Array.from(b0[c],y=>w0[c]>0?y/w0[c]:0); let now=Array.from(b1[c],y=>w1[c]>0?y/w1[c]:0), f=0;
+    const host=RB_EAST_HOSTS[n], away=w0[c]>0?1-w1[c]/w0[c]:0;
+    now[K]=clamp(now[K]-RB_LEAVER_GAP*away,0,1);
+    if(host&&east>0&&pw>0){ const mv=east*host, here=OR_COUNTIES[c][6]*1000*(w0[c]>0?w1[c]/w0[c]:1); f=mv/(here+mv); now=now.map((y,k)=>(1-f)*y+f*(k===K?clamp(P[K]/pw+RB_LEAVER_GAP,0,1):P[k]/pw)); }
+    cty[n]={gone:w0[c]>0?g[c]/w0[c]:0, away, inflow:f, net:f-away*(1-f), prog:now[K]-base[K],
+      ratio:now.slice(0,K).map((y,k)=>base[k]>0.005?y/base[k]:1)};
+  }
+  let sb=0,sn=0,wb=0,wn=0; for(let c=0;c<nC;c++){ const S=cty[names[c]], pop=OR_COUNTIES[c][6], base=w0[c]>0?b0[c][K]/w0[c]:0, here=pop*(1-S.away)/(1-S.inflow||1);
+    sb+=pop*base; wb+=pop; sn+=here*(base+S.prog); wn+=here; }
+  return {left,disp,rule,east,n:N,v0:VOTERS[0],drop,prog:wb>0&&wn>0?sn/wn-sb/wb:0,age:s1>0?a1/s1-a0/N:0,renters:s1>0?r1/s1-r0/N:0,cty};
+}
+/* the share of a voter still here to vote: 1 outside the Big One */
+function rbVoterX(v){ if(GAME.scenario!=="bigOne"||!GAME.rebuild)return 1; return rbElectorate()&&v._rbX!=null?v._rbX:1; }
+/* a group of counties' share of voters away, weighted by population */
+function rbGroupAway(spec){ const E=rbElectorate(); if(!E)return 0; let n=0,d=0;
+  for(const r of OR_COUNTIES){ const w=(spec[r[0]]||0)*r[6], S=E.cty[r[0]]; if(!w||!S)continue; n+=w*S.away; d+=w; } return d>0?n/d:0; }
+/* which county a House district sits in: the one under the centre of its
+   shape. The district map is drawn a few units off the county map around
+   Portland, so the metro's House districts are set from the 2021 map. A
+   Senate district is its two House districts (SD n = HD 2n-1 + HD 2n), and
+   takes half its shift from each. */
+const _rbDistCty={};
+const RB_METRO_HD={27:"Washington",28:"Washington",29:"Washington",30:"Washington",34:"Washington",35:"Washington",
+  33:"Multnomah",36:"Multnomah",42:"Multnomah",43:"Multnomah",44:"Multnomah",45:"Multnomah",46:"Multnomah",47:"Multnomah",49:"Multnomah",50:"Multnomah",
+  37:"Clackamas",38:"Clackamas",39:"Clackamas",40:"Clackamas",41:"Clackamas",48:"Clackamas",51:"Clackamas",
+  18:"Marion",19:"Marion",21:"Marion",22:"Marion",20:"Polk",23:"Polk",24:"Yamhill",25:"Yamhill",26:"Washington"};
+function districtCounties(chamber,id){
+  if(chamber==="senate"){ const a=districtCounty("house",2*id-1), b=districtCounty("house",2*id), o={}; if(a)o[a]=(o[a]||0)+0.5; if(b)o[b]=(o[b]||0)+0.5; return o; }
+  const c=districtCounty("house",id), o={}; if(c)o[c]=1; return o;
+}
+function pathCentroid(d){
+  let A=0,X=0,Y=0; for(const ring of d.split(/M/).filter(Boolean)){ const p=(ring.match(/-?[\d.]+/g)||[]).map(Number);
+    for(let i=0;i+3<p.length+2;i+=2){ const x0=p[i],y0=p[i+1],x1=p[(i+2)%p.length],y1=p[(i+3)%p.length]; if(isNaN(x0+y0+x1+y1))continue;
+      const c=x0*y1-x1*y0; A+=c; X+=(x0+x1)*c; Y+=(y0+y1)*c; } }
+  return Math.abs(A)>1e-9?[X/(3*A),Y/(3*A)]:null;
+}
+function districtCounty(chamber,id){
+  const C=_rbDistCty[chamber]||(_rbDistCty[chamber]={}); if(C[id]!==undefined)return C[id];
+  if(chamber==="house"&&RB_METRO_HD[id])return (C[id]=RB_METRO_HD[id]);
+  const geo=chamber==="senate"?OR_SENATE_DISTRICTS:OR_HOUSE_DISTRICTS, r=geo.find(x=>x[0]===id); let best=null;
+  if(r){ const ct=pathCentroid(r[1])||[r[2],r[3]], x=ct[0], y=ct[1];
+    try{ const cx=districtCounty._cx||(districtCounty._cx=document.createElement("canvas").getContext("2d"));
+      for(const c of OR_COUNTIES)if(cx.isPointInPath(new Path2D(c[2]),x,y)){ best=c[0]; break; } }catch(e){}
+    if(!best){ let bd=1e9; for(const c of OR_COUNTIES){ const d=(c[3]-x)*(c[3]-x)+(c[4]-y)*(c[4]-y); if(d<bd){ bd=d; best=c[0]; } } } }
+  return (C[id]=best);
+}
+/* the electorate in a sentence: now (the desk), or as it voted (the results) */
+function rbElectorateText(past){
+  const E=rbElectorate(); if(!E||(E.left<1000&&E.disp<1000))return "";
+  const pts=Math.abs(E.prog*100), side=E.prog<0?"more conservative":"more progressive", coast=Math.round(rbGroupAway(COUNTY_GROUPS.coast)*100);
+  const parts=[];
+  if(past){
+    parts.push(`The quake changed who voted. ${coast>=1?`On the coast ${coast} in every 100 voters had left Oregon or got no ballot`:`Ballots from the quake zone were down`}${pts>=0.1?`, and the electorate was ${pts.toFixed(1)} points ${side} than before the quake`:""}.`);
+  } else {
+    const a=[]; if(E.left>=1000)a.push(`${E.left.toLocaleString("en-US")} Oregonians have left since the quake, most of them younger renters from the coast and the valley`);
+    if(E.disp>=1000)a.push(`${a.length?"and o":"O"}f the ${E.disp.toLocaleString("en-US")} still displaced, about ${Math.round(E.drop*100)} in every 100 will not vote under the current rules`);
+    parts.push(a.join(", ")+".");
+    if(pts>=0.1)parts.push(`The voters who remain are ${pts.toFixed(1)} points ${side} than before the quake, enough to move the closest legislative seats${coast>=1?`. On the coast ${coast} in every 100 voters are gone or without a ballot`:""}.`);
+  }
+  if(E.east>0){ let hn=null; for(const n in RB_EAST_HOSTS){ const S=E.cty[n]; if(S&&S.inflow>0&&(!hn||S.prog>E.cty[hn].prog))hn=n; }
+    const D=hn&&E.cty[hn]; if(D&&D.prog*100>=0.1)parts.push(`Displaced voters registered east of the Cascades ${past?"moved":"have moved"} ${hn} County ${(D.prog*100).toFixed(1)} points to the left.`); }
+  return parts.join(" ");
+}
+function rbElectorateDeskHTML(){ const s=rbElectorateText(false); return s?`<div class="rb-ph">The electorate <span>Who is left to vote, and where. The legislative districts follow their counties</span></div><div class="wdesk-t">${s}</div>`:""; }
 /* voters' patience with the pace of the rebuild */
 function rbPatienceTick(){
   if(rbQ()<2||rbAvg()>=RB_GOAL)return;
@@ -17482,7 +17617,7 @@ function rbRecordHTML(mode){
   const note=mode==="now"?`The rebuild averages ${Math.round(rbAvg())}%, and voters expect ${Math.round(rbExpected())}% by now.`:mode==="mid"?`Halfway through the term the rebuild averages ${Math.round(rbAvg())}%, and voters expected ${Math.round(rbExpected())}% by now.`
     :R.done!=null?`The rebuild was finished in ${turnLabel(R.done)}: every home, bridge and hospital the quake brought down is standing again.`
     :R.met!=null?`The goal was met in ${turnLabel(R.met)}.`:`The goal, every track at ${RB_GOAL}% and fewer than ${RB_DISPLACED_GOAL.toLocaleString("en-US")} displaced, was not met.`;
-  return `<div class="eg-section eg-rbsec"><div class="eg-h3">${ico('wrench')} The rebuild</div>${mode==="end"?rbVerdict(R):""}<div class="eg-note">${note}</div>${rbChartHTML(R,560)}${tiles}${ch}</div>`;
+  return `<div class="eg-section eg-rbsec"><div class="eg-h3">${ico('wrench')} The rebuild</div>${mode==="end"?rbVerdict(R):""}<div class="eg-note">${note}</div>${rbChartHTML(R,560)}${tiles}${(()=>{ const s=rbElectorateText(mode!=="now"); return s?`<div class="eg-note">${s}</div>`:""; })()}${ch}</div>`;
 }
 function rbAvg(R){ R=R||GAME.rebuild; return R?(R.homes+R.bridges+R.hospitals)/3:0; }
 function rbDisplaced(R){ R=R||GAME.rebuild; if(!R)return 0; return Math.round(R.d0*Math.pow(1-clamp(R.homes,0,100)/100,1.6)/100)*100; }
@@ -17618,6 +17753,7 @@ function rbDeskHTML(){
     <div class="rb-top"><div class="rb-big${d<RB_DISPLACED_GOAL?" ok":""}"><b>${d.toLocaleString("en-US")}</b><span>Oregonians still displaced</span></div><div class="rb-rows">${rows}</div></div>
     ${rbChartHTML(R)}
     ${rec}
+    ${rbElectorateDeskHTML()}
     ${svc}
     ${goal}
     <div class="rb-ph">Pace <span>Takes effect as this quarter ends</span></div><div class="rb-pace">${pace}</div>
@@ -20443,7 +20579,7 @@ function runElection(opts){
     if(ccAny&&v.cw)for(let ci=0;ci<v.cw.length;ci++){ const cc=ccArr[ci]; if(!cc)continue; const wq=v.cw[ci]; if(wq<=0.015)continue; const sc=wq*ccScale[ci]; app+=((cc.p||0)+(cc.base||0))*sc*5.0; mob+=(cc.t||0)*sc*2.2; }
     // regional mood: a decision/event that hit this voter's counties
     if(ccMoodAny&&v.cw)for(let ci=0;ci<v.cw.length;ci++){ const cm=ccMood[ci]; if(Math.abs(cm)<0.05)continue; const wq=v.cw[ci]; if(wq<=0.015)continue; app+=cm*wq*1.5; if(cm<0)mob+=(-cm)*wq*0.006; }
-    const t=clamp(turnoutProb(v)+mob,0.03,0.98)*(0.85+rnd()*0.3);
+    const rx=rbVoterX(v), t=clamp(turnoutProb(v)+mob*rx,0.03*rx,0.98)*(0.85+rnd()*0.3);
     tot+=t;
     const pole=Math.max(Math.abs(v.econ),Math.abs(v.social));         // ideological intensity
     // which splinter a defector goes to: their own net ideological direction,
@@ -20711,6 +20847,7 @@ function voteForecast(){
   const key=[GAME.turn,GAME.startId,sum.toFixed(3),mem.toFixed(3),g.economic.toFixed(4),g.social.toFixed(4),
     GAME.opposition?GAME.opposition.momentum:25, C.term+"/"+C.nominee, !!(POLICIES.rankedChoice&&POLICIES.rankedChoice.enabled), centreRuns(),
     turnoutMobilization(), !!POLICIES.motorVoter, electionAccessFactor(),
+    GAME.rebuild&&GAME.scenario==="bigOne"?[GAME.rebuild.left||0,rbDisplaced(),rbVoteRule(),rbEastNow()].join("/"):"",
     JSON.stringify([GAME.ground,GAME.countyCamp,(GAME.campaign||{}).effort,(GAME.grudges||[]).length])].join("|");
   if(key===_voteFcKey&&_voteFc)return _voteFc;
   const out={share:0,opp:0,thL:0,thR:0,thC:0,turnout:0,blocTurnout:{}};
@@ -21183,8 +21320,9 @@ function countyData(){
   const grp=names.map(()=>({}));
   for(const v of VOTERS){
     const cw=v.cw; if(!cw)continue;
+    const rx=rbVoterX(v);
     for(let i=0;i<cw.length;i++){
-      const w=cw[i]; if(w<=0.01)continue;
+      if(cw[i]<=0.01)continue; const w=cw[i]*rx;
       appSum[i]+=v.approval*w; wSum[i]+=w;
       const g=grp[i];
       for(const sid in v.m){ const mw=v.m[sid]; if(mw>0.2) g[sid]=(g[sid]||0)+mw*w; }
@@ -23650,6 +23788,16 @@ function cmapShades(mode){
       caption:"How each county voted in the "+(L.year||"last")+" governor's race. The darker the shade, the wider the margin."
     };
   }
+  if(mode==="quake"){
+    const E=rbElectorate()||{cty:{}};
+    return {
+      fill:r=>{ const S=E.cty[r[0]]; const n=S?S.net:0;
+        return n>=0 ? cmMix(clamp(n/0.12,0,1)*0.9+0.05, "#e7e3d5", "#2b4a63")
+                    : cmMix(clamp(-n/0.2,0,1)*0.9+0.05, "#e7e3d5", "#93242a"); },
+      legend:[{c:"#93242a",label:"Fewer voters"},{c:"#e7e3d5",label:"No change"},{c:"#2b4a63",label:"More voters"}],
+      caption:"Each county's voters since the quake: those who have left Oregon and the displaced who will not vote, against the displaced counted here. A fifth fewer is the darkest red."
+    };
+  }
   if(mode==="camp"){
     return {
       fill:r=>{ const cc=GAME.countyCamp&&GAME.countyCamp[r[0]]; return cmMix(cc?clamp(ccTotal(cc)/COUNTY_CAMP_CAP,0,1):0, "#e7e3d5", "#8a6a1f"); },
@@ -23694,6 +23842,7 @@ function renderCountyMap(){
   const modes=[["electorate","Electorate"],["approval","Your approval"]]
     .concat(GAME.countyApp0&&GAME.turn>0?[["change","Since you took office"]]:[])
     .concat(GAME.lastGovRace&&GAME.lastGovRace.counties.length?[["lastrace","Last election"]]:[])
+    .concat(rbElectorate()?[["quake","Since the quake"]]:[])
     .concat([["camp","Campaign presence"],["bloc","Where a group lives"],["urban","Urban–rural"]]);
   if(!modes.some(m=>m[0]===cmapMode))cmapMode="electorate";
   const modeBtns=modes.map(([k,l])=>`<button data-mode="${k}" class="${k===cmapMode?"on":""}">${l}</button>`).join("");
@@ -23753,6 +23902,9 @@ function renderCountyMap(){
       ${Math.abs(gr)>0.4?`<div class="ci-row"><span>Regional feeling</span><span style="color:${gr>0?'var(--good)':'var(--bad)'}">${gr>0?'warm +':'sore '}${gr.toFixed(1)}</span></div>`:''}
       ${pres>0.05?`<div class="ci-row"><span>Campaign presence</span><span>${campStrengthWord(pres)}</span></div>`:''}
       <div class="ci-row"><span>Population</span><span>${Math.round(r[6]*1000).toLocaleString()}</span></div>
+      ${(()=>{ const E=rbElectorate(), S=E&&E.cty[r[0]]; if(!S||(S.away<0.005&&S.inflow<0.001))return "";
+        return `<div class="ci-row"><span>Voters since the quake</span><span style="color:${S.net<0?'var(--bad)':'var(--slate-blue)'}">${S.net<0?"\u2212":"+"}${Math.abs(S.net*100).toFixed(1)}%</span></div>`
+          +(Math.abs(S.prog*100)>=0.05?`<div class="ci-row"><span>Lean since the quake</span><span>${Math.abs(S.prog*100).toFixed(1)} pts ${S.prog>0?"to the left":"to the right"}</span></div>`:""); })()}
       ${p.ideo!=null?`<div class="ci-row"><span>Political lean</span><span>${_cmLeanWord(p.ideo)}</span></div>`:""}
       <div class="ci-row"><span>Density</span><span>${Math.round(countyDensity(r[0])).toLocaleString()} / sq mi</span></div>
       ${heavy.length?`<div class="cg-hdr">Concentrated here</div><div class="cg-wrap">${heavy.map(x=>chip(x,"hi")).join("")}</div>
@@ -23815,6 +23967,18 @@ function cmapSummaryHTML(mode, top5){
       <div class="ci-sub">You ${L.won?"won":"lost"} with ${pc(L.share)} of the vote and carried ${won} of 36 counties.</div>
       ${hdr("The closest counties")}${close.map(c=>row(c.name,`You ${Math.round(c.you*100)} · ${oppPartyName()} ${Math.round(c.opp*100)}`,c.win==="you"?'var(--good)':'var(--bad)')).join("")}
       <div class="cg-note">Margins this narrow are where campaign presence and a few points of approval decide the next race.</div>`;
+  }
+  if(mode==="quake"){
+    const E=rbElectorate(); if(!E)return "";
+    const cs=rows.map(r=>Object.assign({n:r[0]},E.cty[r[0]]||{away:0,prog:0,inflow:0,net:0}));
+    const f=x=>Math.round(x*100)+" in 100", lean=d=>Math.abs(d*100)<0.05?"no change":(Math.abs(d*100).toFixed(1)+" pts "+(d>0?"left":"right"));
+    const hit=cs.slice().sort((a,b)=>b.away-a.away).slice(0,5), moved=cs.slice().sort((a,b)=>Math.abs(b.prog)-Math.abs(a.prog)).slice(0,4), host=cs.filter(c=>c.inflow>0.001).sort((a,b)=>b.inflow-a.inflow).slice(0,3);
+    return `<h4>Since the quake</h4>
+      <div class="ci-sub">${rbElectorateText(false)}</div>
+      ${hdr("Voters gone or without a ballot")}${hit.map(c=>row(c.n,f(c.away),'var(--bad)')).join("")}
+      ${host.length?hdr("Displaced voters counted here")+host.map(c=>row(c.n,"+"+f(c.inflow),'var(--slate-blue)')).join(""):""}
+      ${hdr("Lean moved furthest")}${moved.map(c=>row(c.n,lean(c.prog))).join("")}
+      <div class="cg-note">The legislative districts in each county take on its change, so seats can move without a single voter changing their mind.</div>`;
   }
   if(mode==="camp"){
     const cc=GAME.countyCamp||{}, worked=rows.map(r=>({n:r[0],f:cc[r[0]]?clamp(ccTotal(cc[r[0]])/COUNTY_CAMP_CAP,0,1):0})).filter(x=>x.f>0.02).sort((x,y)=>y.f-x.f);
@@ -26922,6 +27086,12 @@ function legCompRows(chamber){
   const src=chamber==="senate"?SD_COMP:HD_COMP;
   const geo=chamber==="senate"?OR_SENATE_DISTRICTS:OR_HOUSE_DISTRICTS;
   const leanBy={}; geo.forEach(r=>leanBy[r[0]]=r[4]);
+  // after the Big One each district takes on its county's changed electorate
+  const E=rbElectorate();
+  if(E)return src.map(r=>{ const W=districtCounties(chamber,r[0]), l=leanBy[r[0]]; let ws=0, pr=0; const ra=r[1].map(()=>0);
+    for(const c in W){ const S=E.cty[c]; if(!S)continue; ws+=W[c]; pr+=W[c]*S.prog; for(let k=0;k<ra.length;k++)ra[k]+=W[c]*(S.ratio[k]!=null?S.ratio[k]:1); }
+    if(!(ws>0))return [r[0],r[1],r[2],l];
+    return [r[0],r[1].map((x,k)=>x*ra[k]/ws),r[2],l==null?l:clamp(l+pr/ws*100,1,99)]; });
   return src.map(r=>[r[0],r[1],r[2],leanBy[r[0]]]);
 }
 /* Every seat in a chamber, ranked by how it would vote for you right now. */
@@ -29474,7 +29644,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="14.5";
+const GAME_VERSION="14.6";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -29569,6 +29739,7 @@ const VERSION_HISTORY=[
   ["13.8","December 22, 2026","Load Game shows each save as a card with its approval over the game; click anywhere on it to resume. A signed order's Active badge no longer looks like the Sign button, and an event's odds box leads with the chance this quarter, then what moves it."],
   ["13.9","December 22, 2026","Replacing a chair opens a list of candidates, not a dropdown: who wants the gavel, their loyalty and where it is heading, where they stand on the committee's issues, every other issue they break with the party on, and what the gavel would do, with a link to each file. A member's file offers the gavel they want."],
   ["14.0","December 22, 2026","After the Big One is a rebuild: homes, bridges and roads, and hospitals come back at a pace you set and pay for, toward a goal for the term, with choices along the way, its own laws and extraordinary politics after the quake. Scenarios can now add laws of their own, take laws off the table and leave out crises that do not fit."],
+  ["14.6","December 24, 2026","After the Big One, the people who leave Oregon are mostly younger renters from the coast and the valley, so the counties they leave and the legislative districts in them move right, and the displaced who vote where they are staying move the eastern counties hosting them left. The voting card now decides how many of the displaced vote, and the county map has a view of the quake's toll on each county's voters."],
   ["14.5","December 23, 2026","The Big One now strikes as your first quarter ends and leaves out the federal tax law shock and the timber counties shortfall, with new cards on the displaced vote and the cracked Capitol, a fire season that slows the rebuild, and a verdict at the end. Republicans no longer fight the recovery bonds, a new tax credit for owners who rebuild gives them a recovery law of their own, and there is no campaign platform to set."],
   ["14.4","December 23, 2026","Severe Recession brings laws of its own: an eviction moratorium and longer unemployment benefits that last as long as the recession, work share, bridge loans for small businesses and state worker furloughs. The Big One adds an emergency rent freeze, temporary housing sites and a stronger building code, and a scenario's own laws are shaded purple on New Policies and the map."],
   ["14.3","December 23, 2026","The Big One carries into a second term: bringing home the Oregonians who left, a memorial, the families of the dead suing the state, retrofits for the rest of Oregon, anniversaries each year and a reward for finishing the rebuild. Every scenario is marked as a work in progress."],
