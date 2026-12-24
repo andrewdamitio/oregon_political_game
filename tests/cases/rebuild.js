@@ -181,6 +181,19 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   R.homes=R.bridges=R.hospitals=60; R.left=50000; rbMigrate(); var rb0=R.backQ;
   _applyEnact("rightToReturn"); POLICIES.rightToReturn.eff=1; R.left=50000; rbMigrate();
   ok(R.backQ>rb0*1.75&&R.backQ>0,"the Right to Return does not bring people home sooner: "+rb0+" "+R.backQ);
+  // the Rebuild Oregon Tax Credit: homes faster, fewer owners leave
+  ok(CATALOG.rebuildCredit&&CATALOG.rebuildCredit.scen==="bigOne"&&new RegExp(Math.round(RB_CREDIT_X*100)+"% faster").test(CATALOG.rebuildCredit.desc)&&new RegExp(Math.round(RB_CREDIT_STAY*100)+"% fewer").test(CATALOG.rebuildCredit.desc),"the tax credit is not on offer or its page does not match what it does");
+  R.homes=R.bridges=R.hospitals=10; R.left=0; delete POLICIES.rebuildJobs; var ch0=rbStep("homes"); rbMigrate(); var cl0=R.leftQ;
+  _applyEnact("rebuildCredit"); POLICIES.rebuildCredit.eff=1; R.left=0; rbMigrate();
+  ok(near(rbStep("homes"),ch0*(1+RB_CREDIT_X),0.0001)&&R.leftQ<cl0,"the tax credit does not speed homes or keep owners here: "+[ch0,rbStep("homes"),cl0,R.leftQ].join(" "));
+  delete POLICIES.rebuildCredit; scenLaws();
+  // the recovery's laws lean the way the voters they please do: borrowing for the
+  // rebuild is not a left-wing bill, and -1 on govSize is the bigger state
+  ok(Math.abs(billPush(CATALOG.rebuildBonds,"enact"))<0.15&&CATALOG.rebuildBonds.blocEffect.conservative>=0,"the recovery bonds read as a partisan bill");
+  ok(billPush(CATALOG.rebuildCredit,"enact")>0&&CATALOG.rebuildCredit.blocEffect.conservative>0,"the tax credit is not a bill the right would carry");
+  ["rebuildJobs","rightToReturn","tempHousing","cascadiaAuthority"].forEach(function(i){ var p=CATALOG[i]||SCEN_LAWS[i]; ok(p&&(p.ideology.govSize||0)<=0,i+" grows the state but leans small-government"); });
+  ok(!(SCEN_LAWS.tempHousing.blocEffect.conservative<0),"temporary housing for the displaced angers conservatives");
+  ok(Object.keys(SCEN_LAWS).filter(function(i){ return SCEN_LAWS[i].scen==="bigOne"&&SCEN_LAWS[i].blocEffect.conservative>0; }).length>=2,"no Big One law pleases conservatives");
   delete POLICIES.rebuildJobs; delete POLICIES.rightToReturn; scenLaws();
   ok(CATALOG.rebuildJobs&&rbJobsX()===1,"repealing the Jobs Corps does not put it back on offer");
   GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=tn;
