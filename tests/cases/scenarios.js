@@ -59,12 +59,13 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   $("#tsTermLimit").click(); $('#titlePage [data-tsplay]').click();
   ok(GAME.scenario==="deficit"&&localStorage.getItem("sc_scenario")==="deficit"&&!titleUp()&&!vis("welcomeModal")&&vis("platformModal"),"the Deficit Session does not go straight to the platform");
   ok(GAME.startId==="liberal"&&GAME.startMandate==="majority"&&GAME.legis.house===33&&GAME.enforceTermLimit===false&&!CATALOG.termLimitRepeal,"the page's choices did not carry into the game: "+GAME.startMandate+" "+GAME.enforceTermLimit);
-  ok(budgetBalance().balance<-2&&GAME.rainyDay<0.3&&GAME.eduStability<0.2&&GAME.activeSituations.fiscalCrisis,"the Deficit Session: balance "+budgetBalance().balance.toFixed(2)+", reserves "+GAME.rainyDay+"/"+GAME.eduStability);
+  ok(budgetBalance().balance<-2&&Math.abs(GAME.rainyDay-SEVERE_RD)<0.01&&Math.abs(GAME.eduStability-SEVERE_ESF)<0.01&&!GAME.activeSituations.fiscalCrisis&&!(GAME.structuralDebt>0.01),"Severe Recession does not open on thin reserves and no debt: balance "+budgetBalance().balance.toFixed(2)+", reserves "+GAME.rainyDay+"/"+GAME.eduStability);
   ok(GAME.activeSituations.recession&&METRICS.unemployment.value>=7&&eventLength(SITUATIONS.recession)===DOWNTURN_REC_LEN&&/severe recession/.test(GAME.log.join(" ")),"Severe Recession does not open in a long recession: "+[!!GAME.activeSituations.recession,METRICS.unemployment.value,eventLength(SITUATIONS.recession)].join(" "));
-  ok(creditState().r===2&&creditState().outlook==="negative"&&creditImplied()>=5,"the Deficit Session does not open at AA on negative outlook: "+CREDIT_LADDER[creditState().r]+" "+creditState().outlook+", score points to "+CREDIT_LADDER[creditImplied()]);
+  ok(creditState().r===2&&creditState().outlook==="negative"&&creditImplied()>=3,"the Deficit Session does not open at AA on negative outlook: "+CREDIT_LADDER[creditState().r]+" "+creditState().outlook+", score points to "+CREDIT_LADDER[creditImplied()]);
   // the rebalance is called as the first quarter ends: the second opens on the board
   shut(); ok(GAME.turn===0&&!GAME.pendingAusterity,"the Deficit Session opens on the board already"); doEndTurn();
   ok(GAME.turn===1&&GAME.pendingAusterity&&GAME.pendingAusterity.target>0,"the Deficit Session rebalance does not open the second quarter");
+  ok(GAME.rainyDay<SEVERE_RD-0.5,"the recession does not eat into the Rainy Day Fund in the first quarter: "+GAME.rainyDay);
   ok(creditState().outlook==="watch"&&creditState().r===2,"the Deficit Session rating is not on watch, or was cut before a review: "+CREDIT_LADDER[creditState().r]+" "+creditState().outlook);
   shut(); GAME.pendingAusterity=null;
   today();
