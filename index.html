@@ -32,6 +32,8 @@
     --slate-blue:#1a5f6b;--sunset:#c2532a;
     /* the rebuild chart's three tracks (validated as a categorical set on the paper) */
     --rb-c1:#0080a3;--rb-c2:#a5700c;--rb-c3:#7a4a8c;
+    /* a scenario's own laws, wherever laws are listed or mapped */
+    --scen:#7a4a8c;--tint-scen:color-mix(in srgb,#7a4a8c 14%,var(--paper-2));
     --line:#9a8e72;--line-faint:rgba(27,38,54,0.18);--line-em:#17191a;
     --good:#2c5730;--bad:#b5321f;--warn:#c08618;
     --shadow-hard:rgba(23,25,26,0.30);
@@ -88,6 +90,7 @@
   :root[data-theme="dark"]{
     --ink:#f0ebda;--paper:#12161c;--paper-2:#1b212a;
     --rb-c1:#2aa3c2;--rb-c2:#c98a1e;--rb-c3:#b48ad0;
+    --scen:#b48ad0;--tint-scen:color-mix(in srgb,#b48ad0 16%,var(--paper-2));
     --moss:#63ac52;--moss-bright:#84c66e;--clay:#e0563d;--gold:#d9a23c;--slate-blue:#3f9aa8;
     --sunset:#e0703f;--shadow-hard:rgba(0,0,0,0.45);
     --line:#3b4450;--line-faint:rgba(57,66,79,0.55);--line-em:#5b6675;
@@ -1826,6 +1829,10 @@
   /* catalog */
   .catgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
   .catcard{background:var(--paper-2);border:1px solid var(--line);border-left:4px solid var(--qaccent);border-radius:var(--radius);padding:14px 16px;display:flex;flex-direction:column}
+  .catcard.scen{background:var(--tint-scen);border-color:color-mix(in srgb,var(--scen) 45%,var(--line))}
+  .catcard .cat-scen{color:var(--scen);font-weight:600}
+  .scen-key{display:flex;align-items:center;gap:8px;margin:8px 0 2px;font-size:13.5px;color:var(--ink)}
+  .scen-key i{display:inline-block;width:18px;height:14px;background:var(--tint-scen);border:1px solid var(--scen);border-left:4px solid var(--scen);border-radius:2px}
   .catcard.beaten{opacity:.5;filter:grayscale(.75);border-left-color:var(--clay)}
   .catcard.beaten:hover{opacity:.72;filter:grayscale(.35)}
   .cat-beaten{font-size:12.5px;color:var(--clay);border:1px solid var(--line);background:var(--paper);
@@ -6180,6 +6187,10 @@ const SECTION_OF={
   environment:"environment", gasPrice:"environment", transitShare:"environment", loggingRate:"environment", tourism:"environment", evAdoption:"environment",
   downtown:"welfare", taxGrievance:"taxes", ruralAlienation:"environment", pensionBurden:"taxes", localAutonomy:"pubservices", mandate:"taxes", adminOverhead:"pubservices",
   govOps:"pubservices",
+  // a scenario's own laws
+  cascadiaAuthority:"environment", rebuildBonds:"taxes", rebuildJobs:"economy", rightToReturn:"welfare",
+  quakeRentFreeze:"welfare", tempHousing:"welfare", seismicCode:"environment",
+  evictionMoratorium:"welfare", uiExtension:"welfare", workShare:"economy", bridgeLoans:"economy", stateFurloughs:"pubservices",
   // policies & agencies — taxes
   incomeTax:"taxes", cannabisTax:"taxes", corpTax:"taxes", salesTax:"taxes", gasTax:"taxes", vehicleReg:"taxes", evFee:"taxes", estateTax:"taxes", eitc:"taxes",
   gasHookups:"environment", carbonTax:"taxes", taxCut:"taxes", kickerReform:"taxes", propTaxReform:"taxes", persReform:"taxes",
@@ -17258,7 +17269,7 @@ function rbTaxLost(){ if(rbTaxBaseX()>=1)return 0; revenueBySource(); return _rb
 function rbMigrate(){
   const R=GAME.rebuild, q=rbQ(); if(q<1){ R.leftQ=0; R.backQ=0; return; }
   const wait=clamp((q-1)/RB_LEAVE_WAIT,0,1), lx=R.leaveX||1, biz=rbBusiness(R);
-  const fromHomes=rbDisplaced(R)*(0.015+0.045*wait)*(rbRainy()?1.2:1)*lx;
+  const fromHomes=rbDisplaced(R)*(0.015+0.045*wait)*(rbRainy()?1.2:1)*lx*(1-RB_TEMP_STAY*rbLawOn("tempHousing"));
   const fromJobs=RB_OR_POP*(1-biz/100)*0.003*(0.5+wait)*lx*(1-RB_JOBS_STAY*rbLawOn("rebuildJobs"));
   const out=Math.round((fromHomes+fromJobs)/100)*100+rbStudentsLeaving(R);
   const rl=rbLawOn("rightToReturn"), at=RB_RETURN_AT-(RB_RETURN_AT-RB_RETURN_LAW_AT)*rl;
@@ -17299,7 +17310,7 @@ function rbAnniversary(n){
    less where the rebuild was held to the current code and more where the
    old codes were allowed. */
 const RB_SHOCK_P=0.08, RB_SHOCK_HIT=5, RB_SHOCK_MAX=2;
-function rbShockX(R){ R=R||GAME.rebuild; return R&&R.code==="current"?0.6:R&&R.code==="old"?1.4:1; }
+function rbShockX(R){ R=R||GAME.rebuild; return (R&&R.code==="current"?0.6:R&&R.code==="old"?1.4:1)*(1-RB_CODE_SHOCK*rbLawOn("seismicCode")); }
 function rbAftershockHit(){
   const R=GAME.rebuild, fx=[]; if(!R)return fx;
   R.shocks=(R.shocks||0)+1;
@@ -17307,9 +17318,13 @@ function rbAftershockHit(){
   return fx;
 }
 /* rents after the quake: a stricter cap softens the spike, none at all makes it worse */
-function rbRentX(){ const p=POLICIES.rentStabilization; const t=p&&p.enacted!==false?(p.tierIndex??1):0; return [1.25,1,0.75,0.5][t]??1; }
+function rbRentX(){ const p=POLICIES.rentStabilization; const t=p&&p.enacted!==false?(p.tierIndex??1):0; return ([1.25,1,0.75,0.5][t]??1)*(1-RB_FREEZE_RENT*rbLawOn("quakeRentFreeze")); }
+/* the Big One's own laws: the rent freeze halves the rent spike and slows
+   homes; the housing sites halve the winter and keep some of the displaced;
+   the building code softens aftershocks and costs more */
+const RB_FREEZE_RENT=0.5, RB_FREEZE_SLOW=0.05, RB_TEMP_STAY=0.2, RB_CODE_SHOCK=0.25, RB_CODE_COST=0.05;
 /* winter in the shelters: worse the more are displaced, half as bad with temporary housing sites */
-function rbWinterX(){ const R=GAME.rebuild; if(!R)return 1; return clamp(rbDisplaced(R)/100000,0.4,1.5)*(R.sites?0.5:1); }
+function rbWinterX(){ const R=GAME.rebuild; if(!R)return 1; return clamp(rbDisplaced(R)/100000,0.4,1.5)*((R.sites||rbLawOn("tempHousing")>0)?0.5:1); }
 function rbStart(){
   if(GAME.scenario!=="bigOne"||GAME.rebuild)return;
   // the retrofits' share alone (the scenario's harsher quake does not knock down more homes)
@@ -17383,7 +17398,7 @@ function rbRecordHTML(mode){
 }
 function rbAvg(R){ R=R||GAME.rebuild; return R?(R.homes+R.bridges+R.hospitals)/3:0; }
 function rbDisplaced(R){ R=R||GAME.rebuild; if(!R)return 0; return Math.round(R.d0*Math.pow(1-clamp(R.homes,0,100)/100,1.6)/100)*100; }
-function rbStep(k,R,t){ R=R||GAME.rebuild; return RB_TRACKS[k].rate*RB_PACE[R.pace].x*((R.mods&&R.mods[k])||1)*rbPrioX(k,R)*rbAuthorityX()*rbPowersX()*rbJobsX()*rbSeasonX(t)*rbFuelX(t); }
+function rbStep(k,R,t){ R=R||GAME.rebuild; return (k==="homes"?1-RB_FREEZE_SLOW*rbLawOn("quakeRentFreeze"):1)*RB_TRACKS[k].rate*RB_PACE[R.pace].x*((R.mods&&R.mods[k])||1)*rbPrioX(k,R)*rbAuthorityX()*rbPowersX()*rbJobsX()*rbSeasonX(t)*rbFuelX(t); }
 /* the Cascadia Rebuilding Authority: every track 15% faster once it is running */
 const RB_AUTHORITY_X=0.15, RB_BOND_SHARE=0.6;
 function rbAuthorityX(){ const p=POLICIES.cascadiaAuthority; return (p&&p.enacted!==false)?1+RB_AUTHORITY_X*clamp(effLevelOf(p),0,1):1; }
@@ -17391,7 +17406,7 @@ function rbAuthorityX(){ const p=POLICIES.cascadiaAuthority; return (p&&p.enacte
 function rbBondRevenue(){ const p=POLICIES.rebuildBonds; if(!p||p.enacted===false||!rbOn())return 0; return RB_BOND_SHARE*Math.max(0,rbSpend()-rbFedMatch()); }
 function rbDone(R){ R=R||GAME.rebuild; return !!R&&R.homes>=100&&R.bridges>=100&&R.hospitals>=100; }
 /* what a choice has added to the price for a while: each {x, until} */
-function rbCostX(R){ R=R||GAME.rebuild; let x=1; for(const s of (R&&R.surcharge)||[])if(GAME.turn<=s.until)x*=s.x; return x; }
+function rbCostX(R){ R=R||GAME.rebuild; let x=1+RB_CODE_COST*rbLawOn("seismicCode"); for(const s of (R&&R.surcharge)||[])if(GAME.turn<=s.until)x*=s.x; return x; }
 function rbSurchargeLeft(R){ R=R||GAME.rebuild; let u=-1; for(const s of (R&&R.surcharge)||[])if(GAME.turn<=s.until)u=Math.max(u,s.until); return u<0?0:u-GAME.turn+1; }
 function rbSpend(){ if(!rbOn()||rbDone())return 0; return RB_PACE[GAME.rebuild.pace].cost*rbCostX(); }
 function rbFedMatch(){ return GAME.activeSituations.fedDisasterAid?RB_FED_SHARE*rbSpend():0; }
@@ -17585,7 +17600,7 @@ function startSituation(sid){
   if(sid==="cascadiaQuake")GAME.quakeMit=null;   // read fresh, then held for the emergency below
   if(sid==="cascadiaQuake"||sid==="fiscalCrisis")creditState().force=true;   // the rating agency reviews at once
   if(s)recordEvent(s.kind==="good"?"bright":"crisis", sid, sitTag(s)+" began: "+s.name, {link:"s_"+sid});
-  GAME.activeSituations[sid]=true; GAME.situationAge[sid]=0;
+  GAME.activeSituations[sid]=true; GAME.situationAge[sid]=0; scenLawSitSync();
   GAME.log.push((s.kind==="good"?ico('sparkle')+" ":ico('warning')+" ")+s.name+" began");
   if(typeof s.onStart==="function")try{ s.onStart(); }catch(e){}
   // events can shock your political mandate up or down (a scandal saps it,
@@ -17698,6 +17713,7 @@ function endSituation(sid,solved){
   if(s&&s.cooldown)(GAME.eventCooldown=GAME.eventCooldown||{})[sid]=GAME.turn+s.cooldown;
   { const _s=SITUATIONS[sid]; if(_s&&typeof _s.onEnd==="function")try{ _s.onEnd(); }catch(e){} }
   delete GAME.activeSituations[sid]; delete GAME.situationAge[sid];
+  scenLawSitSync();
   if(solved&&s.category==="chronic"){
     GAME.log.push("★ Resolved: "+s.name+" — a signature achievement");
     GAME.capital=clamp(GAME.capital+8,0,100); GAME.crisesResolved=(GAME.crisesResolved||0)+1; GAME.mandateShock=(GAME.mandateShock||0)+10; // solving a signature crisis is a triumph that builds your mandate
@@ -29358,7 +29374,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="14.3";
+const GAME_VERSION="14.4";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -29453,6 +29469,7 @@ const VERSION_HISTORY=[
   ["13.8","December 22, 2026","Load Game shows each save as a card with its approval over the game; click anywhere on it to resume. A signed order's Active badge no longer looks like the Sign button, and an event's odds box leads with the chance this quarter, then what moves it."],
   ["13.9","December 22, 2026","Replacing a chair opens a list of candidates, not a dropdown: who wants the gavel, their loyalty and where it is heading, where they stand on the committee's issues, every other issue they break with the party on, and what the gavel would do, with a link to each file. A member's file offers the gavel they want."],
   ["14.0","December 22, 2026","After the Big One is a rebuild: homes, bridges and roads, and hospitals come back at a pace you set and pay for, toward a goal for the term, with choices along the way, its own laws and extraordinary politics after the quake. Scenarios can now add laws of their own, take laws off the table and leave out crises that do not fit."],
+  ["14.4","December 23, 2026","Severe Recession brings laws of its own: an eviction moratorium and longer unemployment benefits that last as long as the recession, work share, bridge loans for small businesses and state worker furloughs. The Big One adds an emergency rent freeze, temporary housing sites and a stronger building code, and a scenario's own laws are shaded purple on New Policies and the map."],
   ["14.3","December 23, 2026","The Big One carries into a second term: bringing home the Oregonians who left, a memorial, the families of the dead suing the state, retrofits for the rest of Oregon, anniversaries each year and a reward for finishing the rebuild. Every scenario is marked as a work in progress."],
   ["14.2","December 23, 2026","The opening pages ask their questions the same way, with the term limit and the tutorial as matching switches, and Escape goes back a step. The Deficit Session is now Severe Recession, a long slump that eats through thin reserves; three scenarios are set aside for now; and the Big One brings help from everywhere, insurers leaving, milestones as the rebuild reaches them, and a chart of the rebuild against what voters expect, with the choices you made on the midterm, election night and Your Record."],
   ["14.1","December 23, 2026","After the Big One's recovery: power, businesses, schools, universities and other public services come back with the rebuild, and Oregonians leave the longer it takes, taking their taxes with them. A readiness choice before the quake, a fuel shortage, aftershocks, anniversaries and the hearings when the rally ends mark the passing quarters, and the term's second half brings a labor shortage, buyers for the rubble, a federal audit and the tank farms on the river."],
@@ -37061,7 +37078,7 @@ function renderBoard(){
   for(const id in POLICIES)if(POLICIES[id].enacted){
     const p=POLICIES[id];
     const sub=p.mechanic==="tier"?p.tiers[p.tierIndex]:(p.mechanic==="law"?"In force":(p.mechanic==="toggle"?(p.enabled?"On":"Off"):(p.mechanic==="intensity"?(p.enabled?policyRealLabel(p):"Off"):policyRealLabel(p))));
-    nodes["p_"+id]={icon:p.icon||"doc", label:p.name, kind:"policy", stroke:'var(--slate-blue)', val:sub, sec:sectionFor(id)};
+    nodes["p_"+id]={icon:p.icon||"doc", label:p.name, kind:"policy", stroke:p.scen?'var(--scen)':'var(--slate-blue)', scen:!!p.scen, val:sub, sec:sectionFor(id)};
   }
   for(const id in AGENCIES){const a=AGENCIES[id];
     nodes["a_"+id]={icon:a.icon||"columns", label:a.name, kind:"agency", stroke:'#b9a77a', val:fmtB(agencySpend(a),2)+"", sec:sectionFor(id)};}
@@ -37217,7 +37234,7 @@ function renderBoard(){
     let shapeEl, icoSize, icoCol;
     if(isLeverNode){
       const s=r*2-6;
-      shapeEl=`<rect class="bn-ring" x="${-(s/2)}" y="${-(s/2)}" width="${s}" height="${s}" fill="var(--paper-2)" stroke="${n.stroke}" stroke-width="2.8"/>`;
+      shapeEl=`<rect class="bn-ring" x="${-(s/2)}" y="${-(s/2)}" width="${s}" height="${s}" fill="${n.scen?"var(--tint-scen)":"var(--paper-2)"}" stroke="${n.stroke}" stroke-width="2.8"/>`;
       icoSize=42; icoCol="var(--ink)";
     } else if(isSit){
       const sitFill=n.stroke==='var(--good)'?"var(--tint-good)":"var(--tint-bad)";
@@ -37257,6 +37274,7 @@ function renderBoard(){
   // legend for the graph node types — sits between the key metrics and the map
   h+=`<div class="boardlegend">
       <span class="blg"><svg width="20" height="20"><rect x="2" y="2" width="16" height="16" rx="4" ry="4" fill="var(--paper)" stroke="var(--slate-blue)" stroke-width="2.2"/></svg>Policy / agency — your levers</span>
+      ${scenLawsHere()?`<span class="blg"><svg width="20" height="20"><rect x="2" y="2" width="16" height="16" rx="4" ry="4" fill="var(--tint-scen)" stroke="var(--scen)" stroke-width="2.2"/></svg>A law only in ${SCENARIOS[GAME.scenario].name}</span>`:""}
       <span class="blg"><svg width="20" height="20"><circle cx="6.5" cy="10" r="4.5" fill="var(--tint-good)" stroke="var(--moss)" stroke-width="1.8"/><circle cx="15" cy="10" r="4.5" fill="var(--tint-warn)" stroke="var(--warn)" stroke-width="1.8"/></svg>Statistic — an outcome you shape (<b style="color:var(--moss)">green</b> = healthy · <b style="color:var(--gold)">amber</b> = struggling)</span>
       <span class="blg"><svg width="20" height="20"><circle cx="10" cy="10" r="8" fill="var(--tint-bad)" stroke="var(--bad)" stroke-width="3.5" stroke-dasharray="5 3"/></svg>Active crisis (red, dashed)</span>
       <span class="blg"><svg width="20" height="20"><circle cx="10" cy="10" r="8" fill="var(--tint-good)" stroke="var(--good)" stroke-width="3.5" stroke-dasharray="5 3"/></svg>Bright spot</span>
@@ -38545,6 +38563,7 @@ function renderPolicies(){
   // a temporary law on offer because of a crisis: said at the top, not left in a folded section
   if(CATALOG.portRecruitment&&GAME.activeSituations&&GAME.activeSituations.portExodus)
     h+=`<div class="pendbanner">${ico('truck')} <span>While the container lines are gone from the Port of Portland, <b>Terminal 6 Carrier Recruitment</b> is on offer: a temporary law that brings a regular service back and expires when it does.</span> <button class="fcard-btn" data-polsec-open="portRecruitment">Show it</button></div>`;
+  if(avail.some(id=>CATALOG[id]&&CATALOG[id].scen))h+=`<div class="scen-key"><i></i><span>Shaded laws exist only in ${SCENARIOS[GAME.scenario]?SCENARIOS[GAME.scenario].name:"this scenario"}.</span></div>`;
   if(!avail.length){ main.innerHTML=h+`<div class="empty">No new policies available — all enacted.</div>`; wireBackBtn(); wirePolSearch(); return; }
   const renderCard=(id)=>{
     const p=CATALOG[id], net=policyNetCost(p);
@@ -38560,7 +38579,7 @@ function renderPolicies(){
     const afford=window.SANDBOX ? true : (floorPol ? (floorMin!==null&&GAME.capital>=floorMin) : GAME.capital>=ecost);
     const beaten=floorBlocked(id,"enact");
     const back=beaten?(GAME.floorFail["enact"+id]-GAME.turn):0;
-    return `<div class="catcard${beaten?' beaten':''}" style="--qaccent:${DOMAINS[p.domain].accent}">
+    return `<div class="catcard${beaten?' beaten':''}${p.scen?' scen':''}" style="--qaccent:${p.scen?"var(--scen)":DOMAINS[p.domain].accent}">
       <div class="cat-top"><span class="cat-icon">${ico(p.icon)}</span>
         <div><div class="cat-name">${p.name}</div><div class="cat-dom">${DOMAINS[p.domain].name}</div></div></div>
       ${beaten?`<div class="cat-beaten">${ico('ban')} Defeated on the floor — it cannot be brought back for ${back} more quarter${back===1?'':'s'}.</div>`:''}
@@ -41448,7 +41467,7 @@ function renderWeb(){
   for(const k of Object.keys(GAME.activeSituations))if(SITUATIONS[k])nodes["s_"+k]={icon:SITUATIONS[k].kind==="good"?"sparkle":"warning",label:SITUATIONS[k].name,cls:"situation",stroke:SITUATIONS[k].kind==="good"?'var(--good)':'var(--bad)',val:""};
   // policies + agencies + landuse outer ring
   const pIds=Object.keys(POLICIES).map(k=>"p_"+k);
-  for(const k in POLICIES)nodes["p_"+k]={icon:POLICIES[k].icon,label:POLICIES[k].name,cls:"policy",stroke:'var(--line)',val:""};
+  for(const k in POLICIES)nodes["p_"+k]={icon:POLICIES[k].icon,label:POLICIES[k].name,cls:"policy",stroke:POLICIES[k].scen?'var(--scen)':'var(--line)',scen:!!POLICIES[k].scen,val:""};
   const aIds=Object.keys(AGENCIES).map(k=>"a_"+k);
   for(const k in AGENCIES)nodes["a_"+k]={icon:AGENCIES[k].icon,label:AGENCIES[k].name,cls:"agency",stroke:'#b9a77a',val:""};
   nodes["landuse"]={icon:LANDUSE.icon,label:LANDUSE.name,cls:"policy",stroke:'var(--line)',val:""};
@@ -41487,7 +41506,7 @@ function renderWeb(){
     }
     const r=n.cls==="metric"?20:17;
     svg+=`<g class="webnode" data-node="${id}" transform="translate(${n.x.toFixed(0)},${n.y.toFixed(0)})">
-      <circle r="${r}" fill="var(--paper-2)" stroke="${n.stroke}" stroke-width="2.2"/>
+      <circle r="${r}" fill="${n.scen?"var(--tint-scen)":"var(--paper-2)"}" stroke="${n.stroke}" stroke-width="2.2"/>
       ${n.icon?icoNode(n.icon,0,0,17):`<text y="4" text-anchor="middle" font-size="9.5" font-family="var(--font-data)" fill="var(--ink)">${n.val}</text>`}
       <text y="${r+11}" text-anchor="middle" class="weblbl">${n.label.length>20?n.label.slice(0,19)+"…":n.label}</text>
     </g>`;
@@ -42180,13 +42199,14 @@ const SCENARIOS={
   legisChooses:{name:"The Legislature Chooses", tag:"The Senate picks the governor", pr:"parliament",
     blurb:"Proportional representation is already law, and the Senate also chooses the governor. Oregon elects one Senate of 100 by party vote share, no party wins a majority of it, and you form a coalition before you can govern. You hold office while it holds a majority: if it falls apart, you need a new one or you are out."},
   deficit:{name:"Severe Recession", tag:"A slump, a $2B hole, empty reserves",
-    blurb:"A severe recession has reached Oregon before your first quarter. Unemployment is past 7%, income-tax revenue falls with every quarter the slump lasts, and it lasts twice as long as an ordinary one. The budget is more than $2B a year short, and the reserves are thin: the Rainy Day Fund covers the shortfall until it runs dry, within a few quarters at this pace. After that the shortfall is borrowed and the Structural Deficit Crisis follows. The legislature calls an emergency rebalance as your first quarter ends, so your second opens on the cuts and revenue that close the gap."},
+    blurb:"A severe recession has reached Oregon before your first quarter. Unemployment is past 7%, income-tax revenue falls with every quarter the slump lasts, and it lasts twice as long as an ordinary one. The budget is more than $2B a year short, and the reserves are thin: the Rainy Day Fund covers the shortfall until it runs dry, within a few quarters at this pace. After that the shortfall is borrowed and the Structural Deficit Crisis follows. The legislature calls an emergency rebalance as your first quarter ends, so your second opens on the cuts and revenue that close the gap.",
+    laws:{add:["evictionMoratorium","uiExtension","workShare","bridgeLoans","stateFurloughs"]}},
   bigOne:{name:"After the Big One", tag:"Cascadia in quarter two",
     blurb:"The Cascadia Subduction Zone ruptures as your second quarter ends. The rest of the term is a rebuild of homes, bridges and roads, and hospitals, at a pace you set and pay for. The slower it goes, the longer the quake drags on the economy, the more patience voters lose and the more Oregonians leave the state, taking their taxes with them. Washington pays a share while the disaster declaration lasts. The goal is every track three-quarters rebuilt and fewer than 20,000 Oregonians displaced by the end of the term.",
     // what its page shows beside the figures, since the quake has not struck when the game begins
     startRows:()=>[["The Cascadia quake","As your second quarter ends","Unlikely in any term"],
       ["Oregonians it leaves without a home","About "+RB_DISPLACED0.toLocaleString("en-US"),"None"]],
-    laws:{add:["cascadiaAuthority","rebuildBonds","rebuildJobs","rightToReturn"],
+    laws:{add:["cascadiaAuthority","rebuildBonds","rebuildJobs","rightToReturn","quakeRentFreeze","tempHousing","seismicCode"],
       off:{cascadiaPrep:"Retrofits take years to build, and the quake strikes as your second quarter ends.",
            highSpeedRail:"No one starts a new rail line while the I-5 bridges are down.",
            jordanCoveLNG:"The terminal site on the Coos Bay waterfront is in the tsunami zone, and the tsunami took it."}},
@@ -42219,8 +42239,71 @@ function scenVisible(){ return Object.keys(SCENARIOS).filter(k=>!SCENARIOS[k].hi
    knowing. A scenario law is data only, like any other, and carries
    scen: the scenario it belongs to. A law taken off is kept aside so a game
    in another scenario gets it back. Only laws not yet enacted can be taken
-   off. */
+   off. A law with whileSit is temporary: it is on offer only while that
+   crisis runs, and if enacted it expires when the crisis ends (sunset says
+   why, in the log). */
 const SCEN_LAWS={
+  // ---- After the Big One ----
+  quakeRentFreeze:{name:"Emergency Rent Freeze", domain:"social", icon:"lock", binary:true, mechanic:"law", scen:"bigOne",
+    whileSit:"cascadiaQuake", sunset:"the quake emergency is over",
+    blurb:"No rent increases anywhere while the quake emergency lasts: rents hold, and builders slow down.",
+    desc:"Temporary, for as long as the quake emergency lasts. No landlord in Oregon may raise the rent on any home until the emergency is over.\n\nWhile it is law, the rent spike after the quake is half as bad, homelessness rises less and housing stays more affordable. Builders see less return on rebuilt rentals, so homes rebuild 5% slower. It costs nothing and expires when the emergency ends. Renters, poor and liberal voters approve; homeowners, business and libertarian voters object.",
+    costFull:0, capital:5, enactCapital:8, repealCost:3,
+    effects:{homelessness:-2}, indicatorEffects:{housingAffordability:3},
+    blocEffect:{renters:6, poor:3, liberal:3, socialist:4, homeowners:-3, businessClass:-4, libertarian:-5, conservative:-2},
+    ideology:{economic:-0.5, govSize:-0.2}},
+  tempHousing:{name:"Temporary Housing Sites Act", domain:"social", icon:"tent", binary:true, mechanic:"law", scen:"bigOne",
+    blurb:"State-run sites of modular homes for the displaced: a safer winter, and fewer give up and leave.",
+    desc:"The state builds and runs sites of modular homes and trailers for the displaced on public land, with water, power and buses, until their own homes are rebuilt.\n\nWhile it is law, winter in the shelters is half as bad and 20% fewer of the displaced give up and leave Oregon. It costs $0.3B a year. Renters, poor and parent voters approve; the suburbs near the sites and fiscal conservatives object.",
+    costFull:0.3, capital:5, enactCapital:8, repealCost:4,
+    effects:{homelessness:-3, health:0.5},
+    blocEffect:{renters:3, poor:4, parents:2, liberal:2, moderate:1, suburban:-2, conservative:-3, libertarian:-3},
+    ideology:{economic:-0.3, govSize:-0.3}},
+  seismicCode:{name:"Resilient Oregon Building Code", domain:"envInfra", icon:"shield", binary:true, mechanic:"law", scen:"bigOne",
+    blurb:"Every new building in Oregon built to be lived in after the next quake: safer, and dearer.",
+    desc:"Every new building and major renovation in Oregon must meet a seismic standard above the national code, so that it can be lived in after the next quake and not only survive it.\n\nWhile it is law, aftershocks do 25% less damage to the rebuild and Infrastructure Strain eases. Building costs more, so the rebuild line costs 5% more. College-educated and liberal voters approve; business, rural and libertarian voters object to the cost.",
+    costFull:0, capital:5, enactCapital:8, repealCost:4,
+    effects:{}, indicatorEffects:{infraStrain:-3},
+    blocEffect:{collegeEducated:3, liberal:2, moderate:1, homeowners:-1, businessClass:-3, rural:-2, libertarian:-3},
+    ideology:{govSize:-0.2}},
+  // ---- Severe Recession ----
+  evictionMoratorium:{name:"Eviction Moratorium", domain:"social", icon:"house", binary:true, mechanic:"law", scen:"deficit",
+    whileSit:"recession", sunset:"the recession is over",
+    blurb:"No evictions for unpaid rent while the recession lasts: fewer families on the street, and landlords carry the cost.",
+    desc:"Temporary, for as long as the recession lasts. No court may evict a tenant for rent unpaid since the recession began, and the back rent is owed once it ends.\n\nWhile it is law, homelessness rises less and fewer families fall into poverty. Some small landlords sell or stop renting, so housing grows a little less affordable. It costs the state nothing and expires when the recession is over. Renters, poor and liberal voters approve; homeowners, business and libertarian voters object.",
+    costFull:0, capital:5, enactCapital:8, repealCost:3,
+    effects:{homelessness:-3, povertyRate:-0.5}, indicatorEffects:{housingAffordability:-2},
+    blocEffect:{renters:6, poor:4, liberal:3, socialist:4, minorities:2, homeowners:-3, businessClass:-3, libertarian:-5, conservative:-3},
+    ideology:{economic:-0.5, govSize:-0.2}},
+  uiExtension:{name:"Extended Unemployment Benefits", domain:"social", icon:"cash", binary:true, mechanic:"law", scen:"deficit",
+    whileSit:"recession", sunset:"the recession is over",
+    blurb:"A state top-up on unemployment checks while the recession lasts: incomes hold up, at a cost when the reserves are thin.",
+    desc:"Temporary, for as long as the recession lasts. Oregon adds to every unemployment check and pays benefits for longer than the usual 26 weeks.\n\nWhile it is law, incomes hold up, fewer families fall into poverty, and the money spent in stores lifts growth a little. A few people take longer to go back to work. It costs $0.5B a year and expires when the recession is over. Blue-collar, poor and liberal voters approve; business and conservative voters object to the cost.",
+    costFull:0.5, capital:5, enactCapital:8, repealCost:4,
+    effects:{disposableIncome:2, povertyRate:-1.5, gdp:0.15, unemployment:0.1},
+    blocEffect:{blueCollar:5, poor:5, publicUnions:2, liberal:3, socialist:4, renters:2, businessClass:-3, conservative:-3, libertarian:-4, wealthy:-2},
+    ideology:{economic:-0.5, govSize:-0.3}},
+  workShare:{name:"Expanded Work Share", domain:"economy", icon:"briefcase", binary:true, mechanic:"law", phaseIn:1, scen:"deficit",
+    blurb:"Employers cut hours instead of jobs, and unemployment insurance pays for the hours lost.",
+    desc:"Oregon's Work Share program lets an employer cut everyone's hours instead of laying some workers off, and unemployment insurance pays part of the hours lost. This law opens it to the smallest employers and pays more of the lost wages.\n\nOnce it is running, a quarter after it passes, unemployment is lower and incomes hold up a little. It costs $0.2B a year. Blue-collar, business and moderate voters approve.",
+    costFull:0.2, capital:4, enactCapital:6, repealCost:3,
+    effects:{unemployment:-0.5, disposableIncome:0.5},
+    blocEffect:{blueCollar:3, businessClass:3, moderate:2, publicUnions:1, libertarian:-2},
+    ideology:{economic:-0.2, govSize:-0.1}},
+  bridgeLoans:{name:"Main Street Bridge Loans", domain:"economy", icon:"coins", binary:true, mechanic:"law", scen:"deficit",
+    blurb:"Low-interest loans to keep small businesses open through the slump; some will never be repaid.",
+    desc:"Low-interest state loans to small businesses that can show the recession has cut their sales, forgiven for those that keep their workers on.\n\nWhile it is law, fewer stores and restaurants close: growth is higher, unemployment lower, and downtowns and the business climate hold up. It costs $0.3B a year in loans forgiven and written off. Business and moderate voters approve; socialist voters call it a giveaway, and libertarians object to the state choosing who survives.",
+    costFull:0.3, capital:5, enactCapital:8, repealCost:4,
+    effects:{gdp:0.2, unemployment:-0.3}, indicatorEffects:{downtown:3, businessClimate:2},
+    blocEffect:{businessClass:5, moderate:2, homeowners:1, suburban:1, socialist:-3, libertarian:-2},
+    ideology:{economic:0.1, govSize:-0.2}},
+  stateFurloughs:{name:"State Worker Furloughs", domain:"eduHealth", icon:"columns", binary:true, mechanic:"law", scen:"deficit",
+    blurb:"Unpaid days off for state workers: savings at once, slower services and angry unions.",
+    desc:"Every state worker takes two unpaid days a month, and state offices close on those days.\n\nWhile it is law, the state saves $0.35B a year. Services slow down: permits and benefits take longer, and schools and the health system do a little worse. Public unions are furious; conservative, libertarian and wealthy voters approve.",
+    revenue:0.35, capital:6, enactCapital:9, repealCost:2,
+    effects:{education:-1, health:-0.5},
+    blocEffect:{publicUnions:-8, socialist:-3, liberal:-2, conservative:4, libertarian:4, wealthy:2, moderate:1},
+    ideology:{economic:0.4, govSize:0.4}},
   cascadiaAuthority:{name:"Cascadia Rebuilding Authority", domain:"envInfra", icon:"wrench", binary:true, mechanic:"law", phaseIn:2, scen:"bigOne",
     blurb:"A state authority that runs the rebuild over local permitting: every track faster, and rural counties resent it.",
     desc:"Create a state authority with the power to run the Cascadia rebuild: it can override local permitting, contract directly and move crews between counties as the work needs them.\n\nOnce it is running, two quarters after it passes, every rebuild track goes 15% faster. It costs $0.25B a year, on the Cascadia Rebuild line. Counties lose the final say over what is rebuilt where, which rural voters resent.",
@@ -42260,7 +42343,21 @@ function scenLaws(){
   // laws taken off elsewhere come back here
   for(const id in _scenLawStash)if(!off[id]&&!CATALOG[id]&&!POLICIES[id]){ CATALOG[id]=_scenLawStash[id]; delete _scenLawStash[id]; }
   for(const id in off)if(CATALOG[id]){ _scenLawStash[id]=CATALOG[id]; delete CATALOG[id]; }
+  scenLawSitSync();
 }
+/* The temporary laws follow their crisis: offered while it runs, and an
+   enacted one expires when it ends, with no repeal and no backlash. */
+function scenLawSitSync(){
+  const add=((SCENARIOS[GAME.scenario]||{}).laws||{}).add||[], act=GAME.activeSituations||{};
+  for(const id of add){ const D=SCEN_LAWS[id]; if(!D||!D.whileSit)continue;
+    if(act[D.whileSit]){ if(!CATALOG[id]&&!POLICIES[id]){ CATALOG[id]=JSON.parse(JSON.stringify(D)); CATALOG[id]._id=id; } continue; }
+    if(CATALOG[id])delete CATALOG[id];
+    if(POLICIES[id]){ delete POLICIES[id]; if(GAME.enactedAt)delete GAME.enactedAt[id];
+      if(GAME.log)GAME.log.push(ico(D.icon)+" "+D.name+" expires now that "+D.sunset); }
+  }
+}
+/* whether any of a scenario's own laws is in force (for the map's key) */
+function scenLawsHere(){ for(const id in POLICIES)if(POLICIES[id]&&POLICIES[id].scen&&POLICIES[id].enacted!==false)return true; return false; }
 /* A scenario can leave crises out of its Oregon (sitsOff, each with its
    reason): they do not start the game and cannot begin during it. */
 function scenSitOff(sid){ const o=(SCENARIOS[GAME.scenario]||{}).sitsOff; return !!(o&&o[sid]); }

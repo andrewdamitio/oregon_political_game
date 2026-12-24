@@ -245,6 +245,23 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   localStorage.setItem("sc_scenario","propOregon"); bootWorld("liberal"); GAME.turn=3; saveGame(); var pv=saveSlotRead(GAME.saveSlot||1);
   localStorage.setItem("sc_scenario",""); bootWorld("liberal"); ok(LEGIS.house===60,"the districts did not come back");
   resumeSave(pv); ok(GAME.prMode&&LEGIS.house===100&&LEGIS.majH===51,"a resumed PR game has the wrong chamber: "+LEGIS.house+"/"+LEGIS.majH);
+  var go=function(v){ currentView=v; detailKey=null; render(); };
+  // --- Severe Recession's own laws: on offer only there, two of them only while the recession runs, shaded on New Policies and the map
+  localStorage.setItem("sc_scenario","deficit"); bootWorld("liberal"); var SR=["evictionMoratorium","uiExtension","workShare","bridgeLoans","stateFurloughs"];
+  ok(SR.every(function(i){ return CATALOG[i]&&CATALOG[i].scen==="deficit"&&SCENARIOS.deficit.laws.add.indexOf(i)>=0; })&&GAME.activeSituations.recession,"Severe Recession does not offer its laws: "+SR.map(function(i){ return !!CATALOG[i]; }).join(" "));
+  SR.forEach(function(i){ var p=CATALOG[i]; ok(p.desc.length>200&&p.blurb&&!/  |NaN|undefined/.test(p.desc)&&/approve/.test(p.desc),i+" reads badly"); });
+  GAME.polSearch="Eviction Moratorium"; go("policies"); var cc=document.querySelector(".catcard.scen");
+  ok(cc&&/Eviction Moratorium/.test(cc.textContent)&&/Only in Severe Recession/.test(cc.textContent)&&document.querySelector(".scen-key"),"a scenario law is not shaded on New Policies");
+  GAME.polSearch="Universal School Meals"; go("policies"); ok(!document.querySelector(".catcard.scen")&&document.querySelectorAll(".catcard").length>0,"a regular law is shaded as a scenario law"); GAME.polSearch="";
+  var fb=budgetBalance().balance; SR.forEach(function(i){ _applyEnact(i); POLICIES[i].eff=1; });
+  ok(near(policyNetCost(POLICIES.stateFurloughs),-0.35,0.001)&&near(policyNetCost(POLICIES.uiExtension),0.5,0.001)&&sectionFor("evictionMoratorium")==="welfare"&&sectionFor("stateFurloughs")==="pubservices","the recession laws cost the wrong amounts or sit in the wrong sections");
+  go("board"); var wn=document.querySelector('.boardnode[data-node="p_workShare"] .bn-ring'), rn=document.querySelector('.boardnode[data-node="p_incomeTax"] .bn-ring')||document.querySelector('.boardnode.policy:not([data-node="p_workShare"]) .bn-ring');
+  ok(wn&&/tint-scen/.test(wn.getAttribute("fill"))&&/--scen/.test(wn.getAttribute("stroke"))&&rn&&!/scen/.test(rn.getAttribute("fill")+rn.getAttribute("stroke"))&&/A law only in Severe Recession/.test(document.querySelector(".boardlegend").textContent),"a scenario law is not shaded on the map");
+  endSituation("recession");
+  ok(!POLICIES.evictionMoratorium&&!POLICIES.uiExtension&&!CATALOG.evictionMoratorium&&POLICIES.workShare&&POLICIES.stateFurloughs&&GAME.log.some(function(l){ return /Eviction Moratorium expires now that the recession is over/.test(l); }),"the temporary laws do not expire with the recession");
+  startSituation("recession"); ok(CATALOG.evictionMoratorium&&CATALOG.uiExtension,"a new recession does not offer the temporary laws again");
+  localStorage.setItem("sc_scenario","bigOne"); bootWorld("liberal"); ok(!SR.some(function(i){ return CATALOG[i]||POLICIES[i]; })&&CATALOG.tempHousing&&CATALOG.seismicCode&&!CATALOG.quakeRentFreeze,"the Big One has the wrong laws before the quake");
+  localStorage.setItem("sc_scenario",""); bootWorld("liberal"); ok(!["quakeRentFreeze","tempHousing","seismicCode"].concat(SR).some(function(i){ return CATALOG[i]||POLICIES[i]; }),"a regular game has a scenario's laws");
   localStorage.removeItem("sc_scenario");
  }catch(e){ out.push("ERR "+e.message+" "+(e.stack||"").split("\n")[1]); bad++; }
  out.push("scenario checks: "+n+", problems: "+bad);

@@ -353,6 +353,16 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var rec=rbRecordHTML("end");
   ok(/The choices you made/.test(rec)&&rec.indexOf(pl)>0&&rec.indexOf(DILEMMAS.rbPowers.title)>0&&/rb-chart/.test(rec)&&/was not met|was met/.test(rec)&&!/NaN|undefined/.test(rec),"the rebuild record is wrong: "+rec.slice(0,300));
   ok(/Halfway through the term/.test(rbRecordHTML("mid"))&&/voters expect/.test(rbRecordHTML("now")),"the rebuild record's note is wrong");
+  // the Big One's newer laws: the rent freeze only during the emergency, and what each does to the rebuild
+  ok(CATALOG.quakeRentFreeze&&CATALOG.tempHousing&&CATALOG.seismicCode&&GAME.activeSituations.cascadiaQuake,"the Big One's laws are not on offer during the emergency");
+  ["quakeRentFreeze","tempHousing","seismicCode"].forEach(function(i){ var p=CATALOG[i]; ok(p.scen==="bigOne"&&p.desc.length>200&&!/  |NaN|undefined/.test(p.desc),i+" reads badly"); });
+  ok(/half as bad/.test(CATALOG.quakeRentFreeze.desc)&&new RegExp(Math.round(RB_FREEZE_SLOW*100)+"% slower").test(CATALOG.quakeRentFreeze.desc)&&new RegExp(Math.round(RB_TEMP_STAY*100)+"% fewer").test(CATALOG.tempHousing.desc)&&new RegExp(Math.round(RB_CODE_SHOCK*100)+"% less damage").test(CATALOG.seismicCode.desc)&&new RegExp(Math.round(RB_CODE_COST*100)+"% more").test(CATALOG.seismicCode.desc),"a Big One law's page does not match what it does");
+  var rx0=rbRentX(), cx0=rbCostX(), sx0=rbShockX(), st0=rbStep("homes"), sb0=rbStep("bridges"); Rh.d0=150000; var hm=Rh.homes; Rh.homes=10; var wx0=rbWinterX();
+  ["quakeRentFreeze","tempHousing","seismicCode"].forEach(function(i){ _applyEnact(i); POLICIES[i].eff=1; });
+  ok(near(rbRentX(),rx0*(1-RB_FREEZE_RENT))&&near(rbStep("homes"),st0*(1-RB_FREEZE_SLOW),0.001)&&near(rbStep("bridges"),sb0,0.001)&&near(rbWinterX(),wx0*0.5)&&near(rbShockX(),sx0*(1-RB_CODE_SHOCK))&&near(rbCostX(),cx0*(1+RB_CODE_COST)),"the Big One's laws do not do what they say: "+[rbRentX(),rx0,rbStep("homes"),st0,rbWinterX(),wx0,rbShockX(),sx0,rbCostX(),cx0].join(" "));
+  Rh.homes=hm; endSituation("cascadiaQuake");
+  ok(!POLICIES.quakeRentFreeze&&!CATALOG.quakeRentFreeze&&POLICIES.tempHousing&&POLICIES.seismicCode&&GAME.log.some(function(l){ return /Emergency Rent Freeze expires now that the quake emergency is over/.test(l); }),"the rent freeze does not expire with the emergency");
+  delete POLICIES.tempHousing; delete POLICIES.seismicCode; GAME.lastDilemmaResult=null; GAME.splashNext=null;
   // the second term: four cards, the rebuild finished, the later anniversaries
   RB_CARDS.forEach(function(c){ if(c[1]<16)GAME.dilemmaDone[c[0]]=1; });
   ["rbHomecoming","rbMemorial","rbLawsuits","rbNextOne"].forEach(function(id){ ok(DILEMMAS[id]&&RB_CARDS.some(function(c){ return c[0]===id; }),id+" is not a scheduled rebuild card");
