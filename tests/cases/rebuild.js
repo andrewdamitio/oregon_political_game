@@ -338,6 +338,25 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(GAME.scenario===""&&CATALOG.highSpeedRail&&!CATALOG.cascadiaAuthority&&!POLICIES.cascadiaAuthority&&!CATALOG.rebuildBonds,"a regular game keeps another scenario's laws");
   resumeSave(svb);
   ok(GAME.scenario==="bigOne"&&POLICIES.cascadiaAuthority&&POLICIES.cascadiaAuthority.enacted&&CATALOG.rebuildBonds&&!CATALOG.highSpeedRail&&!CATALOG.jordanCoveLNG,"a resumed After the Big One save does not have its laws: "+[GAME.scenario,!!POLICIES.cascadiaAuthority,!!CATALOG.rebuildBonds,!!CATALOG.highSpeedRail].join(" "));
+  // the rebuild's history, its chart and the record of choices
+  localStorage.setItem("sc_scenario","bigOne"); bootWorld("liberal"); GAME.lastDilemmaResult=null; GAME.splashNext=null;
+  GAME.turn=0; GAME.pendingDilemma="rbReady"; resolveDilemma(1); shut(); GAME.lastDilemmaResult=null;
+  GAME.turn=1; rollEvents(); var Rh=GAME.rebuild;
+  ok(Rh&&Rh.hist&&Rh.hist.length===1&&Rh.hist[0].t===1,"the quake does not start the rebuild's history: "+JSON.stringify(Rh&&Rh.hist));
+  ok(rbChartHTML()===""&&rbRecordHTML("now").indexOf("rb-chart")<0,"a chart is drawn with one quarter to show");
+  for(var th=2;th<=4;th++){ GAME.turn=th; rbTick(); GAME.lastDilemmaResult=null; GAME.splashNext=null; }
+  ok(Rh.hist.length===4&&Rh.hist[3].t===4&&Rh.hist[3].h===Rh.homes&&Rh.hist[2].h<=Rh.hist[3].h,"each quarter does not add to the history: "+JSON.stringify(Rh.hist));
+  var chh=rbChartHTML(); ok(/<svg/.test(chh)&&(chh.match(/<polyline/g)||[]).length===4&&(chh.match(/class="rbc-hit"/g)||[]).length===4&&/What voters expect/.test(chh)&&!/NaN|undefined/.test(chh),"the rebuild chart is wrong: "+chh.slice(0,200));
+  ok(/rb-chart/.test(rbDeskHTML()),"the desk has no rebuild chart");
+  GAME.pendingDilemma="rbPowers"; var pl=DILEMMAS.rbPowers.options[1].label; resolveDilemma(1); shut(); GAME.lastDilemmaResult=null;
+  ok(GAME.rbChoices&&GAME.rbChoices.rbReady===DILEMMAS.rbReady.options[1].label&&GAME.rbChoices.rbPowers===pl,"the rebuild choices are not recorded: "+JSON.stringify(GAME.rbChoices));
+  var rec=rbRecordHTML("end");
+  ok(/The choices you made/.test(rec)&&rec.indexOf(pl)>0&&rec.indexOf(DILEMMAS.rbPowers.title)>0&&/rb-chart/.test(rec)&&/was not met|was met/.test(rec)&&!/NaN|undefined/.test(rec),"the rebuild record is wrong: "+rec.slice(0,300));
+  ok(/Halfway through the term/.test(rbRecordHTML("mid"))&&/voters expect/.test(rbRecordHTML("now")),"the rebuild record's note is wrong");
+  GAME.saveSlot=1; saveGame(); var svh=saveSlotRead(1);
+  ok(svh&&svh.game.rebuild.hist.length===4&&svh.game.rbChoices&&svh.game.rbChoices.rbPowers===pl,"a save does not keep the rebuild's history and choices");
+  localStorage.setItem("sc_scenario",""); bootWorld("liberal");
+  ok(!GAME.rbChoices&&rbRecordHTML("now")===""&&rbChartHTML()==="","a regular game has a rebuild record: "+JSON.stringify(GAME.rbChoices));
   localStorage.removeItem("sc_scenario");
  }catch(e){ out.push("ERR "+e.message+" "+(e.stack||"").split("\n")[1]); bad++; }
  out.push("rebuild checks: "+n+", problems: "+bad);
