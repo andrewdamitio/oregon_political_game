@@ -20,6 +20,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(GAME.scenario===""&&base.rainy>1.5&&base.bal>-1.8,"today's Oregon is not the default: "+GAME.scenario+" "+base.bal.toFixed(2));
   ok(titleUp(),"the page does not open on the title screen");
   $('[data-title="scen"]').click(); ok(document.querySelectorAll("#titlePage [data-tscen]").length===scenVisible().length&&scenVisible().length===4&&!$('#titlePage [data-tscen="idaho"]')&&!$('#titlePage [data-tscen="downturn"]')&&!$('#titlePage [data-tscen="blackout"]')&&$(".title-screen").classList.contains("paged"),"Play Scenario does not open a page of the four scenarios on view");
+  ok(document.querySelectorAll("#titlePage [data-tscen] .ts-wipb").length===4&&!/Under construction/i.test($("#titleModal").textContent),"every scenario title does not say it is a work in progress");
   ok(SCENARIOS.deficit.name==="Severe Recession"&&/Severe Recession/.test($("#titlePage").textContent)&&!/Deficit Session/.test($("#titlePage").textContent),"the deficit scenario is not called Severe Recession");
   // the cards carry the drawings, and every card keeps the same space for one
   ok(document.querySelectorAll("#titlePage .ts-scen .ts-thumb").length===4&&$('#titlePage [data-tscen="bigOne"] .ts-thumb svg.quake-map')&&$('#titlePage [data-tscen="deficit"] .ts-thumb img[src*="revenue"]')&&$('#titlePage [data-tscen="propOregon"] .ts-thumb img[src*="hemicycle"]')&&$('#titlePage [data-tscen="legisChooses"] .ts-thumb img[src*="chamber"]'),"the scenario cards do not show their drawings");
@@ -27,6 +28,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var page=function(k){ $('#titlePage [data-tsback="scen"]')&&$('#titlePage [data-tsback="scen"]').click(); var c=$('#titlePage [data-tscen="'+k+'"]'); if(c)c.click(); else titleScreen("scenOne",{scen:k}); return $("#titlePage"); };
   var pd=page("deficit"), diff=function(p){ return [].map.call(p.querySelectorAll(".ts-stats tr.diff td:first-child"),function(x){ return x.textContent; }).join("|"); };
   ok(pd.querySelectorAll(".ts-stats tbody tr").length===7&&/Budget balance/.test(diff(pd))&&/Rainy Day/.test(diff(pd))&&pd.querySelector(".ts-art img")&&pd.querySelector('[data-tsplay="deficit"]'),"the Deficit Session page: "+diff(pd));
+  ok(pd.querySelectorAll(".ts-wipline .ts-wipb").length===1&&/Work in progress/.test(pd.querySelector(".ts-wipline").textContent)&&!pd.querySelector(".ts-wip"),"a scenario page title does not say it is a work in progress");
   var play=function(){ return $('#titlePage [data-tsplay]'); };
   ok(pd.querySelectorAll("[data-spart]").length===2&&pd.querySelectorAll("[data-smand]").length===3&&play().disabled&&$('#titlePage [data-smand="majority"]').disabled,"the Deficit Session page does not wait for how you won");
   $('#titlePage [data-spart="conservative"]').click();
