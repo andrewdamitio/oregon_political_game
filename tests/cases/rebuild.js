@@ -12,7 +12,19 @@ setTimeout(function(){ var out=[], bad=0, n=0;
  var shut=function(){ document.querySelectorAll(".modal").forEach(function(m){ if(m.id!=="titleModal")m.classList.add("hidden"); }); };
  try{
   shut(); titleScreen("home"); $('[data-title="scen"]').click(); $('#titlePage [data-tscen="bigOne"]').click();
-  $('#titlePage [data-spart="liberal"]').click(); $('#titlePage [data-smand="majority"]').click(); $('#titlePage [data-tsplay]').click(); shut();
+  $('#titlePage [data-spart="liberal"]').click(); $('#titlePage [data-smand="majority"]').click(); $('#titlePage [data-tsplay]').click();
+  var vis=function(id){ var e=document.getElementById(id); return !!e&&!e.classList.contains("hidden"); };
+  var pmUp=vis("platformModal"), seqUp=[].some.call(document.querySelectorAll("body > *"),function(e){ return /START OF/i.test(e.innerText||"")&&getComputedStyle(e).display!=="none"; })||vis("dilemmaModal")||vis("reportModal");
+  shut();
+  // no platform in the Big One: no pledges as you take office, and the quarter's briefing opens instead
+  ok(!pmUp&&promisesOff()&&!(GAME.activePromises||[]).length,"the Big One asks for a platform");
+  ok(seqUp||GAME.pendingDilemma==="rbReady","with no platform the game does not open on its first quarter");
+  GAME.reviseWindow={term:GAME.term, until:GAME.turn+1}; ok(!platformReviseOpen(),"the midterm offers to amend a platform the Big One does not have"); GAME.reviseWindow=null;
+  ok(promiseScorecardHTML()==="","the ballot scorecard shows pledges in the Big One");
+  currentView="camphq"; detailKey=null; render(); var hq=document.getElementById("main").textContent;
+  ok(/No platform this term/.test(hq)&&/judge you on the rebuild/.test(hq)&&!/Platform this term/.test(hq)&&!document.getElementById("campRevise"),"Campaign HQ shows a platform in the Big One");
+  currentView="record"; render(); ok(!/Your promises/.test(document.getElementById("main").textContent),"the record page lists promises in the Big One");
+  currentView="board"; render();
   ok(GAME.scenario==="bigOne"&&!GAME.rebuild&&!(spendingByArea().rebuild>0),"the rebuild starts before the quake");
   ok(/Rebuild homes, bridges and hospitals/.test(SCENARIOS.bigOne.blurb)&&/first quarter ends/.test(SCENARIOS.bigOne.blurb),"the scenario page does not describe the rebuild");
   // its own laws, and the laws it takes off the table
