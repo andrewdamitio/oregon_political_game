@@ -43,7 +43,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})); ok(window._tsView==="scen"&&$("#titlePage [data-tscen]"),"Escape on a scenario's page does not go back to the list: "+window._tsView);
   pd=page("deficit");
   var pb=page("bigOne"); ok(pb.querySelector(".ts-art svg.quake-map")&&/House of 60/.test(pb.textContent),"After the Big One has no Cascadia drawing or no districts");
-  ok(/The Cascadia quake/.test(diff(pb))&&/without a home/.test(diff(pb))&&/As your second quarter ends/.test(pb.textContent),"the Big One page does not say what will be different: "+diff(pb));
+  ok(/The Cascadia quake/.test(diff(pb))&&/without a home/.test(diff(pb))&&/As your first quarter ends/.test(pb.textContent),"the Big One page does not say what will be different: "+diff(pb));
   // Greater Idaho is a Democratic Salem: the party is fixed, and the Republicans are the minority
   var pi=page("idaho"); ok(pi.querySelector('.ts-art img[src*="convoy"]')&&/Rural alienation/.test(diff(pi)),"Greater Idaho has no convoy drawing, or its alienation does not differ: "+diff(pi));
   ok($('#titlePage [data-spart="liberal"]').classList.contains("selected")&&$('#titlePage [data-spart="conservative"]').disabled&&$('#titlePage [data-smand="minority"]').disabled&&!$('#titlePage [data-smand="supermajority"]').disabled&&/govern as a Democrat/.test(pi.textContent),"Greater Idaho is not fixed as a Democrat with both chambers");
@@ -53,7 +53,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   $('#titlePage [data-spart="liberal"]').click(); ok(!play().disabled,"Proportional Oregon does not start once the party is chosen");
   var pl=page("legisChooses"); ok(/chooses the governor/.test(pl.textContent)&&!pl.querySelector("[data-smand]"),"The Legislature Chooses does not say who chooses the governor");
   var same="Oregon elects one Senate of 100 by party vote share, no party wins a majority of it, and you form a coalition before you can govern.";
-  ok(SCENARIOS.propOregon.blurb.indexOf(same)>0&&SCENARIOS.legisChooses.blurb.indexOf(same)>0,"the two PR scenarios are not described alike");
+  same="coalition"; ok(SCENARIOS.propOregon.blurb.indexOf(same)>0&&/^Like Proportional Oregon/.test(SCENARIOS.legisChooses.blurb)&&SCENARIOS.legisChooses.blurb.indexOf(same)>0,"the two PR scenarios are not described alike");
   $('#titlePage [data-tsback="scen"]').click(); $('#titlePage [data-tsback="home"]').click(); ok(!$(".title-screen").classList.contains("paged"),"the scenario pages do not go back to the title screen");
 
   // --- The Deficit Session, started from its page: no opening screen between
@@ -152,14 +152,13 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   POLICIES.cascadiaPrep.value=0.5; tickCascadiaPrep(); ok(GAME.prepBuilt===0.5&&near((sitMitigation("cascadiaQuake")/quakeScenX()),1-0.5*CASCADIA_PREP_MITIGATION),"a cut to the Preparedness Act does not land at once");
   GAME.prepBuilt=null; ok(near((sitMitigation("cascadiaQuake")/quakeScenX()),0.9),"an older save does not count its Preparedness Act as built");
   GAME.prepBuilt=0.5;
-  GAME.turn=0; rollEvents(); ok(!GAME.activeSituations.cascadiaQuake,"Cascadia struck as the first quarter ended");
-  GAME.turn=1; rollEvents(); ok(GAME.activeSituations.cascadiaQuake,"Cascadia did not strike as the second quarter ended");
+  GAME.turn=0; rollEvents(); ok(GAME.activeSituations.cascadiaQuake,"Cascadia did not strike as the first quarter ended");
   // the protection is what was built on the day: funding it afterward does not shrink the quake
   var qm=sitMitigation("cascadiaQuake"); POLICIES.cascadiaPrep.value=1; GAME.prepBuilt=1;
-  ok(GAME.quakeTurn===1&&near(qm/quakeScenX(),0.9)&&sitMitigation("cascadiaQuake")===qm,"the quake's protection moves after it strikes: "+qm+" then "+sitMitigation("cascadiaQuake"));
+  ok(GAME.quakeTurn===0&&near(qm/quakeScenX(),0.9)&&sitMitigation("cascadiaQuake")===qm,"the quake's protection moves after it strikes: "+qm+" then "+sitMitigation("cascadiaQuake"));
   // the disaster declaration comes the quarter after, and pays 55% of what the quake costs the budget
   ok(!GAME.activeSituations.fedDisasterAid&&!(revenueBySource().fedDisasterAid>0),"federal aid arrives with the quake");
-  GAME.turn=2; rollScenarioBeats(); var aid=revenueBySource().fedDisasterAid, qc=quakeBudgetCost();
+  GAME.turn=1; rollScenarioBeats(); var aid=revenueBySource().fedDisasterAid, qc=quakeBudgetCost();
   ok(GAME.activeSituations.fedDisasterAid&&qc>1&&near(aid,FED_AID_SHARE*qc*clamp(GAME.fedIndex,0.6,1.1)+RB_FED_SHARE*rbSpend())&&rbFedMatch()>0.5&&eventLength(SITUATIONS.fedDisasterAid)===9,"federal disaster aid does not follow the quake: aid "+aid+" of "+qc);
   renderBudget(); ok(/Federal Disaster Aid/.test((document.querySelector(".budget-ledger")||{}).textContent||""),"the ledger does not show the disaster aid");
   // the quake gets cheaper as it is rebuilt, and the aid shrinks with it (After the Big One: as the rebuild climbs)

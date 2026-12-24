@@ -13542,11 +13542,7 @@ function renderProposal(){
 }
 function maybeFireDilemma(){
   if(GAME.pendingDilemma)return;
-  // After the Big One: the quarter before the quake asks how ready the state is
-  if(GAME.scenario==="bigOne"&&GAME.turn===0&&DILEMMAS.rbReady&&!(GAME.dilemmaDone||{}).rbReady){
-    GAME.dilemmaDone=GAME.dilemmaDone||{}; GAME.dilemmaCtx={}; GAME.pendingDilemma="rbReady"; GAME.dilemmaDone.rbReady=GAME.turn;
-    GAME.dilemmaCooldown.rbReady=GAME.turn; GAME.lastDilemmaTurn=GAME.turn;
-    GAME.log.push("\u2756 Dilemma: "+DILEMMAS.rbReady.title); return; }
+
   // After the Big One: the rebuild's questions come on a schedule, not on a roll
   if(rbOn()&&GAME.quakeTurn!=null){
     GAME.dilemmaDone=GAME.dilemmaDone||{};
@@ -16279,7 +16275,8 @@ function rollSecureRuralSchools(){
   // both ways: a programme being paid keeps being paid, a lapsed one takes
   // a year or two to find a vehicle. Steady state ≈ 80% funded.
   const keep=0.85, restore=0.60;
-  const now=was ? (Math.random()<keep) : (Math.random()<restore);
+  // After the Big One: Congress keeps the timber counties paid while Oregon rebuilds
+  const now=GAME.scenario==="bigOne"?true:was ? (Math.random()<keep) : (Math.random()<restore);
   GAME.srsActive=now;
   // for the quarterly report: every year it is not renewed, and the year it comes back
   const st=countyBackfillState();
@@ -16999,10 +16996,10 @@ const RB_TRACKS={
 const RB_GOAL=75, RB_DISPLACED_GOAL=20000, RB_DISPLACED0=180000, RB_FED_SHARE=0.5, RB_MIN_LEN=6, RB_GOAL_MANDATE=5, RB_GOAL_CAPITAL=5;
 /* the rebuild's four questions, and how many quarters after the quake each comes */
 /* a third entry is a test the card waits for */
-const RB_CARDS=[["rbPowers",1],["rbShelter",2],["rbGouging",3],["rbEast",4],
+const RB_CARDS=[["rbPowers",1],["rbShelter",2],["rbGouging",3],["rbEast",4],["rbCode",5],
   // decided in the quarter the midterm is counted, while many are still displaced
-  ["rbVote",5,()=>rbDisplaced()>=RB_VOTE_MIN&&GAME.turn-(GAME.term-1)*GAME.termLengthTurns===GAME.midtermTurn-2],
-  ["rbCode",6],["rbInsurance",7],["rbRetreat",8],
+  ["rbVote",6,()=>rbDisplaced()>=RB_VOTE_MIN&&GAME.turn-(GAME.term-1)*GAME.termLengthTurns===GAME.midtermTurn-2],
+  ["rbInsurance",7],["rbRetreat",8],
   ["rbCongress",9,()=>!!GAME.activeSituations.fedDisasterAid&&!!GAME.activeSituations.cascadiaQuake],
   ["rbLabor",10,()=>!rbDone()&&rbAvg()<90],["rbBuyers",11,()=>GAME.rebuild.homes<90],["rbInsurers",12,()=>GAME.rebuild.homes<95],["rbAudit",13],["rbTankFarms",14],
   // the second term
@@ -17291,7 +17288,17 @@ function rbQ(){ return GAME.quakeTurn==null?0:Math.max(0,GAME.turn-GAME.quakeTur
 function rbSeasonX(t){ t=t==null?GAME.turn:t; const q=((t%4)+4)%4; return (q===0||q===3)?1-RB_SEASON:1+RB_SEASON; }
 function rbRainy(t){ return rbSeasonX(t)<1; }
 function rbPower(R){ R=R||GAME.rebuild; if(!R)return 0; return Math.min(100,RB_POWER0+(R.powerBoost||0)+RB_POWER_RATE*rbQ()); }
-/* READINESS, the quarter before. The first quarter's card can stockpile fuel
+/* THE QUAKE strikes as the first quarter ends (BIGONE_QUAKE_TURN), and the
+   readiness card is waiting as the game opens. */
+const BIGONE_QUAKE_TURN=0;
+function rbAskReady(){
+  if(!DILEMMAS.rbReady||(GAME.dilemmaDone||{}).rbReady)return;
+  GAME.dilemmaDone=GAME.dilemmaDone||{}; GAME.dilemmaCooldown=GAME.dilemmaCooldown||{};
+  GAME.dilemmaCtx={}; GAME.pendingDilemma="rbReady"; GAME.dilemmaDone.rbReady=GAME.turn;
+  GAME.dilemmaCooldown.rbReady=GAME.turn; GAME.lastDilemmaTurn=GAME.turn;
+  GAME.log.push("\u2756 Dilemma: "+DILEMMAS.rbReady.title);
+}
+/* READINESS, before the quake. The first quarter's card can stockpile fuel
    and supplies (the fuel shortage lasts RB_FUEL_STOCK quarters instead of
    RB_FUEL_LEN, and power comes back RB_READY_POWER points ahead) or drill
    the state (RB_READY_DRILL fewer displaced, hospitals a few points ahead). */
@@ -17835,7 +17842,7 @@ function rollEvents(){
   // waiting out a one-in-a-hundred run
   // Events roll as a quarter ends, before the turn advances: turn 0 is the
   // first quarter ending. After the Big One strikes as the second ends.
-  if((window.QUAKE_SEED||GAME.scenario==="bigOne") && GAME.turn===1 && !GAME._quakeShown && !GAME.activeSituations.cascadiaQuake){
+  if(((window.QUAKE_SEED&&GAME.turn===1)||(GAME.scenario==="bigOne"&&GAME.turn===BIGONE_QUAKE_TURN)) && !GAME._quakeShown && !GAME.activeSituations.cascadiaQuake){
     GAME._quakeShown=true; startSituation("cascadiaQuake"); return;
   }
   // The Downturn: the unemployment system buckles as the first quarter ends,
@@ -29453,7 +29460,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="14.4";
+const GAME_VERSION="14.5";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -29548,6 +29555,7 @@ const VERSION_HISTORY=[
   ["13.8","December 22, 2026","Load Game shows each save as a card with its approval over the game; click anywhere on it to resume. A signed order's Active badge no longer looks like the Sign button, and an event's odds box leads with the chance this quarter, then what moves it."],
   ["13.9","December 22, 2026","Replacing a chair opens a list of candidates, not a dropdown: who wants the gavel, their loyalty and where it is heading, where they stand on the committee's issues, every other issue they break with the party on, and what the gavel would do, with a link to each file. A member's file offers the gavel they want."],
   ["14.0","December 22, 2026","After the Big One is a rebuild: homes, bridges and roads, and hospitals come back at a pace you set and pay for, toward a goal for the term, with choices along the way, its own laws and extraordinary politics after the quake. Scenarios can now add laws of their own, take laws off the table and leave out crises that do not fit."],
+  ["14.5","December 23, 2026","The Big One now strikes as your first quarter ends, with the readiness question waiting as you take office, and it leaves out the federal tax law shock and the timber counties shortfall. New cards on where the displaced vote at the midterm and on the cracked Capitol, a fire season that slows the rebuild, and a verdict on the rebuild at the end. The scenario descriptions are shorter."],
   ["14.4","December 23, 2026","Severe Recession brings laws of its own: an eviction moratorium and longer unemployment benefits that last as long as the recession, work share, bridge loans for small businesses and state worker furloughs. The Big One adds an emergency rent freeze, temporary housing sites and a stronger building code, and a scenario's own laws are shaded purple on New Policies and the map."],
   ["14.3","December 23, 2026","The Big One carries into a second term: bringing home the Oregonians who left, a memorial, the families of the dead suing the state, retrofits for the rest of Oregon, anniversaries each year and a reward for finishing the rebuild. Every scenario is marked as a work in progress."],
   ["14.2","December 23, 2026","The opening pages ask their questions the same way, with the term limit and the tutorial as matching switches, and Escape goes back a step. The Deficit Session is now Severe Recession, a long slump that eats through thin reserves; three scenarios are set aside for now; and the Big One brings help from everywhere, insurers leaving, milestones as the rebuild reaches them, and a chart of the rebuild against what voters expect, with the choices you made on the midterm, election night and Your Record."],
@@ -42274,26 +42282,28 @@ const START_MANDATE={
    changes where you start; the game is played and judged as any other. */
 const SCENARIOS={
   propOregon:{name:"Proportional Oregon", tag:"Coalitions from day one", pr:"independent",
-    blurb:"Proportional representation is already law. Oregon elects one Senate of 100 by party vote share, no party wins a majority of it, and you form a coalition before you can govern. Your partners can walk out of it."},
+    blurb:"Oregon elects one 100-seat Senate by party vote. No party has a majority, so you build a coalition first, and your partners can walk out."},
   legisChooses:{name:"The Legislature Chooses", tag:"The Senate picks the governor", pr:"parliament",
-    blurb:"Proportional representation is already law, and the Senate also chooses the governor. Oregon elects one Senate of 100 by party vote share, no party wins a majority of it, and you form a coalition before you can govern. You hold office while it holds a majority: if it falls apart, you need a new one or you are out."},
+    blurb:"Like Proportional Oregon, but the Senate also picks the governor. You stay in office only while your coalition holds together."},
   deficit:{name:"Severe Recession", tag:"A slump, a $2B hole, empty reserves",
-    blurb:"A severe recession has reached Oregon before your first quarter. Unemployment is past 7%, income-tax revenue falls with every quarter the slump lasts, and it lasts twice as long as an ordinary one. The budget is more than $2B a year short, and the reserves are thin: the Rainy Day Fund covers the shortfall until it runs dry, within a few quarters at this pace. After that the shortfall is borrowed and the Structural Deficit Crisis follows. The legislature calls an emergency rebalance as your first quarter ends, so your second opens on the cuts and revenue that close the gap.",
+    blurb:"A long, deep recession and a budget $2B short. The Rainy Day Fund runs dry within a few quarters, and then the state borrows.",
     laws:{add:["evictionMoratorium","uiExtension","workShare","bridgeLoans","stateFurloughs"]}},
-  bigOne:{name:"After the Big One", tag:"Cascadia in quarter two",
-    blurb:"The Cascadia Subduction Zone ruptures as your second quarter ends. The rest of the term is a rebuild of homes, bridges and roads, and hospitals, at a pace you set and pay for. The slower it goes, the longer the quake drags on the economy, the more patience voters lose and the more Oregonians leave the state, taking their taxes with them. Washington pays a share while the disaster declaration lasts. The goal is every track three-quarters rebuilt and fewer than 20,000 Oregonians displaced by the end of the term.",
+  bigOne:{name:"After the Big One", tag:"Cascadia in quarter one",
+    blurb:"The Cascadia quake strikes as your first quarter ends. Rebuild homes, bridges and hospitals as fast as you can pay for it, before voters lose patience and people leave the state.",
     // what its page shows beside the figures, since the quake has not struck when the game begins
-    startRows:()=>[["The Cascadia quake","As your second quarter ends","Unlikely in any term"],
+    startRows:()=>[["The Cascadia quake","As your first quarter ends","Unlikely in any term"],
       ["Oregonians it leaves without a home","About "+RB_DISPLACED0.toLocaleString("en-US"),"None"]],
     laws:{add:["cascadiaAuthority","rebuildBonds","rebuildJobs","rightToReturn","quakeRentFreeze","tempHousing","seismicCode"],
-      off:{cascadiaPrep:"Retrofits take years to build, and the quake strikes as your second quarter ends.",
+      off:{cascadiaPrep:"Retrofits take years to build, and the quake strikes as your first quarter ends.",
            highSpeedRail:"No one starts a new rail line while the I-5 bridges are down.",
            jordanCoveLNG:"The terminal site on the Coos Bay waterfront is in the tsunami zone, and the tsunami took it."}},
     // the quake is the crisis: these are left out so it has the stage
     sitsOff:{nonprofitComplex:"How social-service money is contracted is a fight for a calmer year.",
       addictionCrisis:"The overdose crisis has not gone away, but the quake has pushed it off the agenda.",
       doomLoop:"Downtown Portland's empty offices are not the story now. What the quake did to downtown is.",
-      oregonBrand:"No one is selling a lifestyle in a state that has just lost its coast."}},
+      oregonBrand:"No one is selling a lifestyle in a state that has just lost its coast.",
+      federalShock:"Washington is sending aid, not rewriting the tax code under Oregon.",
+      timberCounties:"Secure Rural Schools stays funded while the state rebuilds, so the timber counties' budgets hold."}},
   idaho:{name:"Greater Idaho", tag:"Eastern Oregon wants out", hidden:true,
     blurb:"Rural alienation is at its peak. County after county in eastern Oregon has voted to make its commissioners meet on moving the state line so it can join Idaho. Rural and timber voters start well behind you, and a Republican minority is quick to walk out over a bill it hates. Each May primary another county votes on one of these measures. While rural alienation is 65 or above the measure passes and the anger deepens. Below 65 it fails, and two failures in a row end the movement.",
     // the story is a Democratic Salem the east wants out of
@@ -42488,7 +42498,8 @@ function applyScenario(){
     INDICATORS.ruralAlienation.value=INDICATORS.ruralAlienation.derive();
     GAME.log.push(ico('tractor')+" Eastern Oregon's counties have been voting to make their commissioners meet on joining Idaho. Rural alienation stands at "+Math.round(INDICATORS.ruralAlienation.value)+".");
   } else if(id==="bigOne"){
-    GAME.log.push(ico('warning')+" This Oregon is about to meet the Big One: the Cascadia Subduction Zone ruptures as your second quarter ends.");
+    GAME.log.push(ico('warning')+" This Oregon is about to meet the Big One: the Cascadia Subduction Zone ruptures as your first quarter ends.");
+    rbAskReady();
   } else if(id==="downturn"){
     // the nation, Oregon and the market all start in the slump
     GAME.natCycle=-0.55; GAME.econCycle=-0.1; GAME.marketLevel=-0.15;
