@@ -224,6 +224,57 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(cm.querySelector('.cmap-modes [data-mode="quake"]')&&/Since the quake/.test(cm.textContent)&&/Voters gone or without a ballot/.test(cm.textContent),"the county map has no view of the quake's toll on the voters");
   var lin=cm.querySelector('.cm-cty[aria-label="Lincoln County"]'); if(lin){ lin.dispatchEvent(new Event("mouseenter")); ok(/Voters since the quake/.test(document.getElementById("cmapInfo").textContent),"a county's panel does not show its voters since the quake"); }
   cmapMode="electorate"; currentView="board"; render();
+  // the coast towns that do not come back: those settled away for good never come home
+  var gKeep=JSON.stringify(GAME.grudges||[]), sdKeep=GAME.structuralDebt, capKeep=GAME.capital;
+  GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=R.t0+8; GAME.lastDilemmaResult=null; GAME.splashNext=null;
+  R.homes=R.bridges=R.hospitals=40; R.left=90000; R.leftCoast=50000; R.perm=0; R.lost=[];
+  ok(rbCoastShare()>0.2&&rbCoastShare()<0.8,"the coast's share of those leaving is off: "+rbCoastShare());
+  var pq=0; for(var pi=0;pi<6;pi++){ rbMigrate(); } pq=R.perm;
+  ok(pq>0&&pq<=R.left&&R.leftCoast>=R.perm&&R.lost.length>=1&&R.lost[0]===RB_LOST_TOWNS[0][1],"nobody from the coast settles away for good, or no town is lost: "+[pq,R.leftCoast,R.lost.join(",")].join(" "));
+  var lsp=[GAME.lastDilemmaResult].concat(GAME.splashNext||[]).filter(function(s){ return s&&/Is Not Coming Back/.test(s.title); });
+  ok(lsp.length===R.lost.length&&/settled out of state for good/.test(lsp[0].desc)&&!/NaN|undefined/.test(lsp[0].desc),"a lost town has no splash, or it reads badly");
+  GAME.lastDilemmaResult=null; GAME.splashNext=null;
+  // those settled away do not come home however good the rebuild
+  R.homes=R.bridges=R.hospitals=100; R.left=R.perm; R.leftCoast=R.perm; var pk=R.perm; rbMigrate();
+  ok(R.backQ===0&&R.perm>=pk,"those settled away for good come home: "+R.backQ);
+  // they are the coast's alone in the electorate
+  R.left=60000; R.perm=0; R.voteRule="file"; var EP0=rbElectorate(); R.perm=40000; var EP1=rbElectorate();
+  ok(EP1.perm===40000&&EP1.cty.Lincoln.away>EP0.cty.Lincoln.away&&EP1.cty.Multnomah.away<EP0.cty.Multnomah.away,"those settled away are not the coast's: "+[EP0.cty.Lincoln.away,EP1.cty.Lincoln.away,EP0.cty.Multnomah.away,EP1.cty.Multnomah.away].join(" "));
+  ok(/settled out of state for good/.test(rbElectorateText(false)),"the electorate does not mention those settled away");
+  // the choice on the tsunami zone changes who settles away
+  R.retreat=null; var px0=rbPermX(R); R.retreat="buyout"; var px1=rbPermX(R); R.retreat="rebuild"; var px2=rbPermX(R); R.retreat=null;
+  ok(px1>px0&&px2<px0&&/30% more/.test(DILEMMAS.rbRetreat.options[0].text)&&/20% fewer/.test(DILEMMAS.rbRetreat.options[1].text),"the tsunami zone choice does not change who settles away, or does not say so");
+  R.retreat=null; DILEMMAS.rbRetreat.options[0].apply(); ok(R.retreat==="buyout","the buyout is not remembered"); R.retreat=null;
+  // the coast card
+  R.perm=20000; R.lost=["Rockaway Beach","Waldport","Port Orford"]; R.permX=1;
+  var ct=DILEMMAS.rbCoast.text(); ok(/20,000 people from the coast/.test(ct)&&/Rockaway Beach, Waldport and Port Orford are not coming back/.test(ct)&&!/NaN|undefined/.test(ct),"the coast card reads badly: "+ct.slice(0,160));
+  var cc0=countyGrudge("Lincoln"), sd0=GAME.structuralDebt||0; DILEMMAS.rbCoast.options[0].apply();
+  ok(R.perm===16000&&near(R.permX,0.5)&&countyGrudge("Lincoln")>cc0&&near((GAME.structuralDebt||0)-sd0,RB_COAST_DEBT,0.001),"the coast revival fund does not bring people home, cost money or please the coast");
+  R.permX=1; DILEMMAS.rbCoast.options[2].apply(); ok(near(R.permX,1.25),"letting the coast find its own level does not send more away");
+  R.permX=1; var cs0=R.surcharge.length; DILEMMAS.rbCoast.options[1].apply(); ok(R.surcharge.length===cs0+1&&R.surcharge[R.surcharge.length-1].x===0.95,"sharing what is left does not save money");
+  var cgate=RB_CARDS.find(function(c){ return c[0]==="rbCoast"; }); R.perm=0; ok(cgate&&!cgate[2](),"the coast card comes before any town is lost"); R.perm=RB_LOST_TOWNS[0][0]; ok(cgate[2](),"the coast card never comes");
+  // the westerners who stay east: they settle, they sour the host counties, they vote there
+  GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=R.t0+6; GAME.lastDilemmaResult=null; GAME.splashNext=null;
+  R.homes=R.bridges=R.hospitals=30; R.eastN=30000; R.eastStay=0; R.voteRule="file";
+  var ja=countyGrudge("Jefferson"), al0=GAME.grudges.filter(function(g){ return g.target==="i_ruralAlienation"; }).reduce(function(s,g){ return s+g.value; },0), es0=rbEastNow(R);
+  rbEastSettle(6);
+  var al1=GAME.grudges.filter(function(g){ return g.target==="i_ruralAlienation"; }).reduce(function(s,g){ return s+g.value; },0);
+  ok(R.eastStay>0&&near(R.eastStay,Math.round(es0*RB_EAST_SETTLE/100)*100,1)&&R.eastN<30000&&countyGrudge("Jefferson")<ja&&al1>al0,"the displaced east do not settle, or the host counties do not mind: "+[R.eastStay,es0,R.eastN,countyGrudge("Jefferson")-ja,al1-al0].join(" "));
+  var es1=R.eastStay; rbEastSettle(1); ok(R.eastStay===es1,"the displaced settle east in the first quarters");
+  R.eastStay=RB_EAST_MILES[0]-100; R.eastN=40000; rbEastSettle(7);
+  var nsp=[GAME.lastDilemmaResult].concat(GAME.splashNext||[]).filter(function(s){ return s&&s.title==="The Westerners Who Stayed"; });
+  ok(nsp.length===1&&/vote where they live/.test(nsp[0].desc),"the westerners who stayed have no splash");
+  GAME.lastDilemmaResult=null; GAME.splashNext=null;
+  // they vote where they live under any rule
+  R.eastN=0; R.eastStay=0; var EN0=rbElectorate(); R.eastStay=20000; var EN1=rbElectorate();
+  ok(EN1.stay===20000&&EN1.east===20000&&EN1.cty.Deschutes.inflow>0&&EN1.cty.Deschutes.prog>EN0.cty.Deschutes.prog,"the westerners settled east do not vote there: "+JSON.stringify(EN1.cty.Deschutes));
+  ok(/settled east of the Cascades for good/.test(rbElectorateText(false)),"the electorate does not mention the westerners settled east");
+  // the newcomers card
+  var nt=DILEMMAS.rbNewcomers.text(); ok(/20,000 of the displaced have settled east/.test(nt)&&!/NaN|undefined/.test(nt),"the newcomers card reads badly");
+  var jb=countyGrudge("Crook"); R.eastX=1; DILEMMAS.rbNewcomers.options[0].apply(); ok(near(R.eastX,1.33)&&countyGrudge("Crook")>jb,"paying for the newcomers does not please the host counties");
+  R.eastX=1; DILEMMAS.rbNewcomers.options[1].apply(); ok(R.eastStay===13400&&near(R.eastX,0.5),"moving the newcomers back west does not move them");
+  var ngate=RB_CARDS.find(function(c){ return c[0]==="rbNewcomers"; }); R.eastStay=0; ok(ngate&&!ngate[2](),"the newcomers card comes before anyone settles east"); R.eastStay=RB_EAST_MILES[0]; ok(ngate[2](),"the newcomers card never comes");
+  GAME.grudges=JSON.parse(gKeep); GAME.structuralDebt=sdKeep; GAME.capital=capKeep; shut();
   GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=tn;
   // the Rebuild Oregon Tax Credit: homes faster, fewer owners leave
   ok(CATALOG.rebuildCredit&&CATALOG.rebuildCredit.scen==="bigOne"&&new RegExp(Math.round(RB_CREDIT_X*100)+"% faster").test(CATALOG.rebuildCredit.desc)&&new RegExp(Math.round(RB_CREDIT_STAY*100)+"% fewer").test(CATALOG.rebuildCredit.desc),"the tax credit is not on offer or its page does not match what it does");
