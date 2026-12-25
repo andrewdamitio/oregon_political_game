@@ -130,6 +130,10 @@ const CASES=[
     const t=result((await chrome(b+"/"+build("timing.js","timing.html")+"?seed=MVY8TEST",{budget:30000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/timing checks.*/)||["no result"])[0]}; }},
+  {name:"events", about:"random events: one of those that came up starts, at random, the one-off events come once a game, repeatable ones rest between repeats, and Administrative Overhead opens with room above it", run:async b=>{
+    const t=result((await chrome(b+"/"+build("events.js","events.html")+"?seed=MVY8TEST",{budget:30000})).out)||"";
+    const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
+    return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/event checks.*/)||["no result"])[0]}; }},
   {name:"vote-screens", about:"vote screens describe the law, the change and every stage", run:async b=>{
     const t=result((await chrome(b+"/"+build("vote-screens.js","vote.html"),{budget:30000})).out)||"";
     return {ok:/note mismatches: none/.test(t)&&/errors: \[\]/.test(t), detail:(t.match(/staged laws.*/)||["no result"])[0]}; }},

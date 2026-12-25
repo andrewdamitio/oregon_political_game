@@ -35,24 +35,28 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var O=INDICATORS.adminOverhead, set=function(x){ O.value=x; adminStageTick("ease"); for(var s in SITUATIONS)if(s==="adminStrain"){ var a=!!GAME.activeSituations[s]; if(!a&&SITUATIONS[s].trigger())startSituation(s); else if(a&&SITUATIONS[s].clear())endSituation(s); } adminStageTick("worsen"); };
   GAME.turn=3; delete GAME.activeSituations.adminStrain; GAME.adminSevere=false; GAME.capital=50;
   ok(!SITUATIONS.adminCrisis,"Administrative Overload is still its own crisis");
-  set(90); ok(GAME.activeSituations.adminStrain&&!GAME.adminSevere&&SITUATIONS.adminStrain.name==="Administrative Strain"&&!SITUATIONS.adminStrain.capitalDrain,"90 is not plain Strain");
+  set(70); ok(GAME.activeSituations.adminStrain&&!GAME.adminSevere&&SITUATIONS.adminStrain.name==="Administrative Strain"&&!SITUATIONS.adminStrain.capitalDrain,"70 is not plain Strain");
   ok(near(sitGroupMood("adminStrain","businessClass"),-4-0.6*SIMULANTS.businessClass.ideology.govSize),"Strain's effect on business changed: "+sitGroupMood("adminStrain","businessClass"));
-  go("detail","s_adminStrain"); ok(/Past 95 this becomes Administrative Overload/.test(txt()),"Strain's page does not warn of Overload");
-  pushHistory(); set(102); ok(GAME.adminSevere&&SITUATIONS.adminStrain.name==="Administrative Overload"&&SITUATIONS.adminStrain.capitalDrain===-1,"102 is not Overload");
+  go("detail","s_adminStrain"); ok(/Past 75 this becomes Administrative Overload/.test(txt()),"Strain's page does not warn of Overload");
+  pushHistory(); set(82); ok(GAME.adminSevere&&SITUATIONS.adminStrain.name==="Administrative Overload"&&SITUATIONS.adminStrain.capitalDrain===-1,"82 is not Overload");
   var b1=SIMULANTS.businessClass.ideology; ok(near(sitGroupMood("adminStrain","businessClass"),-4-0.6*b1.govSize-11-1.5*b1.govSize-0.6*b1.economic),"Overload's full cost with business is not the two old ones together");
   ok(near(SITUATIONS.adminStrain.metricEffect.gdp,-0.2)&&near(SITUATIONS.adminStrain.indicatorEffect.businessClimate,-9),"Overload's drag at its worst changed");
   ok(!Object.keys(GAME.blocWhy.businessClass).some(function(k){ return /Administrative Strain$/.test(k); }),"last quarter's reasons keep the old name");
   go("detail","s_adminStrain"); ok(/Administrative Overload/.test(txt())&&/eases back to Administrative Strain/.test(txt())&&!/undefined|NaN/.test(txt()),"Overload's page is incomplete");
   go("board"); ok((txt().match(/Administrative (Strain|Overload)/g)||[]).length>0&&!/Administrative Strain/.test(txt()),"the board shows both stages");
-  set(92); ok(GAME.adminSevere,"Overload ends above 88"); var c0=GAME.capital; set(87); ok(!GAME.adminSevere&&GAME.activeSituations.adminStrain&&GAME.capital===c0+2,"87 does not ease back to Strain");
-  set(99); set(80); ok(!GAME.adminSevere&&!GAME.activeSituations.adminStrain,"80 does not end it");
+  set(72); ok(GAME.adminSevere,"Overload ends above 68"); var c0=GAME.capital; set(67); ok(!GAME.adminSevere&&GAME.activeSituations.adminStrain&&GAME.capital===c0+2,"67 does not ease back to Strain");
+  set(79); set(60); ok(!GAME.adminSevere&&!GAME.activeSituations.adminStrain,"60 does not end it");
 
   // --- a save from before 12.5
-  set(90); saveGame(); var sv=JSON.parse(localStorage.getItem("sc_save")); delete sv.game.adminSevere; sv.game.activeSituations.adminCrisis=true; sv.game.situationAge.adminCrisis=2;
+  set(70); saveGame(); var sv=JSON.parse(localStorage.getItem("sc_save")); delete sv.game.adminSevere; sv.game.activeSituations.adminCrisis=true; sv.game.situationAge.adminCrisis=2;
   var lab=ico(POLICIES.universities.icon)+" "+POLICIES.universities.name; sv.game.blocWhy={collegeEducated:{"x Expectations of colleges, student aid and forestry":-9}}; sv.game.blocWhy.collegeEducated[lab]=8;
   resumeSave(sv); ok(GAME.adminSevere&&GAME.activeSituations.adminStrain&&!GAME.activeSituations.adminCrisis,"an older save loses Administrative Overload");
   var W=GAME.blocWhy.collegeEducated; ok(Object.keys(W).length===1&&near(W[POLICIES.universities.name],8-want),"an older save's reasons are not converted: "+JSON.stringify(W));
   openDetail("s_adminCrisis"); ok(detailKey==="s_adminStrain","an old timeline link goes to "+detailKey);
+  // a save from before 15.3: Administrative Overhead moves down to the new scale, once
+  saveGame(); var so=JSON.parse(localStorage.getItem("sc_save")); delete so.game.ohScale; so.indicators.adminOverhead.v=91; so.indicators.adminOverhead.b=91; resumeSave(so);
+  ok(INDICATORS.adminOverhead.value===91-OH_SHIFT&&INDICATORS.adminOverhead.base0===91-OH_SHIFT&&GAME.ohScale===2,"an older save keeps the old overhead scale: "+INDICATORS.adminOverhead.value);
+  saveGame(); so=JSON.parse(localStorage.getItem("sc_save")); resumeSave(so); ok(INDICATORS.adminOverhead.value===91-OH_SHIFT,"a converted save is converted again");
 
   // --- surnames, over new legislatures and their challengers
   var share=function(list,why){ var c={}, top=0; list.forEach(function(x){ var l=x.slice(x.indexOf(" ")+1); c[l]=(c[l]||0)+1; top=Math.max(top,c[l]); }); ok(list.length>50&&top<=2&&new Set(list).size===list.length,why+": "+list.length+" members, "+top+" share a surname"); };

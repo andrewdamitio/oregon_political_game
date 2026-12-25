@@ -3915,6 +3915,10 @@ function applySave(sv){
     if(sv.landuse!=null)LANDUSE.index=sv.landuse;
     for(const k in sv.metrics){ const m=METRICS[k]; if(!m)continue; const s=sv.metrics[k]; m.value=s.v; m.calib=s.c; if(s.eq!=null)m.eq=s.eq; }
     for(const id in sv.indicators){ const x=INDICATORS[id]; if(!x)continue; x.value=sv.indicators[id].v; x.base0=sv.indicators[id].b; }
+    // Administrative Overhead moved down OH_SHIFT points in 15.3
+    if(!sv.game.ohScale){ const O=INDICATORS.adminOverhead; O.value=Math.max(0,O.value-OH_SHIFT); if(O.base0!=null)O.base0-=OH_SHIFT;
+      for(const h of ((GAME.history||{}).i_adminOverhead||[]))h.value=Math.max(0,h.value-OH_SHIFT); }
+    GAME.ohScale=2;
     for(const id in sv.agencies){ const a=AGENCIES[id]; if(!a)continue; const s=sv.agencies[id]; a.funding=s.f; a.logging=s.l; a.fundingBase=s.fb; }
     for(const id in sv.sims){ const s=SIMULANTS[id]; if(!s)continue; const x=sv.sims[id]; s.approval=x.a; s.calib=x.c; s.size=x.s; s.cynicism=x.cy; s.complacency=x.cp||0; }
     // the world was built under whichever scenario was last chosen: settle this save's laws
@@ -4271,6 +4275,15 @@ const METRICS={
 /* How far the federal harvest moves the logging rate's target at its limit
    (fedHarvest at +1 or -1). It sits near 0 most of the time. */
 const FED_HARVEST_PTS=20;
+/* ADMINISTRATIVE OVERHEAD'S SCALE. It used to open at 91 and sit pinned at
+   100 within two years, where its target (which runs to 180) kept moving with
+   nothing on the gauge to show it. Since 15.3 the whole scale sits 20 lower:
+   the floor, every threshold and every goal moved together, so the game plays
+   the same below the old 100 and the gauge has room above it. Strain starts
+   past OH_STRAIN and ends under OH_CLEAR; Overload starts past
+   ADMIN_SEVERE_AT and eases under ADMIN_EASE_AT; the strain is at its worst
+   at OH_PEAK. OH_SHIFT converts a save from before. */
+const OH_SHIFT=20, OH_FLOOR=42, OH_STRAIN=65, OH_CLEAR=62, OH_PEAK=80, ADMIN_SEVERE_AT=75, ADMIN_EASE_AT=68;
 const INDICATORS={
   downtown:{name:"Downtown Perception", icon:"city", value:30,
     desc:"How safe, clean, and vibrant Oregon's downtown cores (esp. Portland) are perceived to be. Battered by homelessness, crime, and addiction; lifted as those recover.",
@@ -4807,8 +4820,8 @@ const INDICATORS={
       {name:ico(METRICS.homelessness.icon)+" Homelessness",v:-(METRICS.homelessness.value-50)*0.08,link:"m_homelessness"},
     ],
     feedback:{health:0.025, violentCrime:-0.018, propertyCrime:-0.012, homelessness:-0.015}},
-  adminOverhead:{name:"Administrative Overhead", icon:"folder", value:87,
-    desc:"Every dollar of active program spending directly raises this gauge: each $1B/yr of policy cost adds 5 points. Large programs dominate; the breakdown below shows which of your programs contribute most. Agencies count too, but only for funding you dial above or below their inherited default. The standing bureaucracy itself is priced into the base floor below; ramping an agency's budget up is what adds new coordination burden. Two levers bring it down: State Capacity (every point subtracts 0.8) and the Government Operations policy (direct −8 reduction plus long-run Digitization gains).\n\nAt 85 or below: all programs run at full strength. Above 85, Administrative Strain activates and, scaling toward overhead ~100: policy effectiveness on the statistics erodes up to −15%, voters give up to that much less approval for the programs you fund, and every program area's cost inflates up to ~+18%. Above 95, Strain becomes Administrative Overload, which adds GDP damage and −1 capital a quarter until overhead falls below 88. A one-off operational shock (e.g. a ransomware rebuild) piles an extra acute penalty on for a few quarters.",
+  adminOverhead:{name:"Administrative Overhead", icon:"folder", value:67,
+    get desc(){ return "Every dollar of active program spending directly raises this gauge: each $1B/yr of policy cost adds 5 points. Large programs dominate; the breakdown below shows which of your programs contribute most. Agencies count too, but only for funding you dial above or below their inherited default. The standing bureaucracy itself is priced into the base floor below; ramping an agency's budget up is what adds new coordination burden. Two levers bring it down: State Capacity (every point subtracts 0.8) and the Government Operations policy (direct −8 reduction plus long-run Digitization gains).\n\nAt "+OH_STRAIN+" or below: all programs run at full strength. Above "+OH_STRAIN+", Administrative Strain activates and, scaling toward overhead ~"+OH_PEAK+": policy effectiveness on the statistics erodes up to −15%, voters give up to that much less approval for the programs you fund, and every program area's cost inflates up to ~+18%. Above "+ADMIN_SEVERE_AT+", Strain becomes Administrative Overload, which adds GDP damage and −1 capital a quarter until overhead falls below "+ADMIN_EASE_AT+". A one-off operational shock (e.g. a ransomware rebuild) piles an extra acute penalty on for a few quarters."; },
     derive:()=>{
       let policySpend=0;
       const eff=govOpsEffMult();
@@ -4827,7 +4840,7 @@ const INDICATORS={
       const deregAdj=indPolicyBoost("adminOverhead");
       const sitAdj=sitIndicatorPush("adminOverhead");
       const mhStrain=Math.max(0,(50-(INDICATORS.mentalHealth?.value??45))*0.20);
-      return Math.round(clamp(62+(policySpend+agencyDev)*5-INDICATORS.digitization.value*0.8+deregAdj+sitAdj+mhStrain+apptOverhead(),0,180));
+      return Math.round(clamp(OH_FLOOR+(policySpend+agencyDev)*5-INDICATORS.digitization.value*0.8+deregAdj+sitAdj+mhStrain+apptOverhead(),0,160));
     },
     drivers:()=>{
       const govEff=govOpsEffMult();
@@ -4856,7 +4869,7 @@ const INDICATORS={
       const sitAdj=Math.round(sitIndicatorPush("adminOverhead"));
       const mhStrain=Math.round(Math.max(0,(50-(INDICATORS.mentalHealth?.value??45))*0.20));
       return [
-        {name:"⊕ Base administrative floor", v:62, base:true},
+        {name:"⊕ Base administrative floor", v:OH_FLOOR, base:true},
         ...policyItems,
         ...(otherCt>0?[{name:"⊕ "+otherCt+" smaller programs", v:Math.round(otherPts)}]:[]),
         ...agencyItems,
@@ -5043,14 +5056,14 @@ function capacityEffectHTML(){
 function efficacy(){
   return clamp(0.7 + (INDICATORS.digitization.value/100)*0.5, 0.6, 1.2);
 }
-/* ADMINISTRATIVE OVERHEAD PENALTY: when the apparatus is strained (adminOverhead > 85),
-   all program metric effects are reduced proportionally — up to 15% at 100 (critical).
+/* ADMINISTRATIVE OVERHEAD PENALTY: when the apparatus is strained (adminOverhead > OH_STRAIN),
+   all program metric effects are reduced proportionally — up to 15% at OH_PEAK (critical).
    Revenue policies (revenueFull) and capacity investments (noOverhead) are exempt.
    Reads the previous tick's indicator value. */
 function govOverheadMult(){
-  const ov=INDICATORS.adminOverhead?.value??80;
-  if(ov<=85)return 1.0;
-  return Math.max(0.85,1-(ov-85)*0.01);
+  const ov=INDICATORS.adminOverhead?.value??60;
+  if(ov<=OH_STRAIN)return 1.0;
+  return Math.max(0.85,1-(ov-OH_STRAIN)*0.01);
 }
 /* SERVICE STRAIN — how badly a strained apparatus degrades delivery. Combines
    the standing Administrative Overhead penalty with any acute operational
@@ -5059,9 +5072,9 @@ function govOverheadMult(){
    CREDIT voters give for it, and drives a matching cost inflation across every
    program area in spendingByArea. */
 function serviceStrainMult(){
-  const ov=INDICATORS.adminOverhead?.value??80;
+  const ov=INDICATORS.adminOverhead?.value??60;
   let m=1.0;
-  if(ov>85)m-=Math.min((ov-85)*0.01,0.15);       // same curve the overhead penalty always used
+  if(ov>OH_STRAIN)m-=Math.min((ov-OH_STRAIN)*0.01,0.15);       // same curve the overhead penalty always used
   if((GAME.serviceDisrupt||0)>0)m-=0.10;         // acute disruption on top
   return clamp(m,0.72,1.0);
 }
@@ -14592,7 +14605,7 @@ const SITUATIONS={
     groupMood:{}},
   federalWindfall:{name:"Federal Infrastructure Windfall", kind:"good", category:"event",
     desc:"A wave of federal grants flows to Oregon for transit, broadband, and water.",
-    metricEffect:{gdp:0.3,environment:1}, moodMag:2, minTurns:2,
+    metricEffect:{gdp:0.3,environment:1}, moodMag:2, cooldown:8, minTurns:2,
     onTrigger:{capital:4, metrics:{gdp:0.5}}, mandateShock:6,
     groupMood:{publicUnions:6,blueCollar:5,poor:4,liberal:2}},
   techBoom:{name:"Tech & Semiconductor Boom", kind:"good", category:"condition",
@@ -14716,7 +14729,7 @@ const SITUATIONS={
     groupMood:{rural:-7,timber:-6,liberal:-2}},
   scandal:{name:"Governor's Office Scandal", kind:"bad", category:"event", onStart:()=>scandalSeverity(),
     desc:"An ethics scandal involving the governor's office dominates the press — your authority in Salem takes a real hit.",
-    metricEffect:{}, moodMag:4, minTurns:2, onTrigger:{capital:-6}, mandateShock:-14,
+    metricEffect:{}, moodMag:4, cooldown:8, minTurns:2, onTrigger:{capital:-6}, mandateShock:-14,
     groupMood:{moderate:-3,liberal:-2,conservative:-2}},
   // THE BIG ONE. It gets its own full-screen page (showQuakeScreen), and the
   // numbers below are what that page tells the player has happened: tens of
@@ -14759,7 +14772,7 @@ const SITUATIONS={
     groupMood:{rural:-9,timber:-8,liberal:-3}},
   measlesOutbreak:{name:"Measles Outbreak", kind:"bad", category:"event",
     desc:"A measles outbreak spreads through under-vaccinated schools (echoing the 2019 Clark County outbreak, 65+ cases). Oregon's nonmedical exemption rate is among the nation's highest.",
-    metricEffect:{health:-2.5}, moodMag:1, minTurns:1, onTrigger:{capital:-3},
+    metricEffect:{health:-2.5}, moodMag:1, cooldown:6, minTurns:1, onTrigger:{capital:-3},
     // parents remember an outbreak in their children's schools well after it ends
     moodFade:0.65,
     groupMood:{suburban:-5,blueCollar:-3,parents:-5}},
@@ -14962,7 +14975,7 @@ const SITUATIONS={
     groupMood:{timber:-8, rural:-6, conservative:-4, blueCollar:-3, motorists:-3, moderate:-3, liberal:2, urban:2}},
   oilShock:{name:"Oil Price Shock", kind:"bad", category:"event",
     desc:"Global crude prices spike — every gas station marquee in Oregon becomes a referendum on your administration.",
-    metricEffect:{gasPrice:0.25,gdp:-0.15,inequality:0.4}, moodMag:1, minTurns:2,
+    metricEffect:{gasPrice:0.25,gdp:-0.15,inequality:0.4}, moodMag:1, cooldown:8, minTurns:2,
     groupMood:{rural:-6,blueCollar:-6,timber:-5,suburban:-3,motorists:-7}},
   /* ---- WASHINGTON'S TIMBER DECISIONS. The federal harvest drifts on its
      own; these are the big moves, decided in Washington or a federal court,
@@ -15118,7 +15131,7 @@ const SITUATIONS={
     // A heat dome is weather. It docks statistics, not constituencies: this
     // used to take six points off the poor and four off blue-collar voters
     // for something no governor causes and none can prevent.
-    metricEffect:{health:-3, gdp:-0.18, electricRate:0.5}, moodMag:0, minTurns:1,
+    metricEffect:{health:-3, gdp:-0.18, electricRate:0.5}, moodMag:0, cooldown:3, minTurns:1,
     indicatorEffect:{tourism:-8, infraStrain:6},
     // the summer bookings and the buckled roads take a while to come back
     fadeOut:0.6,
@@ -15131,8 +15144,8 @@ const SITUATIONS={
     // the gate for the next attack is Digitization under 55, so the old -14
     // meant every ransomware quarter bought the next one. (There were also two
     // indicatorEffect keys here; the second silently replaced the first.)
-    // +14, not +22: from the opening overhead of 91 the old spike alone crossed
-    // 100, and the crisis, exodus and fiscal cascade behind it ended most runs
+    // +14, not +22: from the opening overhead (then 91, now 71) the old spike
+    // alone crossed the top of the scale, and the cascade behind it ended most runs
     indicatorEffect:{businessClimate:-4,adminOverhead:14},
     groupMood:{publicUnions:-4,poor:-6,moderate:-4,blueCollar:-2}},
   bedOvercrowding:{name:"Psychiatric System Overcrowding", kind:"bad", category:"condition",
@@ -15155,7 +15168,7 @@ const SITUATIONS={
     clear:()=>commitEase()<=(METRICS.psychBeds.value/100)*1.1+BED_CLEAR_GAP},
   unemploymentSystemFailure:{name:"Unemployment System Meltdown", kind:"bad", category:"event", noChoice:true,
     desc:"Just as a downturn hits, Oregon's decades-old unemployment-insurance mainframe buckles under the claim surge — exactly as it did in 2020. Benefits stall for weeks, the press is brutal, and there is nothing to decide: you simply wear it. The lesson is that the time to modernize was years ago. A Government Operations budget funded past 75% blocks this outright, without waiting for Digitization's own slower build.",
-    metricEffect:{}, moodMag:3, minTurns:2, onTrigger:{capital:-7,metrics:{disposableIncome:-3}},
+    metricEffect:{}, moodMag:3, cooldown:8, minTurns:2, onTrigger:{capital:-7,metrics:{disposableIncome:-3}},
     indicatorEffect:{businessClimate:-3},
     groupMood:{blueCollar:-9,poor:-9,publicUnions:-5,suburban:-4}},
   // A queue grows when work arrives faster than the office can clear it, so
@@ -15308,11 +15321,12 @@ const SITUATIONS={
     indicatorEffect:{businessClimate:5},
     moodMag:1,
     groupMood:{businessClass:5,liberal:3,collegeEducated:5,urban:3}},
-  /* ONE CRISIS, TWO STAGES. Strain starts past 85; past 95 it becomes Overload
-     (GAME.adminSevere), which adds a capital drain, a drag on growth and jobs
-     and more anger, and falls back to Strain under 88. adminStageTick moves it
-     between the two; the getters below read the stage it is in. Overload's own
-     part grows with how far past 88 the gauge is (adminOver). */
+  /* ONE CRISIS, TWO STAGES. Strain starts past OH_STRAIN; past ADMIN_SEVERE_AT
+     it becomes Overload (GAME.adminSevere), which adds a capital drain, a drag
+     on growth and jobs and more anger, and falls back to Strain under
+     ADMIN_EASE_AT. adminStageTick moves it between the two; the getters below
+     read the stage it is in. Overload's own part grows with how far past
+     ADMIN_EASE_AT the gauge is (adminOver). */
   adminStrain:{kind:"bad", category:"condition",
     get name(){ return GAME.adminSevere?"Administrative Overload":"Administrative Strain"; },
     get card(){ return GAME.adminSevere
@@ -15321,13 +15335,13 @@ const SITUATIONS={
     get desc(){ return GAME.adminSevere
       ?"Inter-agency coordination has collapsed. DEQ's permit backlog has stopped construction, enrollment failures are spreading through ODHS, and employers deciding where to expand have noticed."
       :"The machinery of government is buckling. Permits sit, contracts overrun, agencies duplicate each other's work, and every program costs more to deliver less, because the people who make it run are drowning in coordination."; },
-    rules:"Starts when Administrative Overhead passes 85, and grows with how far over it is, peaking around 100.\n\n1. Delivery weakens. Every active policy except revenue and Government Operations moves the statistics up to ~15% less.\n2. Credit dries up. Voters give you less approval for the programs you fund.\n3. Costs rise. Every program area's budget grows up to ~18%.\n\nPast 95 it becomes Administrative Overload, which also costs 1 capital a quarter and drags on GDP and jobs until overhead falls below 88.\n\nRaise the Government Operations & Workforce budget, which builds State Capacity and is what actually lowers overhead. Business Deregulation or Civil Service Merit Exams cut red tape directly, or trim lower-priority spending; large programs like the State School Fund add the most.",
+    get rules(){ return "Starts when Administrative Overhead passes "+OH_STRAIN+", and grows with how far over it is, peaking around "+OH_PEAK+".\n\n1. Delivery weakens. Every active policy except revenue and Government Operations moves the statistics up to ~15% less.\n2. Credit dries up. Voters give you less approval for the programs you fund.\n3. Costs rise. Every program area's budget grows up to ~18%.\n\nPast "+ADMIN_SEVERE_AT+" it becomes Administrative Overload, which also costs 1 capital a quarter and drags on GDP and jobs until overhead falls below "+ADMIN_EASE_AT+".\n\nRaise the Government Operations & Workforce budget, which builds State Capacity and is what actually lowers overhead. Business Deregulation or Civil Service Merit Exams cut red tape directly, or trim lower-priority spending; large programs like the State School Fund add the most."; },
     feeds:()=>({note:GAME.adminSevere
-      ?"This is the worse stage of Administrative Strain, and it costs 1 political capital a quarter. Below 88 that cost and the drag on growth and jobs stop, and it eases back to Administrative Strain."
-      :"Past 95 this becomes Administrative Overload, which also costs 1 political capital a quarter and drags on growth and jobs."}),
-    trigger:()=>INDICATORS.adminOverhead.value>85,
-    clear:()=>INDICATORS.adminOverhead.value<82, onClear:{capital:1},
-    watch:{indicator:"adminOverhead", startAt:85, clearAt:82, badHigh:true},   // starts at 85, which is what the trigger says
+      ?"This is the worse stage of Administrative Strain, and it costs 1 political capital a quarter. Below "+ADMIN_EASE_AT+" that cost and the drag on growth and jobs stop, and it eases back to Administrative Strain."
+      :"Past "+ADMIN_SEVERE_AT+" this becomes Administrative Overload, which also costs 1 political capital a quarter and drags on growth and jobs."}),
+    trigger:()=>INDICATORS.adminOverhead.value>OH_STRAIN,
+    clear:()=>INDICATORS.adminOverhead.value<OH_CLEAR, onClear:{capital:1},
+    watch:{indicator:"adminOverhead", startAt:OH_STRAIN, clearAt:OH_CLEAR, badHigh:true},   // starts where the trigger says
     get metricEffect(){ const o=adminOver(); return o?{gdp:-0.20*o, unemployment:0.25*o}:{}; },
     get indicatorEffect(){ const o=adminOver(); return o?{businessClimate:-9*o, inMigration:-6*o}:{}; },
     get capitalDrain(){ return GAME.adminSevere?-1:0; },
@@ -15338,7 +15352,7 @@ const SITUATIONS={
       return m; }},
   teacherStrike:{name:"Teacher Strike", kind:"bad", category:"event",
     desc:"Oregon teachers walk out over pay that's lagged inflation — echoing the 2023 Portland strike that kept 45,000 students out of class for three weeks. Schools close, parents scramble for childcare, and the walkout dominates local news. Disputes like this usually settle within weeks, but the political fallout lingers.",
-    metricEffect:{eduOutcomes:-2}, moodMag:2, minTurns:1,
+    metricEffect:{eduOutcomes:-2}, moodMag:2, cooldown:6, minTurns:1,
     onTrigger:{capital:-3, metrics:{eduOutcomes:-3}},
     // parents remember the weeks their children were out of school
     moodFade:0.6,
@@ -15347,7 +15361,7 @@ const SITUATIONS={
     card:"The grid ran out of room, and the utilities are shedding load in rotating outages across the Willamette Valley.",
     desc:"The grid ran out of room. A demand spike on a system already stretched by data-center load, an electrifying vehicle fleet and years of transmission that never got built \u2014 and the utilities are shedding load in rotating outages across the Willamette Valley. Traffic signals dark, cold-storage warehouses scrambling for generators, hospitals on backup, and a business-press narrative that Oregon courted the server farms and then couldn't keep the lights on. The lights come back within days. What voters remember is that they went out.",
     metricEffect:{gdp:-0.3, electricRate:1.2},
-    moodMag:3, minTurns:1, mandateShock:-5,
+    moodMag:3, cooldown:4, minTurns:1, mandateShock:-5,
     onTrigger:{capital:-5, metrics:{gdp:-0.6}},
     indicatorEffect:{businessClimate:-6, inMigration:-3, downtown:-3},
     // a grid that failed once is priced in by employers, and remembered at home
@@ -15374,7 +15388,7 @@ function eligibilityStrain(){
     {name:ico('handshake')+" Caseworkers (Human Services funded at "+Math.round(dhs*100)+"%)", v:(0.55-dhs)*24, link:"a_dhs"},
     {name:ico('folder')+" Government Operations budget ("+Math.round(ops*100)+"%)", v:(0.55-ops)*14, link:"p_govOps"},
     {name:ico(METRICS.unemployment.icon)+" Applications arriving (unemployment "+u.toFixed(1)+"%)", v:(u-4.5)*2.6, link:"m_unemployment"},
-    {name:ico(INDICATORS.adminOverhead.icon)+" Administrative Overhead ("+Math.round(oh)+")", v:Math.max(0,oh-80)*0.25, link:"i_adminOverhead"},
+    {name:ico(INDICATORS.adminOverhead.icon)+" Administrative Overhead ("+Math.round(oh)+")", v:Math.max(0,oh-(OH_STRAIN-5))*0.25, link:"i_adminOverhead"},
   ];
   if(GAME.activeSituations.cyberattack)parts.push({name:ico('warning')+" Cyberattack — the portals are down", v:9, link:"s_cyberattack"});
   let score=0; for(const p of parts)score+=p.v;
@@ -15705,7 +15719,7 @@ function _sitAge(sid){ return (GAME.situationAge&&GAME.situationAge[sid])||0; }
 const EVENT_POOL=[
   // the first floating array off Coos Bay — likelier once the clean-power mandate
   // is actually pushing, and once the state has the capacity to permit it
-  {id:"offshoreWind", prob:0.05, gate:()=>GAME.turn>10 && GAME.offshoreLeased && METRICS.electricRate.value>13.6
+  {id:"offshoreWind", prob:0.05, once:true, gate:()=>GAME.turn>10 && GAME.offshoreLeased && METRICS.electricRate.value>13.6
      && (POLICIES.renewablePortfolio?POLICIES.renewablePortfolio.tierIndex:0)>=3,
    why:()=>[[ fc("Past the first two and a half years", turnLabel(GAME.turn), GAME.turn>10),
               fc("You took the federal lease offer", GAME.offshoreLeased?"leases accepted":"never leased", !!GAME.offshoreLeased),
@@ -15733,7 +15747,7 @@ const EVENT_POOL=[
              {name:"Growth pressing on water and power ("+Math.round(gs*100)+"%) — a hot economy, heavy in-migration, thirsty fabs", x:1+gs*0.7, link:plink("dataCenterEnergy")}]; },
    hint:"Water rights reform cuts these odds directly; a Data-Center Energy Framework cuts the growth strain that raises them."},
   {id:"scandal", prob:0.035, gate:()=>true},
-  {id:"cascadiaQuake", prob:0.0023, gate:()=>true},
+  {id:"cascadiaQuake", prob:0.0023, once:true, gate:()=>true},
   {id:"heatDome", prob:0.07, gate:()=>true, seasonal:[2], seasonOnly:true,
    mult:()=>{ const gs=growthResourceStrain();
      return [{name:"Growth pressing on water and power ("+Math.round(gs*100)+"%) — more load, more people, less slack when it hits", x:1+gs*0.5, link:plink("dataCenterEnergy")}]; }},
@@ -15751,7 +15765,7 @@ const EVENT_POOL=[
   {id:"measlesOutbreak", prob:0.045, gate:()=>!POLICIES.vaccineMandate,
    why:()=>[[ fc("Nonmedical vaccine exemptions still allowed", POLICIES.vaccineMandate?"ended":"allowed", !POLICIES.vaccineMandate) ]],
    hint:"Ending nonmedical exemptions takes this off the board entirely."},
-  {id:"federalShock", prob:0.04, gate:()=>true},
+  {id:"federalShock", prob:0.04, once:true, gate:()=>true},
   {id:"cyberattack", prob:0.055, gate:()=>INDICATORS.digitization.value<55,
    why:()=>[[ fc("State Capacity below 55 — unpatched systems are the way in", _sn(INDICATORS.digitization.value), INDICATORS.digitization.value<55, "i_digitization") ]],
    hint:"Building Digitization past 55 closes the door. The Government Operations budget is the slow route; Digital Government Modernization is the direct one."},
@@ -15814,7 +15828,7 @@ const GAME={
   // the real 2025 numbers, which sit exactly on that line in both chambers.
   legis:{senate:18, house:36, favors:{}},   // sHeld / senateClass are filled in at the first legislative election
   senateClass:0, pendingFloor:null,
-  activeSituations:{}, situationAge:{}, eventCooldown:{}, log:[], prevMetrics:{}, lastBalance:0, gameOver:false, pending:null, pendingLog:null, fading:{}, effSm:{}, grudges:[], enactedAt:{}, lawLock:{}, pendingDilemma:null, pendingProposal:null, lastProposalTurn:-9, dilemmaCooldown:{}, dilemmaDone:{}, lastDilemmaTurn:-9, lastDilemmaResult:null, dilemmaCtx:{}, compassEvents:{ec:0,so:0}, floorFreeze:0, walkoutSide:null, walkoutCooldownUntil:0, walkoutIgnoredUntil:0, agendaBaseline:0, protestCrackdowns:0, protestIgnoredUntil:0, compassStart:{ec:0,so:0}, serviceDisrupt:0, elliottResolved:false,
+  activeSituations:{}, situationAge:{}, eventCooldown:{}, ohScale:2, log:[], prevMetrics:{}, lastBalance:0, gameOver:false, pending:null, pendingLog:null, fading:{}, effSm:{}, grudges:[], enactedAt:{}, lawLock:{}, pendingDilemma:null, pendingProposal:null, lastProposalTurn:-9, dilemmaCooldown:{}, dilemmaDone:{}, lastDilemmaTurn:-9, lastDilemmaResult:null, dilemmaCtx:{}, compassEvents:{ec:0,so:0}, floorFreeze:0, walkoutSide:null, walkoutCooldownUntil:0, walkoutIgnoredUntil:0, agendaBaseline:0, protestCrackdowns:0, protestIgnoredUntil:0, compassStart:{ec:0,so:0}, serviceDisrupt:0, elliottResolved:false,
   // ---- FISCAL MODEL (research: income-tax dependence + kicker + reserves) ----
   rainyDay:1.87,        // Rainy Day Fund ($B) — real 2023-25 end balance
   eduStability:1.0,     // Education Stability Fund ($B)
@@ -16981,8 +16995,7 @@ function fedTick(){
   fedHarvestTick();
 }
 /* How much of Overload's own part is in force: 0 outside that stage. */
-function adminOver(){ return GAME.adminSevere?clamp((INDICATORS.adminOverhead.value-88)/14,0.12,1):0; }
-const ADMIN_SEVERE_AT=95, ADMIN_EASE_AT=88;
+function adminOver(){ return GAME.adminSevere?clamp((INDICATORS.adminOverhead.value-ADMIN_EASE_AT)/14,0.12,1):0; }
 /* Moves Administrative Strain between its two stages. "ease" runs before the
    crises are checked and "worsen" after, so it can start and end in order. */
 function adminStageTick(step){
@@ -18247,6 +18260,7 @@ function startSituation(sid){
   if(sid==="cascadiaQuake"&&GAME.scenario==="bigOne"){ const C=creditState(); if(C.quakeRate==null)C.quakeRate=CREDIT_RATES[C.r]; }
   if(s)recordEvent(s.kind==="good"?"bright":"crisis", sid, sitTag(s)+" began: "+s.name, {link:"s_"+sid});
   GAME.activeSituations[sid]=true; GAME.situationAge[sid]=0; scenLawSitSync();
+  (GAME.eventSeen=GAME.eventSeen||{})[sid]=(GAME.eventSeen[sid]||0)+1;
   GAME.log.push((s.kind==="good"?ico('sparkle')+" ":ico('warning')+" ")+s.name+" began");
   if(typeof s.onStart==="function")try{ s.onStart(); }catch(e){}
   // events can shock your political mandate up or down (a scandal saps it,
@@ -18436,6 +18450,7 @@ function rollEvents(){
   for(const e of EVENT_POOL){
     if(GAME.activeSituations[e.id])continue;       // already active
     if(scenSitOff(e.id))continue;                  // left out of this scenario's Oregon
+    if(e.once&&(GAME.eventSeen||{})[e.id])continue; // it happens once a game
     if(GAME.turn < ((GAME.eventCooldown||{})[e.id]||0))continue;   // still cooling down from the last one
     if(e.gate&&!e.gate())continue;                 // condition not met
     // weather that only happens in one season does not happen in the others
@@ -18447,10 +18462,11 @@ function rollEvents(){
     p*=RUN_HISTORY.weight(e.id);                    // damp events seen in recent runs, favour fresh ones
     eligible.push({id:e.id,p});
   }
-  // roll each independently but cap at one new event/quarter for pacing
-  for(const e of eligible){
-    if(Math.random()<e.p){ RUN_HISTORY.note(e.id); startSituation(e.id); break; }
-  }
+  // Each rolls on its own odds, and at most one starts a quarter: one of
+  // those that came up, at random. (Taking the first in the list's order
+  // starved the events near its end, since the odds add up to about one.)
+  const hits=eligible.filter(e=>Math.random()<e.p);
+  if(hits.length){ const e=hits[Math.floor(Math.random()*hits.length)]; RUN_HISTORY.note(e.id); startSituation(e.id); }
 }
 function tickNationalMood(){
   // mean-reverting random walk toward 0. Swings can still be big, but the pull
@@ -19402,8 +19418,8 @@ function overallApproval(){
    Administrative Overhead, and it is worth a few per cent either way —
    enough to notice in a tight year, never enough to be a budget strategy. */
 function collectionFactor(){
-  const ov=INDICATORS.adminOverhead?INDICATORS.adminOverhead.value:85;
-  return +clamp(1+(85-ov)*0.0022, 0.94, 1.04).toFixed(4);
+  const ov=INDICATORS.adminOverhead?INDICATORS.adminOverhead.value:OH_STRAIN;
+  return +clamp(1+(OH_STRAIN-ov)*0.0022, 0.94, 1.04).toFixed(4);
 }
 /* How far short the inherited budget opens, $B a year. The authored budget
    opened about $2.1B short; this eases it slightly, not away. */
@@ -19799,7 +19815,7 @@ function spendingByArea(){
   // is contractual, so it's exempt).
   {
     const sm=serviceStrainMult();
-    if(sm<0.95){                                       // only real strain (overhead ~90+) inflates costs
+    if(sm<0.95){                                       // only real strain (overhead ~70+) inflates costs
       // up to +8% in full operational crisis, half as steep as it was: a +12% on
       // every programme turned one bad quarter into a $2.4B hole
       const inflate=1+Math.min((0.95-sm)*0.7,0.08);
@@ -21462,9 +21478,9 @@ const PROMISES={
   modernizeGov:{label:"Modernize state government", bloc:["collegeEducated","moderate","businessClass","urban"],
     criteria:[
       {label:"Digital government index ≥ 48", check:()=>INDICATORS.digitization.value>=48},
-      {label:"Administrative overhead down to ≤ 68", check:()=>INDICATORS.adminOverhead.value<=68}
+      {label:"Administrative overhead down to ≤ 48", check:()=>INDICATORS.adminOverhead.value<=48}
     ],
-    check:()=>INDICATORS.digitization.value>=48 && INDICATORS.adminOverhead.value<=68},
+    check:()=>INDICATORS.digitization.value>=48 && INDICATORS.adminOverhead.value<=48},
   wildfireReady:{label:"Fully fund wildfire response", bloc:["rural","homeowners","timber"],
     criteria:[
       {label:"Wildfire Resilience Fund ≥ 55%", check:()=>policyLevel(POLICIES.wildfireResilience||{})>=0.55},
@@ -21487,10 +21503,10 @@ const PROMISES={
     check:()=>!(POLICIES.kickerReform&&POLICIES.kickerReform.enacted) && METRICS.taxBurden.value<=52 && INDICATORS.taxGrievance.value<=40},
   leanerState:{label:"Shrink the state payroll", bloc:["conservative","libertarian","businessClass","moderate"],
     criteria:[
-      {label:"Administrative overhead down to ≤ 74", check:()=>INDICATORS.adminOverhead.value<=74},
-      {label:"Overhead ≤ 66 and the budget balanced", check:()=>INDICATORS.adminOverhead.value<=66 && budgetBalance().balance>=0}
+      {label:"Administrative overhead down to ≤ 54", check:()=>INDICATORS.adminOverhead.value<=54},
+      {label:"Overhead ≤ 46 and the budget balanced", check:()=>INDICATORS.adminOverhead.value<=46 && budgetBalance().balance>=0}
     ],
-    check:()=>INDICATORS.adminOverhead.value<=66 && budgetBalance().balance>=0},
+    check:()=>INDICATORS.adminOverhead.value<=46 && budgetBalance().balance>=0},
   cutRedTape:{label:"Cut the red tape strangling business", bloc:["businessClass","libertarian","blueCollar","rural"],
     criteria:[
       {label:"Business Climate index ≥ 50", check:()=>INDICATORS.businessClimate.value>=50},
@@ -26550,10 +26566,10 @@ const PR_DEMANDS={
      why:"We were elected by people who think both of you are unserious about money.",
      snap:()=>0,
      met:()=>(GAME.structuralDebt||0)<2.0},
-    {id:"overhead", label:"Administrative overhead under 90",
+    {id:"overhead", label:"Administrative overhead under 70",
      why:"A government that cannot process a form is not entitled to a bigger one.",
      snap:()=>0,
-     met:()=>INDICATORS.adminOverhead.value<90},
+     met:()=>INDICATORS.adminOverhead.value<70},
     {id:"biz", label:"Do not wreck the business climate",
      why:"Whatever you two are arguing about, somebody has to employ people.",
      snap:()=>INDICATORS.businessClimate.value,
@@ -26580,10 +26596,10 @@ const PR_DEMANDS={
      why:"We did not join a government to hold the line. Hold it and we leave.",
      snap:()=>METRICS.taxBurden.value,
      met:v=>METRICS.taxBurden.value<=v-1.5},
-    {id:"overhead", label:"Administrative overhead under 88",
+    {id:"overhead", label:"Administrative overhead under 68",
      why:"Every point of it is a person paid to stand between Oregonians and their own money.",
      snap:()=>0,
-     met:()=>INDICATORS.adminOverhead.value<88},
+     met:()=>INDICATORS.adminOverhead.value<68},
     {id:"noNew", label:"Not one new program",
      why:"Not a small one. Not a pilot. Not this term.",
      snap:()=>totalPolicySpend(),
@@ -30073,7 +30089,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="15.2";
+const GAME_VERSION="15.3";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -30180,6 +30196,7 @@ const VERSION_HISTORY=[
   ["15.0","December 24, 2026","After the Big One has nine more laws of its own: for the eastern host counties, the coast towns, older buildings, the growth boundaries, Main Street, the schools, the campuses, the courts and benefits offices, and no-bid rebuild contracts."],
   ["15.1","December 24, 2026","After the Big One, the state has to be reconnected first: until the bridges and roads are back, laws and agencies deliver only part of their effect and homes and hospitals rebuild slower. ODOT, transit and infrastructure dollars, temporary bridges and a rebuild gas tax all speed the bridges and roads."],
   ["15.2","December 25, 2026","After the Big One is better paced: its later laws go on the table when their problem appears, the emergency's own laws expire with it, news comes at most two screens a quarter, and the old crises held through the emergency return a year after it, one a quarter. During the emergency Washington pays 90% of the quake's costs and the state borrows at its rate from before the quake, and when it ends investment comes back for three years. Effect bars are sized by each statistic's range, so a small change draws a short bar."],
+  ["15.3","December 25, 2026","Random events are fairer: when more than one comes up in a quarter one of them starts at random, the federal tax-law shock and the megaquake come once a game, and oil shocks, scandals, outbreaks and strikes rest between repeats. Administrative Overhead sits 20 points lower, with every threshold moved with it, so it no longer sits pinned at 100."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -36604,20 +36621,21 @@ function eventOddsHTML(sid){
   const totC=clamp(tot,0.4,1.6);
   const q=GAME.turn%4, inSeason=!!(e.seasonal&&e.seasonal.includes(q));
   const vw=RUN_HISTORY.weight(sid);
-  const cool=Math.max(0,((GAME.eventCooldown||{})[sid]||0)-GAME.turn);
-  const now=(open&&(!e.seasonOnly||inSeason))?e.prob*totC*(inSeason?1.8:1)*vw:0;
+  const cool=Math.max(0,((GAME.eventCooldown||{})[sid]||0)-GAME.turn), spent=!!(e.once&&(GAME.eventSeen||{})[sid]);
+  const now=(open&&!spent&&(!e.seasonOnly||inSeason))?e.prob*totC*(inSeason?1.8:1)*vw:0;
   const moved=ms.some(m=>Math.abs(m.x-1)>0.005);
   const row=(k,v)=>`<div class="eod-row"><span class="eod-k">${k}</span><span class="eod-v">${v}</span></div>`;
   // the headline: the chance this quarter, and in a line what drives it
   const offSeason=open&&e.seasonOnly&&!inSeason, inSea=e.prob*totC*1.8*vw;
-  const lead=!open?"It cannot happen right now: the conditions below do not hold."
+  const lead=spent?"It happens once a game, and it has happened in this one."
+    :!open?"It cannot happen right now: the conditions below do not hold."
     :offSeason?`Out of season. It can only start in ${_seasonTxt(e.seasonal)}, when the odds would be about ${_oddsPct(inSea)} a quarter.`
     :e.why?"It needs the conditions below, and the odds move with what is on the board."
     :moved?"The odds move with what is on the board, as the bars below show."
     :"Nothing on the board changes these odds. It comes from weather, Washington or luck.";
   let h=`<div class="ebgroup-label">${active?"Why it happened, and the odds of another":"The odds of it"}</div><div class="ebgroup eod">`;
   h+=`<div class="eod-top"><div class="eod-big"><b>${now>0?_oddsPct(now):"0%"}</b><span>a quarter, right now</span></div>`
-    +`<div class="eod-lead">${lead}${cool?` It cannot start again for ${cool} more quarter${cool===1?"":"s"}.`:""}</div></div>`;
+    +`<div class="eod-lead">${lead}${cool&&!spent?` It cannot start again for ${cool} more quarter${cool===1?"":"s"}.`:""}</div></div>`;
   if(e.why){
     let rs=[]; try{ rs=e.why()||[]; }catch(err){ rs=[]; }
     if(rs.length)h+=`<div class="eod-h">${rs.length>1?"It can only happen while one of these routes holds":"It can only happen while all of these hold"}</div>`;
@@ -36640,10 +36658,10 @@ function eventOddsHTML(sid){
   else if(ms.length&&moved)h+=row("Factors together","\u00d7"+totC.toFixed(2));
   if(e.seasonal)h+=row("Season",e.seasonOnly?"Only in "+_seasonTxt(e.seasonal)+", at \u00d71.8":"\u00d71.8 in "+_seasonTxt(e.seasonal)+(inSeason?", as now":""));
   if(Math.abs(vw-1)>0.01)h+=row("Variety","\u00d7"+vw.toFixed(2)+(vw>1?", not seen in your recent games":", seen in your recent games"));
-  if(s)h+=row("Once it starts","Lasts "+eventLength(s)+" quarter"+(eventLength(s)===1?"":"s")+(s.cooldown?", then cannot return for "+s.cooldown:""));
+  if(s)h+=row("Once it starts","Lasts "+eventLength(s)+" quarter"+(eventLength(s)===1?"":"s")+(e.once?", and it happens once a game":s.cooldown?", then cannot return for "+s.cooldown+" quarters":""));
   h+=`</div>`;
   if(e.hint)h+=`<div class="fnote eod-hint">${e.hint}</div>`;
-  h+=`<div class="eod-foot">At most one new event starts in any quarter.</div>`;
+  h+=`<div class="eod-foot">At most one new event starts in any quarter. If more than one comes up, one of them starts, at random.</div>`;
   return h+'</div>';
 }
 /* HOW FAR TO CLEARING, as bars, the way the Nonprofit Industrial Complex
@@ -41306,7 +41324,7 @@ function apptCompareHTML(id){
   const ovNow=Math.round(INDICATORS.adminOverhead.value);
   h+=`</tbody></table></div><div class="acmp-key"><b>Best in each row</b> is highlighted.${hv(" Hover a trait for the full description.","")}</div>`;
   // what the overhead row is actually spending
-  h+=`<div class="acmp-key" style="margin-top:6px"><b>Admin overhead</b> adds to the Administrative Overhead gauge, now at <b>${ovNow}</b>. Above 85, every program costs more and delivers less, up to 18% dearer and 15% weaker; above 95 it also costs growth and 1 capital a quarter. ${ovNow>85?"It is past 85 now, so every point here counts.":"Lower is better."}</div>`;
+  h+=`<div class="acmp-key" style="margin-top:6px"><b>Admin overhead</b> adds to the Administrative Overhead gauge, now at <b>${ovNow}</b>. Above ${OH_STRAIN}, every program costs more and delivers less, up to 18% dearer and 15% weaker; above ${ADMIN_SEVERE_AT} it also costs growth and 1 capital a quarter. ${ovNow>OH_STRAIN?`It is past ${OH_STRAIN} now, so every point here counts.`:"Lower is better."}</div>`;
   return h;
 }
 /* What removing somebody would do to your legislators, for the panel. */
