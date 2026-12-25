@@ -126,6 +126,10 @@ const CASES=[
     const t=result((await chrome(b+"/"+build("rebuild.js","rebuild.html")+"?seed=MVY8TEST",{budget:30000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/rebuild checks.*/)||["no result"])[0]}; }},
+  {name:"timing", about:"After the Big One's timing: laws go on the table when their problem appears, the emergency's own laws expire with it, at most two news screens a quarter, the held crises come back a year after the emergency and one a quarter, the world is calibrated with the crises that return, and investment comes back after the emergency", run:async b=>{
+    const t=result((await chrome(b+"/"+build("timing.js","timing.html")+"?seed=MVY8TEST",{budget:30000})).out)||"";
+    const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
+    return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/timing checks.*/)||["no result"])[0]}; }},
   {name:"vote-screens", about:"vote screens describe the law, the change and every stage", run:async b=>{
     const t=result((await chrome(b+"/"+build("vote-screens.js","vote.html"),{budget:30000})).out)||"";
     return {ok:/note mismatches: none/.test(t)&&/errors: \[\]/.test(t), detail:(t.match(/staged laws.*/)||["no result"])[0]}; }},

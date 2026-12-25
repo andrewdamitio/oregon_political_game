@@ -259,7 +259,8 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   endSituation("recession");
   ok(!POLICIES.evictionMoratorium&&!POLICIES.uiExtension&&!CATALOG.evictionMoratorium&&POLICIES.workShare&&POLICIES.stateFurloughs&&GAME.log.some(function(l){ return /Eviction Moratorium expires now that the recession is over/.test(l); }),"the temporary laws do not expire with the recession");
   startSituation("recession"); ok(CATALOG.evictionMoratorium&&CATALOG.uiExtension,"a new recession does not offer the temporary laws again");
-  localStorage.setItem("sc_scenario","bigOne"); bootWorld("liberal"); ok(!SR.some(function(i){ return CATALOG[i]||POLICIES[i]; })&&CATALOG.tempHousing&&CATALOG.seismicCode&&!CATALOG.quakeRentFreeze,"the Big One has the wrong laws before the quake");
+  localStorage.setItem("sc_scenario","bigOne"); bootWorld("liberal"); ok(!SR.some(function(i){ return CATALOG[i]||POLICIES[i]; })&&!CATALOG.tempHousing&&!CATALOG.seismicCode&&!CATALOG.quakeRentFreeze,"the Big One has the wrong laws before the quake");
+  GAME.quakeTurn=GAME.turn; startSituation("cascadiaQuake"); ok(CATALOG.tempHousing&&CATALOG.seismicCode&&CATALOG.quakeRentFreeze&&!CATALOG.hostFund&&!CATALOG.retrofitProgram,"the quake does not put its laws on the table, or puts the later ones on too");
   localStorage.setItem("sc_scenario",""); bootWorld("liberal"); ok(!["quakeRentFreeze","tempHousing","seismicCode"].concat(SR).some(function(i){ return CATALOG[i]||POLICIES[i]; }),"a regular game has a scenario's laws");
   localStorage.removeItem("sc_scenario");
  }catch(e){ out.push("ERR "+e.message+" "+(e.stack||"").split("\n")[1]); bad++; }
