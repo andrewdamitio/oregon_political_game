@@ -159,7 +159,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // the disaster declaration comes the quarter after, and pays 55% of what the quake costs the budget
   ok(!GAME.activeSituations.fedDisasterAid&&!(revenueBySource().fedDisasterAid>0),"federal aid arrives with the quake");
   GAME.turn=1; rollScenarioBeats(); var aid=revenueBySource().fedDisasterAid, qc=quakeBudgetCost();
-  ok(GAME.activeSituations.fedDisasterAid&&qc>1&&near(aid,FED_AID_SHARE*qc*clamp(GAME.fedIndex,0.6,1.1)+RB_FED_SHARE*rbSpend())&&rbFedMatch()>0.5&&eventLength(SITUATIONS.fedDisasterAid)===9,"federal disaster aid does not follow the quake: aid "+aid+" of "+qc);
+  ok(GAME.activeSituations.fedDisasterAid&&qc>1&&near(aid,fedAidShare()*qc*clamp(GAME.fedIndex,0.6,1.1)+RB_FED_SHARE*rbSpend())&&rbFedMatch()>0.5&&eventLength(SITUATIONS.fedDisasterAid)===9,"federal disaster aid does not follow the quake: aid "+aid+" of "+qc);
   renderBudget(); ok(/Federal Disaster Aid/.test((document.querySelector(".budget-ledger")||{}).textContent||""),"the ledger does not show the disaster aid");
   // the quake gets cheaper as it is rebuilt, and the aid shrinks with it (After the Big One: as the rebuild climbs)
   var rb0=JSON.stringify(GAME.rebuild); GAME.rebuild.homes=GAME.rebuild.bridges=GAME.rebuild.hospitals=50; var qc8=quakeBudgetCost(), aid8=revenueBySource().fedDisasterAid-rbFedMatch(); GAME.rebuild=JSON.parse(rb0); aid-=rbFedMatch();

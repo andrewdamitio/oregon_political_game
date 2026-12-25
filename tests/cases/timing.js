@@ -92,9 +92,21 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.situationAge.rbRebound=RB.decays.half; ok(near(situationDecay("rbRebound"),0.5,0.01),"the rebound does not fade on its half-life: "+situationDecay("rbRebound"));
   GAME.situationAge.rbRebound=11; GAME.turn=10; rbTick(); ok(R.rebound===9,"the rebound starts twice");
   GAME.situationAge.rbRebound=12; tickSituations(); ok(!GAME.activeSituations.rbRebound,"the rebound does not end after three years");
+  // Washington pays the share Congress sets for the worst disasters, and the emergency borrows at the rate before the quake
+  GAME.activeSituations.cascadiaQuake=q; GAME.activeSituations.fedDisasterAid=true; GAME.fedIndex=1;
+  ok(fedAidShare()===FED_AID_BIG&&FED_AID_BIG>FED_AID_SHARE&&near(fedAidRevenue(),FED_AID_BIG*quakeBudgetCost()+rbFedMatch(),0.001),"Washington does not pay the Big One's share: "+[fedAidShare(),fedAidRevenue(),quakeBudgetCost()].join(" "));
+  ok(new RegExp(Math.round(FED_AID_BIG*100)+"% of what the quake costs").test(SITUATIONS.fedDisasterAid.desc)&&new RegExp(Math.round(FED_AID_BIG*100)+"%").test(fedAidSplash().desc),"the aid's page or notice gives the wrong share");
+  var C=creditState(); ok(C.quakeRate===CREDIT_RATES[CREDIT_START],"the rate before the quake is not kept: "+C.quakeRate);
+  var r0=C.r; C.r=CREDIT_LADDER.length-1; ok(creditNewRate()===C.quakeRate&&creditEmergencyRate()===C.quakeRate,"the emergency borrows at the downgraded rate: "+creditNewRate());
+  var d0=GAME.structuralDebt||0; C.lastDebt=d0; C.debtRate=C.quakeRate; GAME.structuralDebt=d0+10; creditTick(); ok(near(C.debtRate,C.quakeRate,0.0005),"the emergency's debt is priced at the downgraded rate: "+C.debtRate);
+  delete GAME.activeSituations.cascadiaQuake; ok(creditNewRate()===CREDIT_RATES[C.r],"the emergency's rate outlasts the emergency");
+  GAME.activeSituations.cascadiaQuake=q; C.r=r0; GAME.structuralDebt=d0; C.lastDebt=d0; delete GAME.activeSituations.fedDisasterAid;
+  // bars sized by each statistic's range: a small nudge draws a short bar
+  ok(fxShare([["adminOverhead","i",1]])===FX_FULL&&near(fxScale("adminOverhead","i",FX_FULL),12)&&near(fxScale("gdp","m",FX_FULL),0.96),"bars are not sized by the statistic's range");
+  ok(/width:4\.1\d*%/.test(effectBar("x",1,fxScale("adminOverhead","i",FX_FULL))),"a one-point nudge fills its bar: "+effectBar("x",1,fxScale("adminOverhead","i",FX_FULL)).match(/width:[^;]*/));
   // a regular game has none of it
   localStorage.setItem("sc_scenario",""); bootWorld("liberal");
-  ok(scenLawOpen("rightToReturn")&&!GAME.rebuild&&!SITUATIONS.rbRebound.trigger,"a regular game has the Big One's timing");
+  ok(scenLawOpen("rightToReturn")&&!GAME.rebuild&&!SITUATIONS.rbRebound.trigger&&fedAidShare()===FED_AID_SHARE&&creditEmergencyRate()==null,"a regular game has the Big One's timing");
   localStorage.removeItem("sc_scenario");
  }catch(e){ out.push("ERR "+e.message+" "+(e.stack||"").split("\n")[1]); bad++; }
  out.push("timing checks: "+n+", problems: "+bad);

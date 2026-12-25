@@ -4142,7 +4142,7 @@ const REVENUE={
   cannabisRev:{name:"Cannabis Tax", base:0.27, linkedPolicy:"cannabisTax", refLevel:0.5,
     note:"Measure 91 retail tax — funded Measure 110 treatment networks. Scales with both legalization tier and tax rate."},
   fedDisasterAid:{name:"Federal Disaster Aid", base:0, linkedPolicy:null, hideZero:true,
-    note:()=>"Washington's share of the Cascadia emergency: 55% of what the quake costs the budget"+(rbOn()?", and half of the rebuild line,":"")+" while the disaster declaration lasts."},
+    note:()=>"Washington's share of the Cascadia emergency: "+Math.round(fedAidShare()*100)+"% of what the quake costs the budget"+(rbOn()?", and half of the rebuild line,":"")+" while the disaster declaration lasts."},
   rebuildBonds:{name:"Recovery Bond Proceeds", base:0, linkedPolicy:null, hideZero:true,
     note:"Borrowed under the Cascadia Recovery Bonds law: 60% of the state's share of the rebuild line. It is added to the state's debt as it comes in."},
   fedStimulus:{name:"Federal Stimulus", base:0, linkedPolicy:null, hideZero:true,
@@ -14984,7 +14984,7 @@ const SITUATIONS={
   // one it waited). The money itself is fedAidRevenue().
   fedDisasterAid:{name:"Federal Disaster Declaration", kind:"good", category:"event", noChoice:true, scheduled:true,
     card:"The President has declared a major disaster in Oregon, and federal money is paying part of the rebuilding.",
-    desc:"The President has declared a major disaster in Oregon. FEMA's public assistance program, the federal highway emergency fund and the Small Business Administration's disaster loans are open to the state, and the money has started to arrive.\n\nWhile the earthquake emergency runs, Washington pays 55% of what the quake costs the state budget each quarter. It shows as Federal Disaster Aid on the revenue side of the budget and shrinks as the quake's costs do. A Washington that has cut Oregon's federal funds pays a smaller share. It ends when the emergency does.",
+    get desc(){ return "The President has declared a major disaster in Oregon. FEMA's public assistance program, the federal highway emergency fund and the Small Business Administration's disaster loans are open to the state, and the money has started to arrive.\n\nWhile the earthquake emergency runs, Washington pays "+Math.round(fedAidShare()*100)+"% of what the quake costs the state budget each quarter"+(GAME.scenario==="bigOne"?", the share Congress sets for the worst disasters":"")+". It shows as Federal Disaster Aid on the revenue side of the budget and shrinks as the quake's costs do. A Washington that has cut Oregon's federal funds pays a smaller share. It ends when the emergency does."; },
     moodMag:0, minTurns:9, fixedLen:9, groupMood:{},
     splash:()=>fedAidSplash(), onEnd:()=>fedAidEnd()},
   // After the Big One: the recovery's own events. All of them start only in
@@ -17094,14 +17094,17 @@ function tickCascadiaPrep(){
 }
 /* Washington's money in a crisis, as revenue lines that show only while
    they are paid. Disaster aid is FED_AID_SHARE of the quake's cost to the
-   budget, scaled by how Washington is treating Oregon (fedIndex). */
-const FED_AID_SHARE=0.55, FED_STIMULUS=1.5;
+   budget, scaled by how Washington is treating Oregon (fedIndex). After the
+   Big One it is FED_AID_BIG: for the worst disasters Congress raises the
+   federal share toward all of it, as it did after Katrina and Maria. */
+const FED_AID_SHARE=0.55, FED_AID_BIG=0.9, FED_STIMULUS=1.5;
+function fedAidShare(){ return GAME.scenario==="bigOne"?FED_AID_BIG:FED_AID_SHARE; }
 function quakeBudgetCost(){
   const s=SITUATIONS.cascadiaQuake; if(!s||!GAME.activeSituations.cascadiaQuake)return 0;
   let t=0; for(const k in s.costEffect)t+=s.costEffect[k];
   return t*sitSeverity("cascadiaQuake")*sitMitigation("cascadiaQuake");
 }
-function fedAidRevenue(){ return GAME.activeSituations.fedDisasterAid?FED_AID_SHARE*quakeBudgetCost()*clamp(GAME.fedIndex??1,0.6,1.1)+rbFedMatch():0; }
+function fedAidRevenue(){ return GAME.activeSituations.fedDisasterAid?fedAidShare()*quakeBudgetCost()*clamp(GAME.fedIndex??1,0.6,1.1)+rbFedMatch():0; }
 function fedStimulusRevenue(){ return GAME.activeSituations.fedStimulus?FED_STIMULUS:0; }
 /* AFTER THE BIG ONE: THE REBUILD. In this scenario the quake is not waited
    out, it is rebuilt from. Three things came down (homes, bridges and roads,
@@ -17189,13 +17192,13 @@ function rbSetPrio(k){
 }
 /* FEDERAL DISASTER AID, on the day it is declared and the day it ends */
 function fedAidSplash(){
-  const fi=clamp(GAME.fedIndex??1,0.6,1.1), qc=quakeBudgetCost(), qa=FED_AID_SHARE*qc*fi, ra=rbFedMatch();
+  const fi=clamp(GAME.fedIndex??1,0.6,1.1), qc=quakeBudgetCost(), qa=fedAidShare()*qc*fi, ra=rbFedMatch();
   const fx=[{who:"Toward the quake's costs, a year",val:qa,kind:"b"}];
   if(ra>0)fx.push({who:"Toward the Cascadia Rebuild line, a year",val:ra,kind:"b"});
   let d="The President has declared a major disaster in Oregon. FEMA's public assistance program, the federal highway emergency fund and the Small Business Administration's disaster loans are open to the state, and the first payments have arrived.\n\n";
-  d+="Washington will pay <b>$"+(qa+ra).toFixed(2)+"B a year</b> to start: "+Math.round(FED_AID_SHARE*fi*100)+"% of the $"+qc.toFixed(1)+"B a year the quake is costing the state budget"
+  d+="Washington will pay <b>$"+(qa+ra).toFixed(2)+"B a year</b> to start: "+Math.round(fedAidShare()*fi*100)+"% of the $"+qc.toFixed(1)+"B a year the quake is costing the state budget"
     +(ra>0?", and half of the $"+rbSpend().toFixed(1)+"B Cascadia Rebuild line":"")+". ";
-  if(fi<0.999)d+="A Washington that has cut Oregon's federal funds pays less than the usual "+Math.round(FED_AID_SHARE*100)+"%. ";
+  if(fi<0.999)d+="A Washington that has cut Oregon's federal funds pays less than the usual "+Math.round(fedAidShare()*100)+"%. ";
   d+="The share for the quake shrinks as its costs do"+(ra>0?", and the share for the rebuild follows the pace you set":"")+". ";
   const len=SITUATIONS.fedDisasterAid.fixedLen, qe=rbOn()?rbQuartersToEnd():0;
   d+=!rbOn()?"The declaration runs for "+len+" quarters."
@@ -17204,7 +17207,7 @@ function fedAidSplash(){
   return {desc:d, fx, icon:"cash", choice:"No decision: the aid is on the budget from this quarter"};
 }
 function fedAidEnd(){
-  const fi=clamp(GAME.fedIndex??1,0.6,1.1), qc=quakeBudgetCost(), lost=FED_AID_SHARE*qc*fi+rbFedMatch(), quake=!!GAME.activeSituations.cascadiaQuake;
+  const fi=clamp(GAME.fedIndex??1,0.6,1.1), qc=quakeBudgetCost(), lost=fedAidShare()*qc*fi+rbFedMatch(), quake=!!GAME.activeSituations.cascadiaQuake;
   GAME.log.push(ico('cash')+" The federal disaster declaration ends"+(lost>0.005?": Washington's $"+lost.toFixed(2)+"B a year stops":""));
   if(lost<0.005)return;
   const sp=rbSpend(), pace=rbOn()?RB_PACE[GAME.rebuild.pace].name.toLowerCase():"";
@@ -18240,6 +18243,8 @@ function startSituation(sid){
   const s=SITUATIONS[sid];
   if(sid==="cascadiaQuake")GAME.quakeMit=null;   // read fresh, then held for the emergency below
   if(sid==="cascadiaQuake"||sid==="fiscalCrisis")creditState().force=true;   // the rating agency reviews at once
+  // After the Big One the emergency's borrowing keeps the rate before the quake (creditNewRate)
+  if(sid==="cascadiaQuake"&&GAME.scenario==="bigOne"){ const C=creditState(); if(C.quakeRate==null)C.quakeRate=CREDIT_RATES[C.r]; }
   if(s)recordEvent(s.kind==="good"?"bright":"crisis", sid, sitTag(s)+" began: "+s.name, {link:"s_"+sid});
   GAME.activeSituations[sid]=true; GAME.situationAge[sid]=0; scenLawSitSync();
   GAME.log.push((s.kind==="good"?ico('sparkle')+" ":ico('warning')+" ")+s.name+" began");
@@ -20563,6 +20568,13 @@ function creditState(){
   return GAME.credit;
 }
 function creditDebtRate(){ return GAME.credit?GAME.credit.debtRate:0.04; }
+/* The rate on new borrowing: the rating's. During the Big One's emergency it
+   is the rate Oregon paid before the quake, however far the rating falls:
+   Treasury's disaster loans and a Federal Reserve backstop for the state's
+   notes, as in 2020, keep the emergency's borrowing from compounding the
+   downgrade. The debt still counts against the rating. */
+function creditEmergencyRate(){ const C=creditState(); return C.quakeRate!=null&&GAME.scenario==="bigOne"&&GAME.activeSituations.cascadiaQuake?C.quakeRate:null; }
+function creditNewRate(){ const C=creditState(), q=creditEmergencyRate(); return q!=null?Math.min(q,CREDIT_RATES[C.r]):CREDIT_RATES[C.r]; }
 function creditFactors(){
   const C=creditState(), spend=Math.max(1,gfLotterySubtotal().spend);
   const res=(GAME.rainyDay||0)+(GAME.eduStability||0);
@@ -20608,7 +20620,7 @@ function creditMove(n,F){
   // news at the start of the next quarter, with the factors as they stood
   (GAME.pendingCreditNews=GAME.pendingCreditNews||[]).push({from, to:C.r, why, t:GAME.turn,
     f:F.map(f=>({name:f.name, v:Math.round(f.v)})), cap:down?-4*(C.r-from):4});
-  GAME.log.push(ico(down?'chart-down':'chart-up')+" The rating agency "+(down?"cuts":"raises")+" Oregon's credit rating from "+CREDIT_LADDER[from]+" to "+CREDIT_LADDER[C.r]+", on its "+why+". New borrowing now costs "+(CREDIT_RATES[C.r]*100).toFixed(1)+"% a year");
+  GAME.log.push(ico(down?'chart-down':'chart-up')+" The rating agency "+(down?"cuts":"raises")+" Oregon's credit rating from "+CREDIT_LADDER[from]+" to "+CREDIT_LADDER[C.r]+", on its "+why+". New borrowing now costs "+(CREDIT_RATES[C.r]*100).toFixed(1)+"% a year"+(creditEmergencyRate()!=null&&creditNewRate()<CREDIT_RATES[C.r]?", once the quake emergency is over":""));
   if(down){
     GAME.capital=clamp(GAME.capital-4*(C.r-from),0,100); GAME.mandateShock=(GAME.mandateShock||0)-3;
     createGrudge("v_businessClass",-4,0.9,"Oregon's credit downgraded"); createGrudge("v_wealthy",-3,0.9,"Oregon's credit downgraded");
@@ -20642,8 +20654,8 @@ function creditTick(){
   const C=creditState(), t=GAME.turn;
   C.bal.push(+(GAME.lastBalance||0).toFixed(2)); while(C.bal.length>CREDIT_BAL_Q)C.bal.shift();
   const d=GAME.structuralDebt||0;
-  if(d<0.01)C.debtRate=CREDIT_RATES[C.r];
-  else if(d>C.lastDebt+0.001)C.debtRate=+((C.lastDebt*C.debtRate+(d-C.lastDebt)*CREDIT_RATES[C.r])/d).toFixed(4);
+  if(d<0.01)C.debtRate=creditNewRate();
+  else if(d>C.lastDebt+0.001)C.debtRate=+((C.lastDebt*C.debtRate+(d-C.lastDebt)*creditNewRate())/d).toFixed(4);
   C.lastDebt=d;
   C.draws=+((C.draws||0)*0.8).toFixed(3);
   // PENSIONS AS THE AGENCY READS THEM. A recession takes its toll on the
@@ -20696,7 +20708,7 @@ function creditCardHTML(){
       <div class="cr-badge cr-${O[1]}"><div class="cr-badge-k">Oregon's credit rating</div><div class="cr-badge-v">${CREDIT_LADDER[C.r]}</div><div class="cr-badge-o">${O[0]}</div>${O[2]?`<div class="cr-badge-d">${O[2]}</div>`:""}</div>
       <div class="cr-stats">
         ${stat("Your score",Math.round(sc)+"<small> of 100</small>","earns "+CREDIT_LADDER[imp]+" today")}
-        ${stat("New borrowing",(CREDIT_RATES[C.r]*100).toFixed(1)+"%","a year, at "+CREDIT_LADDER[C.r])}
+        ${creditNewRate()<CREDIT_RATES[C.r]?stat("New borrowing",(creditNewRate()*100).toFixed(1)+"%","a year, the rate before the quake, while the emergency lasts; "+(CREDIT_RATES[C.r]*100).toFixed(1)+"% at "+CREDIT_LADDER[C.r]+" after it"):stat("New borrowing",(CREDIT_RATES[C.r]*100).toFixed(1)+"%","a year, at "+CREDIT_LADDER[C.r])}
         ${stat("The state's debt",debt>0.01?(C.debtRate*100).toFixed(2)+"%":"None",debt>0.01?"a year on $"+debt.toFixed(1)+"B, on average":"no structural debt owed")}
         ${stat("Next review","as "+turnLabel(nr)+" ends",C.last?"last: "+CREDIT_LADDER[C.last.from]+" to "+CREDIT_LADDER[C.last.to]+" in "+turnLabel(C.last.t):"")}
       </div>
@@ -30167,7 +30179,7 @@ const VERSION_HISTORY=[
   ["14.9","December 24, 2026","After the Big One, the rebuild is a boom: while it is being paid for it holds unemployment down and growth up, and when the work runs out the lift fades and layoffs follow. A card as it nears its end decides whether the crews move on to school retrofits, are retrained, or are let go."],
   ["15.0","December 24, 2026","After the Big One has nine more laws of its own: for the eastern host counties, the coast towns, older buildings, the growth boundaries, Main Street, the schools, the campuses, the courts and benefits offices, and no-bid rebuild contracts."],
   ["15.1","December 24, 2026","After the Big One, the state has to be reconnected first: until the bridges and roads are back, laws and agencies deliver only part of their effect and homes and hospitals rebuild slower. ODOT, transit and infrastructure dollars, temporary bridges and a rebuild gas tax all speed the bridges and roads."],
-  ["15.2","December 25, 2026","After the Big One is better paced: its later laws go on the table when their problem appears, the emergency's own laws expire with it, news comes at most two screens a quarter, and the old crises held through the emergency return a year after it, one a quarter. When the emergency ends, investment comes back for three years."],
+  ["15.2","December 25, 2026","After the Big One is better paced: its later laws go on the table when their problem appears, the emergency's own laws expire with it, news comes at most two screens a quarter, and the old crises held through the emergency return a year after it, one a quarter. During the emergency Washington pays 90% of the quake's costs and the state borrows at its rate from before the quake, and when it ends investment comes back for three years. Effect bars are sized by each statistic's range, so a small change draws a short bar."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -37174,6 +37186,18 @@ function projectedMembershipDeltas(policy){
 
 /* horizontal diverging bar: value can be + or -; scale sets full-width magnitude.
    opts.link = a detail key (e.g. "v_poor") makes the label a hyperlink. */
+/* BARS FOR EFFECTS ON DIFFERENT STATISTICS. A list that mixes statistics
+   (a law's effects, a crisis's) cannot share one raw scale: a point of an
+   indicator is a hundredth of its range, a point of growth an eighth. Each
+   bar is sized by its share of its own statistic's range (indicators run
+   0-100, a metric min to max), and a bar is full at FX_FULL of the range, or
+   at the largest share in the list if that is bigger. So a one-point nudge
+   draws a short bar, not a full one. fxScale gives the raw scale to pass to
+   effectBar for one row. */
+const FX_FULL=0.12;
+function fxSpan(k,kind){ if(kind==="i")return 100; const m=METRICS[k]; return m&&m.max>m.min?m.max-m.min:100; }
+function fxShare(rows){ return Math.max(FX_FULL,...rows.map(r=>Math.abs(r[2])/fxSpan(r[0],r[1]))); }
+function fxScale(k,kind,S){ return fxSpan(k,kind)*S; }
 function effectBar(label,value,scale,opts={}){
   const pct=clamp(Math.abs(value)/scale*50,0,50);
   const pos=value>=0;
@@ -37301,17 +37325,17 @@ function effectsBreakdownHTML(kind,obj){
     const ik=Object.keys(indMap).filter(k=>Math.abs(indMap[k])>0.01);
     if(dKeys.length||ik.length){
       h+=`<div class="ebgroup-label">Direct effects</div><div class="ebgroup">`;
-      const scale=Math.max(1,...dKeys.map(k=>Math.abs(direct[k])),...ik.map(k=>Math.abs(indMap[k])));
+      const S=fxShare([...dKeys.map(k=>[k,"m",direct[k]]),...ik.map(k=>[k,"i",indMap[k]])]);
       for(const k of dKeys){
         const m=METRICS[k];
         const good = m && m.invert ? direct[k]<0 : direct[k]>0;
-        h+=effectBar(m?m.name:k, direct[k], scale, {color: good?'var(--good)':'var(--clay)',
+        h+=effectBar(m?m.name:k, direct[k], fxScale(k,"m",S), {color: good?'var(--good)':'var(--clay)',
           link:m?("m_"+k):null,
           fmt:v=>(v>=0?'+':'')+v.toFixed(1)+(m&&m.fmt==='pctRaw'?' pts':''),
           target:phaseRatio!=null ? direct[k]*phaseRatio : targetMap ? (targetMap[k]||0) : undefined});
       }
       for(const k of ik){const ind=INDICATORS[k];const val=indMap[k];
-        h+=effectBar(ind?ind.name:k, val, scale, {color:indDeltaGood(k,val)?'var(--good)':'var(--clay)', link:"i_"+k, fmt:v=>(v>=0?'+':'')+v.toFixed(1)+(indHigherIsBad(k)&&val>0?' pts — worsens':indHigherIsBad(k)?' pts — eases':' pts')});}
+        h+=effectBar(ind?ind.name:k, val, fxScale(k,"i",S), {color:indDeltaGood(k,val)?'var(--good)':'var(--clay)', link:"i_"+k, fmt:v=>(v>=0?'+':'')+v.toFixed(1)+(indHigherIsBad(k)&&val>0?' pts — worsens':indHigherIsBad(k)?' pts — eases':' pts')});}
       h+=`</div>`;
     } else {
       h+=`<div class="ebnote">No direct effect on any statistic.</div>`;
@@ -37324,11 +37348,11 @@ function effectsBreakdownHTML(kind,obj){
       const mk=hx?Object.keys(hx.m):[], ik2=hx?Object.keys(hx.i):[];
       if(mk.length||ik2.length){
         h+=`<div class="ebgroup-label">Also, through the rest of the simulation</div><div class="ebgroup">`;
-        const sc=Math.max(1,...mk.map(k=>Math.abs(hx.m[k])),...ik2.map(k=>Math.abs(hx.i[k])));
+        const S=fxShare([...mk.map(k=>[k,"m",hx.m[k]]),...ik2.map(k=>[k,"i",hx.i[k]])]);
         for(const k of mk){ const m=METRICS[k], v=hx.m[k], good=m&&m.invert?v<0:v>0, why=hiddenFxWhy(id,k);
-          h+=effectBar((m?m.name:k)+(why?` <span class="eb-why">(${why})</span>`:""), v, sc, {color:good?'var(--good)':'var(--clay)', link:"m_"+k, fmt:v=>(v>=0?'+':'')+v.toFixed(1)}); }
+          h+=effectBar((m?m.name:k)+(why?` <span class="eb-why">(${why})</span>`:""), v, fxScale(k,"m",S), {color:good?'var(--good)':'var(--clay)', link:"m_"+k, fmt:v=>(v>=0?'+':'')+v.toFixed(1)}); }
         for(const k of ik2){ const ind=INDICATORS[k], v=hx.i[k], why=hiddenFxWhy(id,k);
-          h+=effectBar((ind?ind.name:k)+(why?` <span class="eb-why">(${why})</span>`:""), v, sc, {color:indDeltaGood(k,v)?'var(--good)':'var(--clay)', link:"i_"+k, fmt:v=>(v>=0?'+':'')+v.toFixed(1)}); }
+          h+=effectBar((ind?ind.name:k)+(why?` <span class="eb-why">(${why})</span>`:""), v, fxScale(k,"i",S), {color:indDeltaGood(k,v)?'var(--good)':'var(--clay)', link:"i_"+k, fmt:v=>(v>=0?'+':'')+v.toFixed(1)}); }
         h+=`<div class="threshline" style="margin-top:6px;font-style:italic">Measured: the simulation with this law and without it, less the effects listed above.</div></div>`;
       }
     }
@@ -38916,13 +38940,13 @@ function renderDetail(){
       const items=[];
       const magOf=v=>typeof v==="object"?((v.b||0)+(v.c||0)):v, fmx=GAME.activeSituations[sid]?festerMult(sid):1;
       for(const k of me){const m=METRICS[k];const val=magOf(s.metricEffect[k])*fmx;const good=m&&m.invert?val<0:val>0;
-        items.push({name:m?(ico(m.icon)+' '+m.name):k,val,good,link:m?"m_"+k:null,fmt:v=>(v>=0?'+':'')+v.toFixed(Math.abs(v)<0.25?2:1)+'/q'});}
+        items.push({k,kind:"m",x:m?1/m.inertia:1,name:m?(ico(m.icon)+' '+m.name):k,val,good,link:m?"m_"+k:null,fmt:v=>(v>=0?'+':'')+v.toFixed(Math.abs(v)<0.25?2:1)+'/q'});}
       for(const k of ie){const ind=INDICATORS[k];const val=s.indicatorEffect[k]*fmx;
-        items.push({name:ind?(ico(ind.icon)+' '+ind.name):k,val,good:indDeltaGood(k,val),link:"i_"+k,fmt:v=>(v>=0?'+':'')+v.toFixed(1)+' pts'});}
+        items.push({k,kind:"i",x:1,name:ind?(ico(ind.icon)+' '+ind.name):k,val,good:indDeltaGood(k,val),link:"i_"+k,fmt:v=>(v>=0?'+':'')+v.toFixed(1)+' pts'});}
       if(items.length){
         h+=`<div class="ebgroup-label">${sHoldsHdr}</div><div class="ebgroup">`;
-        const scale=Math.max(0.5,...items.map(x=>Math.abs(x.val)));
-        for(const x of items)h+=effectBar(x.name,x.val,scale,{color:x.good?'var(--good)':'var(--clay)',link:x.link,fmt:x.fmt});
+        const S=fxShare(items.map(x=>[x.k,x.kind,x.val*x.x]));
+        for(const x of items)h+=effectBar(x.name,x.val,fxScale(x.k,x.kind,S)/x.x,{color:x.good?'var(--good)':'var(--clay)',link:x.link,fmt:x.fmt});
         h+=`</div>`;
       }
       // program-cost inflation (caseloads, response, contract overhead)

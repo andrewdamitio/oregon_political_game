@@ -86,7 +86,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(/budget/.test(dc)&&/\+\$[0-9.]+B/.test(dc)&&/aid is on the budget/.test(dc),"the aid's splash does not show the money: "+dc.slice(0,300));
   document.getElementById("splashOk").click(); ok(GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="Next one","a waiting splash does not come next");
   document.getElementById("splashOk").click(); ok(!GAME.lastDilemmaResult,"the splash queue does not empty"); shut();
-  ok(near(rbFedMatch(),0.75)&&near(revenueBySource().fedDisasterAid,FED_AID_SHARE*quakeBudgetCost()*clamp(GAME.fedIndex,0.6,1.1)+0.75),"Washington does not pay half of the rebuild: "+rbFedMatch());
+  ok(near(rbFedMatch(),0.75)&&near(revenueBySource().fedDisasterAid,fedAidShare()*quakeBudgetCost()*clamp(GAME.fedIndex,0.6,1.1)+0.75),"Washington does not pay half of the rebuild: "+rbFedMatch());
   rbSetPace("allOut"); ok(near(spendingByArea().rebuild,3,0.25)&&near(rbFedMatch(),1.5)&&near(rbStep("homes"),RB_TRACKS.homes.rate*1.6*rbSeasonX()*rbFuelX()*rbLinkStepX()),"the all-out pace is not $3B a year at 1.6 times the speed: "+[spendingByArea().rebuild,rbFedMatch(),rbStep("homes")].join(" "));
   // the quake bites less the more is rebuilt, and age no longer eases it
   var sv0=sitSeverity("cascadiaQuake"); GAME.situationAge.cascadiaQuake=8; var sv8=sitSeverity("cascadiaQuake");
