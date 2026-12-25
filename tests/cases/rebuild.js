@@ -276,6 +276,12 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var ngate=RB_CARDS.find(function(c){ return c[0]==="rbNewcomers"; }); R.eastStay=0; ok(ngate&&!ngate[2](),"the newcomers card comes before anyone settles east"); R.eastStay=RB_EAST_MILES[0]; ok(ngate[2](),"the newcomers card never comes");
   GAME.grudges=JSON.parse(gKeep); GAME.structuralDebt=sdKeep; GAME.capital=capKeep; shut();
   GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=tn;
+  // regular events in the Big One's own words, and back to their own in any other game
+  var usd=SITUATIONS.unemploymentSystemFailure.desc; ok(/rebuild put up new bridges/.test(usd)&&!/Just as a downturn/.test(usd),"the unemployment meltdown ignores the quake: "+usd.slice(0,60));
+  var scK=GAME.scenario; GAME.scenario=null; scenSitText(); var usd0=SITUATIONS.unemploymentSystemFailure.desc; GAME.scenario=scK; scenSitText();
+  ok(/Just as a downturn/.test(usd0)&&SITUATIONS.unemploymentSystemFailure.desc===usd,"the unemployment meltdown keeps the Big One's words in another game");
+  var esK=R.eastStay; R.eastStay=4200; var git=DILEMMAS.greaterIdaho.text(); R.eastStay=0; var git0=DILEMMAS.greaterIdaho.text(); R.eastStay=esK;
+  ok(/4,200 westerners have settled east of the Cascades/.test(git)&&!/westerners/.test(git0),"the border question does not mention the westerners who settled east");
   // the Rebuild Oregon Tax Credit: homes faster, fewer owners leave
   ok(CATALOG.rebuildCredit&&CATALOG.rebuildCredit.scen==="bigOne"&&new RegExp(Math.round(RB_CREDIT_X*100)+"% faster").test(CATALOG.rebuildCredit.desc)&&new RegExp(Math.round(RB_CREDIT_STAY*100)+"% fewer").test(CATALOG.rebuildCredit.desc),"the tax credit is not on offer or its page does not match what it does");
   R.homes=R.bridges=R.hospitals=10; R.left=0; delete POLICIES.rebuildJobs; var ch0=rbStep("homes"); rbMigrate(); var cl0=R.leftQ;
