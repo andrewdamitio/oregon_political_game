@@ -6221,7 +6221,7 @@ const SECTION_OF={
   cascadiaAuthority:"environment", rebuildBonds:"taxes", rebuildCredit:"taxes", rebuildJobs:"economy", rightToReturn:"welfare",
   quakeRentFreeze:"welfare", tempHousing:"welfare", seismicCode:"environment",
   hostFund:"pubservices", coastComeback:"economy", retrofitProgram:"environment", ugbRebuild:"environment",
-  reopenGrants:"economy", schoolsFirst:"pubservices", campusRecovery:"pubservices", mobileServices:"welfare", fastContracts:"economy",
+  reopenGrants:"economy", schoolsFirst:"pubservices", campusRecovery:"pubservices", mobileServices:"welfare", fastContracts:"economy", tempBridges:"environment", rebuildFuelTax:"taxes",
   evictionMoratorium:"welfare", uiExtension:"welfare", workShare:"economy", bridgeLoans:"economy", stateFurloughs:"pubservices",
   // policies & agencies — taxes
   incomeTax:"taxes", cannabisTax:"taxes", corpTax:"taxes", salesTax:"taxes", gasTax:"taxes", vehicleReg:"taxes", evFee:"taxes", estateTax:"taxes", eitc:"taxes",
@@ -16257,7 +16257,7 @@ function policyEffect(p,k){
   if(p.landScaled)raw*=landUseIndustrialMult();
   // the credits that bring manufacturers are worth more with sites to put them on
   if(p===POLICIES.rndTaxCredit||p===POLICIES.reactorManufacturing)raw*=1+LAND_CREDIT_LIFT*industrialLandLevel()*landUseIndustrialMult();
-  return raw*efficacy()*apptPolicyMult(p,k)*(p.revenueFull||p.noOverhead?1:serviceStrainMult())*nonprofitDragMult(p,k)*(p.prov?courtFxMult(p,k):1)*rbSvcLawX(p);
+  return raw*efficacy()*apptPolicyMult(p,k)*(p.revenueFull||p.noOverhead?1:serviceStrainMult())*nonprofitDragMult(p,k)*(p.prov?courtFxMult(p,k):1)*rbLawQuakeX(p);
 }
 /* HOW FAR A CHANGE HAS GOT. The share of the way from where the change
    started to where it is going, and the quarters left at the pace tickPhase
@@ -16658,7 +16658,7 @@ function metricTarget(k, noRecovery){
   for(const id in POLICIES)t+=policyEffect(POLICIES[id],k);
   for(const id in GAME.fading)t+=policyEffect(GAME.fading[id].pol,k);
   for(const id in AGENCIES){
-    const a=AGENCIES[id], am=apptAgencyMult(id)*rbSvcAgencyX(id);
+    const a=AGENCIES[id], am=apptAgencyMult(id)*rbAgencyQuakeX(id);
     if(a.effects&&a.effects[k]!==undefined)t+=effExpr(a.effects[k],(a.funding??0.5),"a:"+id+":"+k)*am;
     if(a.loggingEffects&&a.loggingEffects[k]!==undefined)t+=effExpr(a.loggingEffects[k],(a.logging??0.5),"a:"+id+":log:"+k)*am;
   }
@@ -16871,7 +16871,7 @@ function metricContributors(k){
   for(const id in AGENCIES){
     const a=AGENCIES[id];
     if(a.effects&&a.effects[k]!==undefined){
-      const e=effExpr(a.effects[k],(a.funding??0.5),"a:"+id+":"+k)*apptAgencyMult(id)*rbSvcAgencyX(id);
+      const e=effExpr(a.effects[k],(a.funding??0.5),"a:"+id+":"+k)*apptAgencyMult(id)*rbAgencyQuakeX(id);
       if(Math.abs(e)>0.03)out.push({name:ico(a.icon)+' '+a.name, v:e, link:"a_"+id});
     }
   }
@@ -17115,9 +17115,9 @@ const RB_PACE={
   allOut:{name:"All-out", cost:3.0, x:1.6, line:"Bring in crews from other states and pay what it takes."}
 };
 const RB_TRACKS={
-  homes:{name:"Homes", icon:"houses", rate:5},
+  homes:{name:"Homes", icon:"houses", rate:5.8},
   bridges:{name:"Bridges and roads", icon:"bridge", rate:7.5},
-  hospitals:{name:"Hospitals and clinics", icon:"hospital", rate:8}
+  hospitals:{name:"Hospitals and clinics", icon:"hospital", rate:9}
 };
 const RB_GOAL=75, RB_DISPLACED_GOAL=20000, RB_DISPLACED0=180000, RB_FED_SHARE=0.5, RB_MIN_LEN=6, RB_GOAL_MANDATE=5, RB_GOAL_CAPITAL=5;
 /* the rebuild's four questions, and how many quarters after the quake each comes */
@@ -17264,9 +17264,70 @@ const RB_SVC_OPEN=50;
 /* the recovery's laws for the services and the measures: points more open
    while each is law (RB_SVC_LAWS), and the Emergency Contracting Act's speed
    and the fraud it lets in */
-const RB_SVC_LAWS={universities:["campusRecovery",15], courts:["mobileServices",15], humanServices:["mobileServices",15]},
+const RB_SVC_LAWS={universities:["campusRecovery",15], courts:["mobileServices",15], humanServices:["mobileServices",15], transit:["transitInvestment",20]},
   RB_BIZ_LAW=8, RB_SCHOOL_LAW=10, RB_FAST_X=0.06, RB_FAST_FRAUD=1;
-function rbSvcLawUp(k){ const L=RB_SVC_LAWS[k]; return L?L[1]*rbLawOn(L[0]):0; }
+function rbSvcLawUp(k){ const L=RB_SVC_LAWS[k]; return L?L[1]*rbLawOn(L[0])*rbLinkX():0; }
+/* RECONNECTING OREGON. Until the bridges and roads are back the state is in
+   pieces: trucks cannot reach the clinics, caseworkers cannot reach their
+   clients, and crews and lumber cannot reach the building sites. How
+   reconnected it is (rbLink) follows the Bridges and roads track, a little
+   lower while the power is still out (RB_LINK_POWER), plus RB_SPAN_PTS from
+   the Temporary Bridges Program, fading as the permanent bridges come back.
+   Until it reaches RB_LINK_AT:
+   - every ordinary law and agency delivers only part of its effect on the
+     statistics: RB_LINK_FLOOR with nothing connected, all of it at the line
+     (rbLinkX). The Big One's own laws are written for the quake and are not
+     held back, except that the points the reopening laws add follow it.
+   - homes and hospitals rebuild slower: RB_LINK_STEP of their speed with
+     nothing connected, full speed at the line (rbLinkStepX).
+   Highway and transit dollars go into the bridges and roads (rbRoadsX):
+   ODOT funded above or below half speeds or slows the track, by RB_ODOT_K at
+   full funding or none; Transit & Rail Investment adds RB_TRANSIT_K at its
+   full level and reopens transit sooner; the Infrastructure Capital Program
+   adds RB_INFRA_K at its full level, from the day it is funded (its phase-in
+   is the plant it builds, not the dollars); the Rebuild Oregon Gas Tax adds
+   RB_FUELTAX_X. */
+const RB_LINK_AT=70, RB_LINK_FLOOR=0.4, RB_LINK_STEP=0.6, RB_LINK_POWER=0.15, RB_SPAN_PTS=15,
+  RB_ODOT_K=0.25, RB_TRANSIT_K=0.1, RB_INFRA_K=0.2, RB_FUELTAX_X=0.1;
+function rbLink(R){ R=R||GAME.rebuild; if(!R)return 100;
+  const b=R.bridges, pw=rbPower(R);
+  return +clamp(b*(1-RB_LINK_POWER+RB_LINK_POWER*pw/100)+RB_SPAN_PTS*clamp(1-b/RB_LINK_AT,0,1)*rbLawOn("tempBridges"),0,100).toFixed(1); }
+function rbLinkDone(R){ return clamp(rbLink(R)/RB_LINK_AT,0,1); }
+function rbLinkX(){ if(!rbOn())return 1; return RB_LINK_FLOOR+(1-RB_LINK_FLOOR)*rbLinkDone(); }
+function rbLinkStepX(R){ if(!rbOn())return 1; return RB_LINK_STEP+(1-RB_LINK_STEP)*rbLinkDone(R); }
+/* the share of a law's or an agency's effect the quake lets through: the
+   worse of a closed service and a broken road */
+function rbLawQuakeX(p){ if(!rbOn()||!p)return 1; return Math.min(rbSvcLawX(p), p.scen?1:rbLinkX()); }
+function rbAgencyQuakeX(aid){ if(!rbOn())return 1; return Math.min(rbSvcAgencyX(aid), rbLinkX()); }
+/* what the highway and transit budgets and the gas tax add to the bridges and roads */
+function rbOdotX(){ const o=AGENCIES.odot; return 1+RB_ODOT_K*((o?(o.funding??0.5):0.5)-0.5)/0.5; }
+function rbTransitLvl(){ const t=POLICIES.transitInvestment; return (t&&t.enacted!==false)?clamp(effLevelOf(t),0,1):0; }
+function rbInfraLvl(){ const p=POLICIES.infraBank; return (p&&p.enacted!==false)?clamp(policyLevel(p),0,1):0; }
+function rbRoadsX(){ if(!rbOn())return 1; return rbOdotX()*(1+RB_TRANSIT_K*rbTransitLvl())*(1+RB_INFRA_K*rbInfraLvl())*(1+RB_FUELTAX_X*rbLawOn("rebuildFuelTax")); }
+/* a law's page while the state is still in pieces */
+function rbHoldNote(p){
+  if(!rbOn()||!p||p.scen||!p.effects||!Object.keys(p.effects).length)return "";
+  const x=rbLinkX(); if(x>0.995)return "";
+  return `<div class="prv-note">${ico('bridge')} Until Oregon is reconnected, the quake holds what this law does to the statistics to ${Math.round(x*100)}%.</div>`;
+}
+/* the line crossed, once */
+function rbReconnected(){
+  const R=GAME.rebuild; R.linked=GAME.turn;
+  GAME.log.push(ico('bridge')+" Oregon is reconnected: laws and agencies deliver their full effect again");
+  pushSplash({title:"Oregon Is Reconnected", icon:"bridge", choice:"No decision: good news", noChoice:true, fx:[],
+    desc:rbSinceText(rbQ())+" after the quake, I-5 is open from the Columbia to the California line, trucks are crossing the Cascades again, and Highway 101 runs the length of the coast. Supplies reach the clinics, caseworkers reach their clients, and lumber reaches the building sites.\n\n"
+      +"Every law and agency now delivers its full effect on the statistics, and homes and hospitals rebuild at full speed."});
+}
+/* the reconnection panel on the rebuild desk */
+function rbLinkDeskHTML(R){
+  const v=rbLink(R), x=rbLinkX(), sx=rbLinkStepX(R), ok=v>=RB_LINK_AT;
+  const line=ok?(R.linked!=null?"Reconnected in "+turnLabel(R.linked)+": laws and agencies deliver their full effect, and homes and hospitals rebuild at full speed.":"Reconnected: laws and agencies deliver their full effect.")
+    :`Laws and agencies deliver <b>${Math.round(x*100)}%</b> of their effect on the statistics, and homes and hospitals rebuild at <b>${Math.round(sx*100)}%</b> of their speed.`;
+  return `<div class="rb-ph">Reconnecting Oregon <span>Reconnected at ${RB_LINK_AT}%, as the bridges and roads come back</span></div>
+    <div class="rb-row rb-link${ok?" ok":""}"><span class="rb-n">${ico('bridge')} Reconnected</span><b class="rb-v">${Math.round(v)}%</b>
+      <span class="rb-bar"><i style="width:${clamp(v,0,100)}%"></i><u style="left:${RB_LINK_AT}%"></u></span>
+      <span class="rb-s">${line}</span></div>`;
+}
 const RB_SERVICES={
   universities:{name:"Universities", icon:"cap", floor:0.3, laws:["universities","stateColleges","communityColleges"], agencies:[],
     what:"Public universities, regional colleges and community colleges",
@@ -17465,9 +17526,9 @@ function rbRallyEnd(){
   }
 }
 function rbBusiness(R){ R=R||GAME.rebuild; if(!R)return 0;
-  return +clamp(20+0.45*R.bridges+0.2*R.homes+0.15*rbPower(R)-150*(R.left||0)/RB_OR_POP+RB_BIZ_LAW*rbLawOn("reopenGrants"),0,100).toFixed(1); }
+  return +clamp(20+0.45*R.bridges+0.2*R.homes+0.15*rbPower(R)-150*(R.left||0)/RB_OR_POP+RB_BIZ_LAW*rbLawOn("reopenGrants")*rbLinkX(),0,100).toFixed(1); }
 function rbSchools(R){ R=R||GAME.rebuild; if(!R)return 0;
-  return +clamp(15+0.45*R.homes+0.25*R.bridges+0.15*rbPower(R)+RB_SCHOOL_LAW*rbLawOn("schoolsFirst"),0,100).toFixed(1); }
+  return +clamp(15+0.45*R.homes+0.25*R.bridges+0.15*rbPower(R)+RB_SCHOOL_LAW*rbLawOn("schoolsFirst")*rbLinkX(),0,100).toFixed(1); }
 function rbMeasure(k,R){ R=R||GAME.rebuild; return k==="power"?rbPower(R):k==="business"?rbBusiness(R):k==="schools"?rbSchools(R):(R?R[k]:0); }
 /* the quake's bite on one statistic, from the measure it follows */
 function rbIndSev(k){
@@ -17933,7 +17994,7 @@ function rbRecordHTML(mode){
 }
 function rbAvg(R){ R=R||GAME.rebuild; return R?(R.homes+R.bridges+R.hospitals)/3:0; }
 function rbDisplaced(R){ R=R||GAME.rebuild; if(!R)return 0; return Math.round(R.d0*Math.pow(1-clamp(R.homes,0,100)/100,1.6)/100)*100; }
-function rbStep(k,R,t){ R=R||GAME.rebuild; return (k==="homes"?(1-RB_FREEZE_SLOW*rbLawOn("quakeRentFreeze"))*(1+RB_CREDIT_X*rbLawOn("rebuildCredit"))*(1+RB_UGB_X*rbLawOn("ugbRebuild")):1)*RB_TRACKS[k].rate*RB_PACE[R.pace].x*((R.mods&&R.mods[k])||1)*rbPrioX(k,R)*rbAuthorityX()*rbFireX()*rbPowersX()*rbJobsX()*(1+RB_FAST_X*rbLawOn("fastContracts"))*rbSeasonX(t)*rbFuelX(t); }
+function rbStep(k,R,t){ R=R||GAME.rebuild; return (k==="homes"?(1-RB_FREEZE_SLOW*rbLawOn("quakeRentFreeze"))*(1+RB_CREDIT_X*rbLawOn("rebuildCredit"))*(1+RB_UGB_X*rbLawOn("ugbRebuild")):1)*RB_TRACKS[k].rate*RB_PACE[R.pace].x*((R.mods&&R.mods[k])||1)*rbPrioX(k,R)*rbAuthorityX()*rbFireX()*rbPowersX()*rbJobsX()*(1+RB_FAST_X*rbLawOn("fastContracts"))*rbSeasonX(t)*rbFuelX(t)*(k==="bridges"?rbRoadsX():rbLinkStepX(R)); }
 /* the Cascadia Rebuilding Authority: every track 15% faster once it is running */
 const RB_AUTHORITY_X=0.15, RB_BOND_SHARE=0.6;
 function rbAuthorityX(){ const p=POLICIES.cascadiaAuthority; return (p&&p.enacted!==false)?1+RB_AUTHORITY_X*clamp(effLevelOf(p),0,1):1; }
@@ -17951,14 +18012,16 @@ function rbSeverity(){ const f=SITUATIONS.cascadiaQuake.decays.floor; return +(f
 /* the last quarter of this term, when the goal is judged */
 function rbEndTurn(){ return GAME.term*GAME.termLengthTurns-1; }
 /* quarter-ends until a track reaches a mark at the current pace */
-function rbQuartersTo(k,mark){ const R=GAME.rebuild; let v=R[k], q=0; while(v<mark&&q<80){ v+=Math.max(0.01,rbStep(k,R,GAME.turn+q)); q++; } return q; }
+function rbQuartersTo(k,mark){ const R=GAME.rebuild; let v=R[k], b=R.bridges, q=0;
+  while(v<mark&&q<80){ const R2=Object.assign({},R,{bridges:b}), t=GAME.turn+q; v+=Math.max(0.01,rbStep(k,R2,t)); b=Math.min(100,b+rbStep("bridges",R2,t)); q++; } return q; }
 /* where a track will stand as the term ends, at the current pace */
-function rbAtTermEnd(k){ const R=GAME.rebuild; let v=R[k]; for(let t=GAME.turn;t<=rbEndTurn();t++)v+=rbStep(k,R,t); return Math.min(100,v); }
+function rbAtTermEnd(k){ const R=GAME.rebuild; let v=R[k], b=R.bridges;
+  for(let t=GAME.turn;t<=rbEndTurn();t++){ const R2=Object.assign({},R,{bridges:b}); v+=rbStep(k,R2,t); b=Math.min(100,b+rbStep("bridges",R2,t)); } return Math.min(100,v); }
 /* quarter-ends until the emergency is over at the current pace */
 function rbQuartersToEnd(){
   const R=GAME.rebuild, age=GAME.situationAge.cascadiaQuake||0;
   let h=R.homes, b=R.bridges, p=R.hospitals, q=0;
-  while((h+b+p)/3<RB_GOAL&&q<60){ const t=GAME.turn+q; h=Math.min(100,h+rbStep("homes",R,t)); b=Math.min(100,b+rbStep("bridges",R,t)); p=Math.min(100,p+rbStep("hospitals",R,t)); q++; }
+  while((h+b+p)/3<RB_GOAL&&q<60){ const t=GAME.turn+q, R2=Object.assign({},R,{bridges:b}); h=Math.min(100,h+rbStep("homes",R2,t)); p=Math.min(100,p+rbStep("hospitals",R2,t)); b=Math.min(100,b+rbStep("bridges",R2,t)); q++; }
   return Math.max(1, q, RB_MIN_LEN-age);
 }
 function rbSetPace(k){
@@ -17975,11 +18038,13 @@ function rbTick(){
   rbOldProblems(); rbBoomTick();
   if(rbDone()){ if(R.done==null)rbFinished(); rbMigrate(); return; }
   const portWas=R.bridges;
+  const steps={}; for(const k in RB_TRACKS)steps[k]=rbStep(k);
   for(const k in RB_TRACKS){
-    const was=R[k]; R[k]=+Math.min(100,was+rbStep(k)).toFixed(1);
+    const was=R[k]; R[k]=+Math.min(100,was+steps[k]).toFixed(1);
     for(const m of [50,RB_GOAL,100])if(was<m&&R[k]>=m)
       GAME.log.push(ico(RB_TRACKS[k].icon)+" The rebuild: "+RB_TRACKS[k].name.toLowerCase()+(m===100?" are fully rebuilt":" are "+m+"% rebuilt"));
   }
+  if(R.linked==null&&rbLink(R)>=RB_LINK_AT)rbReconnected();
   if(portWas<RB_PORT_AT&&R.bridges>=RB_PORT_AT&&!R.port){ R.port=GAME.turn; startSituation("rbPortOpen"); }
   if(R.done==null&&rbDone())rbFinished();
   // the milestones, each once
@@ -18054,6 +18119,12 @@ function rbDeskHTML(){
   notes.push(rbRainy()?`It is the rainy season: crews work ${Math.round(RB_SEASON*100)}% slower this quarter.`:`It is the dry season: crews work ${Math.round(RB_SEASON*100)}% faster this quarter.`);
   if(rbPowersX()>1.001)notes.push(`Your emergency powers have every track ${Math.round(RB_POWERS_X*100)}% faster while the emergency lasts.`);
   if(rbFireX()<1)notes.push(`A severe wildfire season has pulled crews and equipment to the fire lines: every track ${Math.round((1-RB_FIRE_X)*100)}% slower while it burns.`);
+  if(R.bridges<100){ const ox=rbOdotX(), tl=rbTransitLvl();
+    notes.push(Math.abs(ox-1)<0.005?`ODOT's highway dollars go into the bridges and roads: funded above half, they rebuild faster, up to ${Math.round(RB_ODOT_K*100)}% at full funding.`
+      :`ODOT's funding has the bridges and roads ${Math.round(Math.abs(ox-1)*100)}% ${ox>1?"faster":"slower"}.`);
+    const il=rbInfraLvl(); notes.push(il>0.005?`The Infrastructure Capital Program has them ${Math.round(RB_INFRA_K*il*100)}% faster.`:`An Infrastructure Capital Program would put its dollars into them too, up to ${Math.round(RB_INFRA_K*100)}% faster at its full level.`);
+    if(tl>0.005)notes.push(`Transit & Rail Investment has them ${Math.round(RB_TRANSIT_K*tl*100)}% faster, and transit reopens sooner.`);
+    if(rbLawOn("rebuildFuelTax")>0)notes.push(`The Rebuild Oregon Gas Tax has them ${Math.round(RB_FUELTAX_X*100)}% faster.`); }
   if(rbAuthorityX()>1.001)notes.push(`The Rebuilding Authority has every track ${Math.round((rbAuthorityX()-1)*100)}% faster.`);
   if(rbBondRevenue()>0.001)notes.push(`Recovery bonds pay $${rbBondRevenue().toFixed(2)}B a year of the state's share, and it is added to the debt.`);
   if(cx>1.001)notes.push(`Prices are running ${Math.round((cx-1)*100)}% over for ${rbSurchargeLeft()} more quarter${rbSurchargeLeft()===1?"":"s"}.`);
@@ -18065,6 +18136,7 @@ function rbDeskHTML(){
     : `<div class="rb-goal">Goal for the term: every track at ${RB_GOAL}% and fewer than ${RB_DISPLACED_GOAL.toLocaleString("en-US")} Oregonians displaced as ${turnLabel(endT)} ends. Meeting it adds ${RB_GOAL_MANDATE} to your mandate and ${RB_GOAL_CAPITAL} political capital.</div>`;
   return `<div class="wdesk rbdesk" data-wlink="s_cascadiaQuake"><div class="wdesk-h">${ico('wrench')} The rebuild${more}</div>
     <div class="rb-top"><div class="rb-big${d<RB_DISPLACED_GOAL?" ok":""}"><b>${d.toLocaleString("en-US")}</b><span>Oregonians still displaced</span></div><div class="rb-rows">${rows}</div></div>
+    ${rbLinkDeskHTML(R)}
     ${rbChartHTML(R)}
     ${rec}
     ${rbElectorateDeskHTML()}
@@ -29959,7 +30031,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="15.0";
+const GAME_VERSION="15.1";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -30056,6 +30128,7 @@ const VERSION_HISTORY=[
   ["14.0","December 22, 2026","After the Big One is a rebuild: homes, bridges and roads, and hospitals come back at a pace you set and pay for, toward a goal for the term, with choices along the way, its own laws and extraordinary politics after the quake. Scenarios can now add laws of their own, take laws off the table and leave out crises that do not fit."],
   ["14.9","December 24, 2026","After the Big One, the rebuild is a boom: while it is being paid for it holds unemployment down and growth up, and when the work runs out the lift fades and layoffs follow. A card as it nears its end decides whether the crews move on to school retrofits, are retrained, or are let go."],
   ["15.0","December 24, 2026","After the Big One has nine more laws of its own: for the eastern host counties, the coast towns, older buildings, the growth boundaries, Main Street, the schools, the campuses, the courts and benefits offices, and no-bid rebuild contracts."],
+  ["15.1","December 24, 2026","After the Big One, the state has to be reconnected first: until the bridges and roads are back, laws and agencies deliver only part of their effect and homes and hospitals rebuild slower. ODOT, transit and infrastructure dollars, temporary bridges and a rebuild gas tax all speed the bridges and roads."],
   ["14.8","December 24, 2026","After the Big One, the crises left out at the start come back as the state recovers: the overdose crisis once the emergency is over, the fight over nonprofit contracts as the rebuild nears its end, and downtown Portland's troubles when it is finished. There is no unemployment-system meltdown after the quake."],
   ["14.7","December 24, 2026","On phones, folder tabs stay on one row, the Campaign HQ popup keeps a single button at the bottom, voter groups take two lines each, and the Issue Web legend, the county map's views and the committee rows no longer break apart. In the Big One, the border question counts the westerners who settled east."],
   ["14.6","December 24, 2026","After the Big One, those who leave are mostly younger renters, so the coast, the valley and their legislative districts move right, and some coast towns never come back. The displaced who vote or settle east move their host counties left and sour them on Salem, and the county map shows the quake's toll on each county's voters."],
@@ -38371,7 +38444,7 @@ function renderDetail(){
         const cFloor=goesToFloor(c,"enact");
         const cMin=cFloor?minFloorCost(id,"enact"):null;
         const afford=window.SANDBOX ? true : (cFloor ? (cMin!==null&&GAME.capital>=cMin) : GAME.capital>=ec);
-        h+=`<div class="sectionhdr">${ico(c.icon)} ${c.name}</div><div class="sectionsub">${descHTML(c.desc)}</div>`;
+        h+=`<div class="sectionhdr">${ico(c.icon)} ${c.name}</div><div class="sectionsub">${descHTML(c.desc)}</div>${rbHoldNote(c)}`;
         h+=`<div class="detailrow"><span class="pill dom">${(DOMAINS[c.domain]||{name:c.domain}).name}</span>
           <span class="pill">Not yet enacted — a proposal on the table</span>${publicSupportPill(publicSupport(id,"enact"))}
           ${cFloor
@@ -38403,7 +38476,7 @@ function renderDetail(){
       h+=`<div class="sectionsub">This policy is no longer enacted. It may have been repealed — check New Policies to re-enact it.</div>`;main.innerHTML=h;return;
     }
     const net=policyNetCost(p);
-    h+=`<div class="sectionhdr">${ico(p.icon)} ${p.name}</div><div class="sectionsub">${descHTML(p.desc)}</div>`;
+    h+=`<div class="sectionhdr">${ico(p.icon)} ${p.name}</div><div class="sectionsub">${descHTML(p.desc)}</div>${rbHoldNote(p)}`;
     if(!p.reform)h+=`<div class="detailrow">${publicSupportPill(publicSupport(id,"keep"),"Public support for keeping it")}</div>`;
     {const uFricD=1+Math.min(Math.max(0,(SIMULANTS.publicUnions?.size??0.07)-0.05)*2,0.25);
     const baseCap=p.capital||5;
@@ -38778,7 +38851,7 @@ function renderDetail(){
           if(Math.abs(e)>0.05)contribs.push({name:ico(METRICS[L.from].icon)+' '+METRICS[L.from].name,e,link:"m_"+L.from,cause:true});
         }
         // direct levers: agencies & land use that act on the metric itself
-        for(const id in AGENCIES){const a=AGENCIES[id]; if(a.effects&&a.effects[mk]!==undefined){const e=effExpr(a.effects[mk],(a.funding??0.5),"a:"+id+":"+mk)*apptAgencyMult(id)*rbSvcAgencyX(id); if(Math.abs(e)>0.05)contribs.push({name:ico(a.icon)+' '+a.name,e,link:"a_"+id});}
+        for(const id in AGENCIES){const a=AGENCIES[id]; if(a.effects&&a.effects[mk]!==undefined){const e=effExpr(a.effects[mk],(a.funding??0.5),"a:"+id+":"+mk)*apptAgencyMult(id)*rbAgencyQuakeX(id); if(Math.abs(e)>0.05)contribs.push({name:ico(a.icon)+' '+a.name,e,link:"a_"+id});}
           if(a.loggingEffects&&a.loggingEffects[mk]!==undefined){const e=effExpr(a.loggingEffects[mk],(a.logging??0.5),"a:"+id+":log:"+mk); if(Math.abs(e)>0.05)contribs.push({name:ico(a.icon)+' '+a.name+' harvest',e,link:"a_"+id});}}
         if(LANDUSE.effects[mk]!==undefined){const e=LANDUSE.effects[mk][LANDUSE.index]; if(Math.abs(e)>0.05)contribs.push({name:ico(LANDUSE.icon)+' '+LANDUSE.name,e,link:"landuse"});}
         // only the policies that DIRECTLY target this metric (not downstream ripples)
@@ -39176,7 +39249,7 @@ function renderPolicies(){
       <div class="cat-top"><span class="cat-icon">${ico(p.icon)}</span>
         <div><div class="cat-name">${p.name}</div><div class="cat-dom">${DOMAINS[p.domain].name}</div></div></div>
       ${beaten?`<div class="cat-beaten">${ico('ban')} Defeated on the floor — it cannot be brought back for ${back} more quarter${back===1?'':'s'}.</div>`:''}
-      <div class="cat-desc">${descHTML(p.desc)}</div>
+      <div class="cat-desc">${descHTML(p.desc)}</div>${rbHoldNote(p)}
       ${MEASURE_VARIANTS[id]?`<div class="prv-note">${ico('columns')} Comes in ${Object.keys(MEASURE_VARIANTS[id]).length} forms: you choose which on the floor.</div>`:""}
       ${p.scen&&SCENARIOS[p.scen]?`<div class="prv-note cat-scen">${ico('star')} Only in ${SCENARIOS[p.scen].name}.</div>`:""}
       <div class="cat-meta"><span class="pill ${isRevPol?'rev':'spend'}">${costLabel}</span>${publicSupportPill(publicSupport(id,"enact"))}
@@ -42799,7 +42872,7 @@ const SCENARIOS={
     // what its page shows beside the figures, since the quake has not struck when the game begins
     startRows:()=>[["The Cascadia quake","As your first quarter ends","Unlikely in any term"],
       ["Oregonians it leaves without a home","About "+RB_DISPLACED0.toLocaleString("en-US"),"None"]],
-    laws:{add:["cascadiaAuthority","rebuildBonds","rebuildCredit","rebuildJobs","rightToReturn","quakeRentFreeze","tempHousing","seismicCode","hostFund","coastComeback","retrofitProgram","ugbRebuild","reopenGrants","schoolsFirst","campusRecovery","mobileServices","fastContracts"],
+    laws:{add:["cascadiaAuthority","rebuildBonds","rebuildCredit","rebuildJobs","rightToReturn","quakeRentFreeze","tempHousing","seismicCode","hostFund","coastComeback","retrofitProgram","ugbRebuild","reopenGrants","schoolsFirst","campusRecovery","mobileServices","fastContracts","tempBridges","rebuildFuelTax"],
       off:{cascadiaPrep:"Retrofits take years to build, and the quake strikes as your first quarter ends.",
            highSpeedRail:"No one starts a new rail line while the I-5 bridges are down.",
            jordanCoveLNG:"The terminal site on the Coos Bay waterfront is in the tsunami zone, and the tsunami took it."}},
@@ -43000,7 +43073,22 @@ const SCEN_LAWS={
     costFull:0, capital:5, enactCapital:8, repealCost:3,
     effects:{},
     blocEffect:{businessClass:4, blueCollar:2, homeowners:2, conservative:1, libertarian:-1, socialist:-2, liberal:-2, collegeEducated:-3},
-    ideology:{economic:0.2, govSize:0.1}}
+    ideology:{economic:0.2, govSize:0.1}},
+  tempBridges:{name:"Temporary Bridges Program", domain:"envInfra", icon:"bridge", binary:true, mechanic:"law", scen:"bigOne",
+    whileSit:"cascadiaQuake", sunset:"the quake emergency is over",
+    blurb:"Steel spans over the broken rivers and ravines, so traffic moves while the permanent bridges are rebuilt.",
+    desc:"Temporary, for as long as the quake emergency lasts. Put temporary steel spans over the broken rivers and ravines, with the Army Corps of Engineers and the National Guard, so traffic moves while the permanent bridges are rebuilt.\n\nWhile it is law, Oregon counts as 15 points more reconnected at once, a lift that fades as the permanent bridges come back. Laws and agencies deliver more of their effect sooner, and homes and hospitals rebuild faster. It costs $0.3B a year and expires when the emergency ends. Business, blue-collar, rural and moderate voters approve; libertarians object to the cost.",
+    costFull:0.3, capital:4, enactCapital:6, repealCost:3,
+    effects:{},
+    blocEffect:{businessClass:2, blueCollar:2, rural:2, moderate:2, suburban:1, homeowners:1, libertarian:-2},
+    ideology:{govSize:-0.1}},
+  rebuildFuelTax:{name:"Rebuild Oregon Gas Tax", domain:"economy", icon:"fuel", binary:true, mechanic:"law", scen:"bigOne",
+    blurb:"Ten cents a gallon more at the pump for the bridges and highways the quake broke.",
+    desc:"Add ten cents a gallon to the state gas tax, which Oregon's constitution keeps for roads, to pay for the bridges and highways the quake broke.\n\nWhile it is law, it raises $0.4B a year and the bridges and roads rebuild 10% faster. Drivers pay it at every fill-up, rural Oregonians most of all. Liberal, business and moderate voters approve; rural, conservative and libertarian voters and drivers object.",
+    revenue:0.4, capital:6, enactCapital:9, repealCost:2,
+    effects:{},
+    blocEffect:{liberal:2, businessClass:1, moderate:1, collegeEducated:1, motorists:-4, rural:-4, blueCollar:-2, conservative:-3, libertarian:-4},
+    ideology:{economic:-0.3, govSize:-0.3}}
 };
 const _scenLawStash={};
 function scenLaws(){

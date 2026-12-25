@@ -71,7 +71,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(near(spendingByArea().rebuild,1.5)&&rbFedMatch()===0,"the steady pace is not $1.5B a year before the declaration: "+spendingByArea().rebuild);
   // the quarter after: the declaration, and the first quarter of rebuilding
   GAME.turn=1; rollScenarioBeats();
-  ok(GAME.activeSituations.fedDisasterAid&&near(R.homes,5*rbSeasonX(2)*RB_FUEL_X,0.06)&&near(R.bridges,7.5*rbSeasonX(2)*RB_FUEL_X,0.06)&&near(R.hospitals,8*rbSeasonX(2)*RB_FUEL_X,0.06),"the first quarter of rebuilding: "+JSON.stringify(R));
+  ok(GAME.activeSituations.fedDisasterAid&&near(R.homes,RB_TRACKS.homes.rate*rbSeasonX(2)*RB_FUEL_X*RB_LINK_STEP,0.06)&&near(R.bridges,RB_TRACKS.bridges.rate*rbSeasonX(2)*RB_FUEL_X*rbRoadsX(),0.06)&&near(R.hospitals,RB_TRACKS.hospitals.rate*rbSeasonX(2)*RB_FUEL_X*RB_LINK_STEP,0.06),"the first quarter of rebuilding: "+JSON.stringify(R));
   var allS=function(){ return [GAME.lastDilemmaResult].concat(GAME.splashNext||[]).filter(Boolean); };
   var aidS=allS().filter(function(r){ return r.title==="Federal Disaster Declaration"; })[0];
   ok(GAME.activeSituations.rbHelp&&R.help===1&&allS().some(function(r){ return r.title==="Help From Everywhere"&&r.choice==="No decision: good news"; }),"help from everywhere does not come the quarter after the quake, as good news");
@@ -83,7 +83,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   document.getElementById("splashOk").click(); ok(GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="Next one","a waiting splash does not come next");
   document.getElementById("splashOk").click(); ok(!GAME.lastDilemmaResult,"the splash queue does not empty"); shut();
   ok(near(rbFedMatch(),0.75)&&near(revenueBySource().fedDisasterAid,FED_AID_SHARE*quakeBudgetCost()*clamp(GAME.fedIndex,0.6,1.1)+0.75),"Washington does not pay half of the rebuild: "+rbFedMatch());
-  rbSetPace("allOut"); ok(near(spendingByArea().rebuild,3,0.25)&&near(rbFedMatch(),1.5)&&near(rbStep("homes"),8*rbSeasonX()*rbFuelX()),"the all-out pace is not $3B a year at 1.6 times the speed: "+[spendingByArea().rebuild,rbFedMatch(),rbStep("homes")].join(" "));
+  rbSetPace("allOut"); ok(near(spendingByArea().rebuild,3,0.25)&&near(rbFedMatch(),1.5)&&near(rbStep("homes"),RB_TRACKS.homes.rate*1.6*rbSeasonX()*rbFuelX()*rbLinkStepX()),"the all-out pace is not $3B a year at 1.6 times the speed: "+[spendingByArea().rebuild,rbFedMatch(),rbStep("homes")].join(" "));
   // the quake bites less the more is rebuilt, and age no longer eases it
   var sv0=sitSeverity("cascadiaQuake"); GAME.situationAge.cascadiaQuake=8; var sv8=sitSeverity("cascadiaQuake");
   ok(near(sv0,0.42+0.58*(1-rbAvg()/75),0.002)&&sv8===sv0,"the quake does not follow the rebuild: "+sv0+" "+sv8);
@@ -92,7 +92,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // the Governing Board card, and its pace buttons
   currentView="board"; detailKey=null; render(); var d=$(".rbdesk");
   ok(d&&d.querySelectorAll("[data-rbpace]").length===3&&d.querySelector('[data-rbpace="allOut"].on')&&/Oregonians still displaced/.test(d.textContent)&&/Goal for the term/.test(d.textContent)&&/half of the rebuild line/.test(d.textContent),"the Governing Board has no rebuild card: "+(d?d.textContent.slice(0,200):"none"));
-  ok(d&&d.querySelectorAll(".rb-row").length===3&&d.querySelector(".rb-bar u"),"the card does not show three tracks against the goal");
+  ok(d&&d.querySelectorAll(".rb-rows .rb-row").length===3&&d.querySelector(".rb-bar u"),"the card does not show three tracks against the goal");
   d.querySelector('[data-rbpace="steady"]').click();
   ok(GAME.rebuild.pace==="steady"&&$('.rbdesk [data-rbpace="steady"].on')&&currentView==="board"&&!detailKey,"a pace button does not set the pace, or opens the quake");
   // where the repairs go first: a track faster, the region warmer, the others cooler
@@ -103,7 +103,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   rbPrioTick(); rbPrioTick();
   var mg=GAME.grudges.filter(function(g){ return g.target==="c_Multnomah"&&/first$/.test(g.label); });
   ok(mg.length===1&&near(countyGrudge("Multnomah")-pm,2*RB_PRIO_UP,0.05)&&countyGrudge("Clatsop")<pc-1&&countyGrudge("Harney")===pr,"the metro first does not warm the metro and cool the coast, or reaches the east: "+[countyGrudge("Multnomah")-pm,countyGrudge("Clatsop")-pc,countyGrudge("Harney")-pr,mg.length].join(" "));
-  rbSetPrio("coast"); ok(near(rbStep("hospitals"),RB_TRACKS.hospitals.rate*1.15*rbSeasonX()*rbFuelX()*rbAuthorityX()*rbPowersX()*R.mods.hospitals*RB_PACE[R.pace].x,0.001),"the coast first does not speed the hospitals");
+  rbSetPrio("coast"); ok(near(rbStep("hospitals"),RB_TRACKS.hospitals.rate*1.15*rbSeasonX()*rbFuelX()*rbAuthorityX()*rbPowersX()*R.mods.hospitals*RB_PACE[R.pace].x*rbLinkStepX(),0.001),"the coast first does not speed the hospitals");
   rbSetPrio("even"); ok(rbStep("bridges")===bs0,"spreading the repairs evenly does not restore the pace");
   var gN=GAME.grudges.length; rbPrioTick(); ok(GAME.grudges.length===gN,"spreading the repairs evenly still moves the counties");
   // the recovery beyond the tracks
@@ -386,8 +386,8 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   R.homes=R.bridges=R.hospitals=30; R.left=0;
   var rb0=rbBusiness(), rs0=rbSchools(), ru0=rbServiceOpen("universities"), rc0=rbServiceOpen("courts"), rh0=rbServiceOpen("humanServices"), rt0=rbServiceOpen("transit"), rsl0=rbStudentsLeaving();
   nlOn("reopenGrants"); nlOn("schoolsFirst"); nlOn("campusRecovery"); nlOn("mobileServices");
-  ok(near(rbBusiness()-rb0,RB_BIZ_LAW,0.11)&&near(rbSchools()-rs0,RB_SCHOOL_LAW,0.11)&&near(rbServiceOpen("schools")-rs0,RB_SCHOOL_LAW,0.11),"the grants or the Schools First Act do not open more: "+[rb0,rbBusiness(),rs0,rbSchools()].join(" "));
-  ok(near(rbServiceOpen("universities")-ru0,15,0.11)&&near(rbServiceOpen("courts")-rc0,15,0.11)&&near(rbServiceOpen("humanServices")-rh0,15,0.11)&&rbServiceOpen("transit")===rt0&&rbStudentsLeaving()<rsl0,"the campus fund or the mobile offices do not open more, or open the wrong services: "+[ru0,rbServiceOpen("universities"),rc0,rbServiceOpen("courts"),rsl0,rbStudentsLeaving()].join(" "));
+  var lx=rbLinkX(); ok(lx<1&&near(rbBusiness()-rb0,RB_BIZ_LAW*lx,0.11)&&near(rbSchools()-rs0,RB_SCHOOL_LAW*lx,0.11)&&near(rbServiceOpen("schools")-rs0,RB_SCHOOL_LAW*lx,0.11),"the grants or the Schools First Act do not open more: "+[rb0,rbBusiness(),rs0,rbSchools()].join(" "));
+  ok(near(rbServiceOpen("universities")-ru0,15*lx,0.11)&&near(rbServiceOpen("courts")-rc0,15*lx,0.11)&&near(rbServiceOpen("humanServices")-rh0,15*lx,0.11)&&rbServiceOpen("transit")===rt0&&rbStudentsLeaving()<rsl0,"the campus fund or the mobile offices do not open more, or open the wrong services: "+[ru0,rbServiceOpen("universities"),rc0,rbServiceOpen("courts"),rsl0,rbStudentsLeaving()].join(" "));
   ["reopenGrants","schoolsFirst","campusRecovery","mobileServices"].forEach(nlOff);
   ok(rbBusiness()===rb0&&rbServiceOpen("courts")===rc0,"repealing the reopening laws does not undo them");
   var rf0=rbFraudP(), rst0=rbStep("bridges"); nlOn("fastContracts");
@@ -395,6 +395,60 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   nlOff("fastContracts");
   ok(billPush(SCEN_LAWS.fastContracts,"enact")>0&&billPush(SCEN_LAWS.schoolsFirst,"enact")<0,"the no-bid contracts are not a bill of the right, or the Schools First Act not one of the left");
   GAME.rebuild=JSON.parse(rlR); R=GAME.rebuild;
+  // reconnecting Oregon: laws and agencies held back, homes and hospitals slower, until the roads are back
+  var lkK=JSON.stringify({g:GAME.grudges,cap:GAME.capital,sd:GAME.structuralDebt||0,odot:AGENCIES.odot.funding,a:GAME.activeSituations,ag:GAME.situationAge}), lkR=JSON.stringify(R), lkT=GAME.turn;
+  GAME.turn=R.t0+8; R.homes=R.hospitals=20; R.bridges=0;
+  ok(rbLink(R)===0&&near(rbLinkX(),RB_LINK_FLOOR)&&near(rbLinkStepX(R),RB_LINK_STEP),"nothing reconnected does not hold laws to the floor: "+[rbLink(R),rbLinkX(),rbLinkStepX(R)].join(" "));
+  var lkP=Object.keys(POLICIES).filter(function(i){ var p=POLICIES[i]; return p.enacted!==false&&!p.scen&&p.effects&&Object.keys(p.effects).length&&rbSvcLawX(p)===1&&Math.abs(policyEffect(p,Object.keys(p.effects)[0]))>0.01; })[0];
+  ok(!!lkP,"no ordinary law to hold back");
+  var lkk=Object.keys(POLICIES[lkP].effects)[0], le0=policyEffect(POLICIES[lkP],lkk);
+  var lkS=Object.keys(SCEN_LAWS).filter(function(i){ return SCEN_LAWS[i].scen==="bigOne"&&Object.keys(SCEN_LAWS[i].effects).length; })[0];
+  nlOn(lkS); var ls0=policyEffect(POLICIES[lkS],Object.keys(POLICIES[lkS].effects)[0]);
+  var lh0=rbStep("homes"), lp0=rbStep("hospitals"), lb0=rbStep("bridges"), la0=rbAgencyQuakeX("odot");
+  ok(rbHoldNote(CATALOG[Object.keys(CATALOG).filter(function(i){ return !CATALOG[i].scen&&CATALOG[i].effects&&Object.keys(CATALOG[i].effects).length; })[0]]).indexOf("40%")>0&&rbHoldNote(SCEN_LAWS.tempBridges)==="","a law's page does not say the quake holds it back, or says so of the Big One's own laws");
+  ok(/deliver <b>40%<\/b>/.test(rbLinkDeskHTML(R)),"the rebuild card does not say how much laws deliver");
+  R.bridges=RB_LINK_AT;
+  ok(rbLink(R)>=RB_LINK_AT-0.01&&rbLinkX()===1&&rbLinkStepX(R)===1&&rbHoldNote(POLICIES[lkP])==="","reconnected does not let laws work at full strength: "+[rbLink(R),rbLinkX()].join(" "));
+  ok(near(le0/policyEffect(POLICIES[lkP],lkk),RB_LINK_FLOOR,0.005),"an ordinary law is not held to "+RB_LINK_FLOOR+" before the roads are back: "+lkP+" "+[le0,policyEffect(POLICIES[lkP],lkk)].join(" "));
+  ok(near(ls0,policyEffect(POLICIES[lkS],Object.keys(POLICIES[lkS].effects)[0]),0.0001),"a Big One law is held back by the roads: "+lkS);
+  ok(near(la0,RB_LINK_FLOOR)&&rbAgencyQuakeX("odot")===1,"an agency is not held back by the roads");
+  ok(near(lh0/rbStep("homes"),RB_LINK_STEP,0.001)&&near(lp0/rbStep("hospitals"),RB_LINK_STEP,0.001)&&near(lb0,rbStep("bridges"),0.0001),"homes and hospitals do not wait on the roads, or the roads wait on themselves");
+  nlOff(lkS);
+  // temporary bridges: 15 points at once, fading as the permanent ones come back
+  R.bridges=0; nlOn("tempBridges"); ok(near(rbLink(R),RB_SPAN_PTS,0.01),"temporary bridges do not reconnect the state: "+rbLink(R));
+  R.bridges=35; var lpw=rbPower(R); ok(near(rbLink(R),35*(1-RB_LINK_POWER+RB_LINK_POWER*lpw/100)+RB_SPAN_PTS/2,0.06),"temporary bridges do not fade as the permanent ones come back");
+  R.bridges=RB_LINK_AT; ok(near(rbLink(R),RB_LINK_AT*(1-RB_LINK_POWER+RB_LINK_POWER*lpw/100),0.06),"temporary bridges count once the permanent ones are back");
+  nlOff("tempBridges");
+  ok(CATALOG.tempBridges&&CATALOG.tempBridges.whileSit==="cascadiaQuake"&&new RegExp(RB_SPAN_PTS+" points more reconnected").test(CATALOG.tempBridges.desc)
+    &&CATALOG.rebuildFuelTax&&CATALOG.rebuildFuelTax.revenue===0.4&&new RegExp(Math.round(RB_FUELTAX_X*100)+"% faster").test(CATALOG.rebuildFuelTax.desc)
+    &&SECTION_OF.tempBridges&&SECTION_OF.rebuildFuelTax&&SCENARIOS.bigOne.laws.add.indexOf("rebuildFuelTax")>=0,"the temporary bridges or the gas tax are not on offer, or their pages do not match");
+  ok(billPush(SCEN_LAWS.rebuildFuelTax,"enact")<0,"a gas tax for the rebuild reads as a bill of the right");
+  // highway and transit dollars build the bridges and roads
+  R.bridges=20; AGENCIES.odot.funding=0.5; var lr0=rbStep("bridges");
+  AGENCIES.odot.funding=1; var lr1=rbStep("bridges"); AGENCIES.odot.funding=0; var lr2=rbStep("bridges"); AGENCIES.odot.funding=0.5;
+  ok(near(lr1/lr0,1+RB_ODOT_K,0.001)&&near(lr2/lr0,1-RB_ODOT_K,0.001),"ODOT's funding does not build the bridges and roads: "+[lr0,lr1,lr2].join(" "));
+  var ltr=POLICIES.transitInvestment?JSON.stringify(POLICIES.transitInvestment):null, lto=rbServiceOpen("transit");
+  nlOn("transitInvestment"); POLICIES.transitInvestment.eff=1;
+  ok(near(rbStep("bridges")/lr0,1+RB_TRANSIT_K,0.001)&&near(rbServiceOpen("transit")-lto,RB_SVC_LAWS.transit[1]*rbLinkX(),0.11),"transit investment does not help rebuild the bridges or reopen transit: "+[rbStep("bridges")/lr0,lto,rbServiceOpen("transit")].join(" "));
+  if(ltr)POLICIES.transitInvestment=JSON.parse(ltr); else nlOff("transitInvestment");
+  var lib=POLICIES.infraBank?JSON.stringify(POLICIES.infraBank):null; ok(/An Infrastructure Capital Program would put its dollars/.test(rbDeskHTML())||!!lib,"the card does not offer the infrastructure program");
+  nlOn("infraBank"); POLICIES.infraBank.value=1; delete POLICIES.infraBank.eff;
+  ok(near(rbStep("bridges")/lr0,1+RB_INFRA_K*rbInfraLvl(),0.001)&&rbInfraLvl()>0.9&&/Infrastructure Capital Program has them/.test(rbDeskHTML()),"the infrastructure program's dollars do not build the bridges and roads: "+[rbStep("bridges")/lr0,rbInfraLvl()].join(" "));
+  if(lib)POLICIES.infraBank=JSON.parse(lib); else nlOff("infraBank");
+  nlOn("rebuildFuelTax"); ok(near(rbStep("bridges")/lr0,1+RB_FUELTAX_X,0.001)&&/Gas Tax has them/.test(rbDeskHTML()),"the rebuild gas tax does not speed the bridges, or the card does not say so"); nlOff("rebuildFuelTax");
+  AGENCIES.odot.funding=1; ok(/ODOT's funding has the bridges and roads 25% faster/.test(rbDeskHTML()),"the card does not say what ODOT's funding does"); AGENCIES.odot.funding=0.5;
+  ok(/ODOT's highway dollars go into the bridges and roads/.test(rbDeskHTML()),"the card does not say ODOT's dollars build the bridges");
+  // the projections see the roads coming back
+  R.bridges=10; R.homes=10; var lq=rbQuartersTo("homes",RB_GOAL), lq0=0, lv=10; while(lv<RB_GOAL&&lq0<80){ lv+=rbStep("homes",R,GAME.turn+lq0); lq0++; }
+  ok(lq>0&&lq<lq0,"the forecast for homes does not see the roads coming back: "+[lq,lq0].join(" "));
+  // the line crossed: once, with news
+  GAME.lastDilemmaResult=null; GAME.splashNext=null; R.linked=null; R.bridges=RB_LINK_AT-2; R.homes=R.hospitals=40; GAME.turn=R.t0+10; GAME.activeSituations.cascadiaQuake=true; rbTick();
+  var lsp=[GAME.lastDilemmaResult].concat(GAME.splashNext||[]).filter(function(s){ return s&&s.title==="Oregon Is Reconnected"; });
+  ok(R.linked===GAME.turn&&lsp.length===1&&/full effect/.test(lsp[0].desc)&&!/NaN|undefined/.test(lsp[0].desc),"crossing the line has no news: "+[R.linked,R.bridges,rbLink(R)].join(" "));
+  GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.turn++; rbTick();
+  ok(![GAME.lastDilemmaResult].concat(GAME.splashNext||[]).some(function(s){ return s&&s.title==="Oregon Is Reconnected"; })&&/Reconnected in/.test(rbLinkDeskHTML(R)),"the state is reconnected twice, or the card forgets when");
+  var lkk2=JSON.parse(lkK); GAME.grudges=lkk2.g; GAME.capital=lkk2.cap; GAME.structuralDebt=lkk2.sd; AGENCIES.odot.funding=lkk2.odot; GAME.activeSituations=lkk2.a; GAME.situationAge=lkk2.ag;
+  GAME.rebuild=JSON.parse(lkR); R=GAME.rebuild; GAME.turn=lkT; GAME.lastDilemmaResult=null; GAME.splashNext=null;
   // the recovery's laws lean the way the voters they please do: borrowing for the
   // rebuild is not a left-wing bill, and -1 on govSize is the bigger state
   ok(Math.abs(billPush(CATALOG.rebuildBonds,"enact"))<0.15&&CATALOG.rebuildBonds.blocEffect.conservative>=0,"the recovery bonds read as a partisan bill");
