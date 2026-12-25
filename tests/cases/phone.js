@@ -15,6 +15,9 @@ setTimeout(function(){ var out=[], W=window.innerWidth;
   var wm=document.getElementById("welcomeModal"); if(wm&&wm.classList.contains("hidden"))showWelcome(function(){}); scan("opening screen",wm);
   hide();
   ["board","policies","caucus","execorders","appointments","voters","budget","camphq","compass","countymap"].forEach(function(v){ currentView=v; detailKey=null; render(); scan("view "+v); });
+  // the Campaign HQ popup at the end of a quarter, its folder tabs on one row
+  hide(); showCampPopup({}); scan("campaign popup",document.getElementById("campPopupModal"));
+  [].forEach.call(document.querySelectorAll("#campPopupModal .ctabs button"),function(b){ var cr=b.closest(".camp-popup-card").getBoundingClientRect(), r=b.getBoundingClientRect(); if(r.right>cr.right+1)out.push("campaign popup tab "+b.dataset.camptab+" OVERFLOWS the card by "+Math.round(r.right-cr.right)); }); hide();
   ["funds","credit"].forEach(function(t){ currentView="budget"; window._budgetTab=t; render(); scan("budget tab "+t); }); window._budgetTab="budget";
   ["p_charterSchools","p_stateSchoolFund","a_corrections","m_gdp","i_localAutonomy","v_renters"].forEach(function(d){ currentView="detail"; detailKey=d; render(); scan("page "+d); });
   // a vote screen
