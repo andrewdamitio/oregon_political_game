@@ -6221,6 +6221,7 @@ const SECTION_OF={
   cascadiaAuthority:"environment", rebuildBonds:"taxes", rebuildCredit:"taxes", rebuildJobs:"economy", rightToReturn:"welfare",
   quakeRentFreeze:"welfare", tempHousing:"welfare", seismicCode:"environment",
   hostFund:"pubservices", coastComeback:"economy", retrofitProgram:"environment", ugbRebuild:"environment",
+  reopenGrants:"economy", schoolsFirst:"pubservices", campusRecovery:"pubservices", mobileServices:"welfare", fastContracts:"economy",
   evictionMoratorium:"welfare", uiExtension:"welfare", workShare:"economy", bridgeLoans:"economy", stateFurloughs:"pubservices",
   // policies & agencies — taxes
   incomeTax:"taxes", cannabisTax:"taxes", corpTax:"taxes", salesTax:"taxes", gasTax:"taxes", vehicleReg:"taxes", evFee:"taxes", estateTax:"taxes", eitc:"taxes",
@@ -17260,6 +17261,12 @@ function rbOn(){ return GAME.scenario==="bigOne"&&!!GAME.rebuild; }
    fully open. A choice can hold a service back for a while ({k, x, until}
    in R.svcMods). Each reopening (RB_SVC_OPEN) is news. */
 const RB_SVC_OPEN=50;
+/* the recovery's laws for the services and the measures: points more open
+   while each is law (RB_SVC_LAWS), and the Emergency Contracting Act's speed
+   and the fraud it lets in */
+const RB_SVC_LAWS={universities:["campusRecovery",15], courts:["mobileServices",15], humanServices:["mobileServices",15]},
+  RB_BIZ_LAW=8, RB_SCHOOL_LAW=10, RB_FAST_X=0.06, RB_FAST_FRAUD=1;
+function rbSvcLawUp(k){ const L=RB_SVC_LAWS[k]; return L?L[1]*rbLawOn(L[0]):0; }
 const RB_SERVICES={
   universities:{name:"Universities", icon:"cap", floor:0.3, laws:["universities","stateColleges","communityColleges"], agencies:[],
     what:"Public universities, regional colleges and community colleges",
@@ -17281,7 +17288,7 @@ const RB_SERVICES={
     open:R=>0.85*R.bridges+0.15*rbPower(R)}
 };
 function rbSvcMod(k,R){ R=R||GAME.rebuild; let x=0; for(const m of (R&&R.svcMods)||[])if(m.k===k&&GAME.turn<=m.until)x+=m.x; return x; }
-function rbServiceOpen(k,R){ R=R||GAME.rebuild; const S=RB_SERVICES[k]; if(!R||!S)return 100; return +clamp(S.open(R)+rbSvcMod(k,R),0,100).toFixed(1); }
+function rbServiceOpen(k,R){ R=R||GAME.rebuild; const S=RB_SERVICES[k]; if(!R||!S)return 100; return +clamp(S.open(R)+rbSvcMod(k,R)+rbSvcLawUp(k),0,100).toFixed(1); }
 function rbServiceX(k){ if(!rbOn())return 1; const S=RB_SERVICES[k]; return S.floor+(1-S.floor)*rbServiceOpen(k)/100; }
 /* how much of a law's effect a closed service lets through */
 function rbSvcLawX(p){
@@ -17378,7 +17385,7 @@ function rbSinceText(q){ const N=["","one","two","three","four","five","six","se
   return r===0?cap(w)+" "+yr:r===2?cap(w)+" and a half years":r===3?"Almost "+(N[y+1]||String(y+1))+" years":"More than "+w+" "+yr; }
 function rbPaidText(verb){ const p=GAME._rbPaid; GAME._rbPaid=null; if(!p||!(p.amt>0))return "Oregon owes nothing more.";
   return "Oregon "+(verb||"paid back")+" <b>$"+p.amt.toFixed(2)+"B</b>"+(p.debt>0.005?(p.rd>0.005?": $"+p.rd.toFixed(2)+"B from the Rainy Day Fund and $"+p.debt.toFixed(2)+"B borrowed.":", all of it borrowed."):", all of it from the Rainy Day Fund."); }
-function rbFraudP(){ const R=GAME.rebuild; if(!R)return 0; return RB_FRAUD_P*(R.pace==="allOut"?RB_FRAUD_ALLOUT:1)*(1-0.5*rbLawOn("cascadiaAuthority")); }
+function rbFraudP(){ const R=GAME.rebuild; if(!R)return 0; return RB_FRAUD_P*(R.pace==="allOut"?RB_FRAUD_ALLOUT:1)*(1-0.5*rbLawOn("cascadiaAuthority"))*(1+RB_FAST_FRAUD*rbLawOn("fastContracts")); }
 /* THE RECOVERY, beyond the three tracks. Each measure drives statistics of
    its own while the emergency runs: the quake's pull on a statistic eases
    as the measure it follows comes back (RB_METRIC_IND), from full with
@@ -17458,9 +17465,9 @@ function rbRallyEnd(){
   }
 }
 function rbBusiness(R){ R=R||GAME.rebuild; if(!R)return 0;
-  return +clamp(20+0.45*R.bridges+0.2*R.homes+0.15*rbPower(R)-150*(R.left||0)/RB_OR_POP,0,100).toFixed(1); }
+  return +clamp(20+0.45*R.bridges+0.2*R.homes+0.15*rbPower(R)-150*(R.left||0)/RB_OR_POP+RB_BIZ_LAW*rbLawOn("reopenGrants"),0,100).toFixed(1); }
 function rbSchools(R){ R=R||GAME.rebuild; if(!R)return 0;
-  return +clamp(15+0.45*R.homes+0.25*R.bridges+0.15*rbPower(R),0,100).toFixed(1); }
+  return +clamp(15+0.45*R.homes+0.25*R.bridges+0.15*rbPower(R)+RB_SCHOOL_LAW*rbLawOn("schoolsFirst"),0,100).toFixed(1); }
 function rbMeasure(k,R){ R=R||GAME.rebuild; return k==="power"?rbPower(R):k==="business"?rbBusiness(R):k==="schools"?rbSchools(R):(R?R[k]:0); }
 /* the quake's bite on one statistic, from the measure it follows */
 function rbIndSev(k){
@@ -17926,7 +17933,7 @@ function rbRecordHTML(mode){
 }
 function rbAvg(R){ R=R||GAME.rebuild; return R?(R.homes+R.bridges+R.hospitals)/3:0; }
 function rbDisplaced(R){ R=R||GAME.rebuild; if(!R)return 0; return Math.round(R.d0*Math.pow(1-clamp(R.homes,0,100)/100,1.6)/100)*100; }
-function rbStep(k,R,t){ R=R||GAME.rebuild; return (k==="homes"?(1-RB_FREEZE_SLOW*rbLawOn("quakeRentFreeze"))*(1+RB_CREDIT_X*rbLawOn("rebuildCredit"))*(1+RB_UGB_X*rbLawOn("ugbRebuild")):1)*RB_TRACKS[k].rate*RB_PACE[R.pace].x*((R.mods&&R.mods[k])||1)*rbPrioX(k,R)*rbAuthorityX()*rbFireX()*rbPowersX()*rbJobsX()*rbSeasonX(t)*rbFuelX(t); }
+function rbStep(k,R,t){ R=R||GAME.rebuild; return (k==="homes"?(1-RB_FREEZE_SLOW*rbLawOn("quakeRentFreeze"))*(1+RB_CREDIT_X*rbLawOn("rebuildCredit"))*(1+RB_UGB_X*rbLawOn("ugbRebuild")):1)*RB_TRACKS[k].rate*RB_PACE[R.pace].x*((R.mods&&R.mods[k])||1)*rbPrioX(k,R)*rbAuthorityX()*rbFireX()*rbPowersX()*rbJobsX()*(1+RB_FAST_X*rbLawOn("fastContracts"))*rbSeasonX(t)*rbFuelX(t); }
 /* the Cascadia Rebuilding Authority: every track 15% faster once it is running */
 const RB_AUTHORITY_X=0.15, RB_BOND_SHARE=0.6;
 function rbAuthorityX(){ const p=POLICIES.cascadiaAuthority; return (p&&p.enacted!==false)?1+RB_AUTHORITY_X*clamp(effLevelOf(p),0,1):1; }
@@ -30048,7 +30055,7 @@ const VERSION_HISTORY=[
   ["13.9","December 22, 2026","Replacing a chair opens a list of candidates, not a dropdown: who wants the gavel, their loyalty and where it is heading, where they stand on the committee's issues, every other issue they break with the party on, and what the gavel would do, with a link to each file. A member's file offers the gavel they want."],
   ["14.0","December 22, 2026","After the Big One is a rebuild: homes, bridges and roads, and hospitals come back at a pace you set and pay for, toward a goal for the term, with choices along the way, its own laws and extraordinary politics after the quake. Scenarios can now add laws of their own, take laws off the table and leave out crises that do not fit."],
   ["14.9","December 24, 2026","After the Big One, the rebuild is a boom: while it is being paid for it holds unemployment down and growth up, and when the work runs out the lift fades and layoffs follow. A card as it nears its end decides whether the crews move on to school retrofits, are retrained, or are let go."],
-  ["15.0","December 24, 2026","After the Big One has four more laws of its own for the later years: a fund for the eastern counties that took in the displaced, a recovery act for the coast towns, a program that keeps the crews retrofitting older buildings after the rebuild, and a law letting homes be built past the growth boundaries."],
+  ["15.0","December 24, 2026","After the Big One has nine more laws of its own: for the eastern host counties, the coast towns, older buildings, the growth boundaries, Main Street, the schools, the campuses, the courts and benefits offices, and no-bid rebuild contracts."],
   ["14.8","December 24, 2026","After the Big One, the crises left out at the start come back as the state recovers: the overdose crisis once the emergency is over, the fight over nonprofit contracts as the rebuild nears its end, and downtown Portland's troubles when it is finished. There is no unemployment-system meltdown after the quake."],
   ["14.7","December 24, 2026","On phones, folder tabs stay on one row, the Campaign HQ popup keeps a single button at the bottom, voter groups take two lines each, and the Issue Web legend, the county map's views and the committee rows no longer break apart. In the Big One, the border question counts the westerners who settled east."],
   ["14.6","December 24, 2026","After the Big One, those who leave are mostly younger renters, so the coast, the valley and their legislative districts move right, and some coast towns never come back. The displaced who vote or settle east move their host counties left and sour them on Salem, and the county map shows the quake's toll on each county's voters."],
@@ -42792,7 +42799,7 @@ const SCENARIOS={
     // what its page shows beside the figures, since the quake has not struck when the game begins
     startRows:()=>[["The Cascadia quake","As your first quarter ends","Unlikely in any term"],
       ["Oregonians it leaves without a home","About "+RB_DISPLACED0.toLocaleString("en-US"),"None"]],
-    laws:{add:["cascadiaAuthority","rebuildBonds","rebuildCredit","rebuildJobs","rightToReturn","quakeRentFreeze","tempHousing","seismicCode","hostFund","coastComeback","retrofitProgram","ugbRebuild"],
+    laws:{add:["cascadiaAuthority","rebuildBonds","rebuildCredit","rebuildJobs","rightToReturn","quakeRentFreeze","tempHousing","seismicCode","hostFund","coastComeback","retrofitProgram","ugbRebuild","reopenGrants","schoolsFirst","campusRecovery","mobileServices","fastContracts"],
       off:{cascadiaPrep:"Retrofits take years to build, and the quake strikes as your first quarter ends.",
            highSpeedRail:"No one starts a new rail line while the I-5 bridges are down.",
            jordanCoveLNG:"The terminal site on the Coos Bay waterfront is in the tsunami zone, and the tsunami took it."}},
@@ -42958,7 +42965,42 @@ const SCEN_LAWS={
     costFull:0, capital:6, enactCapital:9, repealCost:4,
     effects:{environment:-1.5}, indicatorEffects:{housingAffordability:2},
     blocEffect:{businessClass:4, libertarian:4, conservative:3, homeowners:1, renters:1, moderate:-1, socialist:-1, collegeEducated:-3, liberal:-3},
-    ideology:{economic:0.3, govSize:0.3}}
+    ideology:{economic:0.3, govSize:0.3}},
+  reopenGrants:{name:"Main Street Reopening Grants", domain:"economy", icon:"cart", binary:true, mechanic:"law", scen:"bigOne",
+    blurb:"Grants to small businesses in the quake zone to reopen their doors: jobs come back sooner, and fewer workers leave.",
+    desc:"Grants to small businesses in the quake zone to clear their buildings, replace their stock and make payroll until their customers come back.\n\nWhile it is law, the share of businesses open is 8 points higher, so jobs, growth and incomes recover sooner and fewer workers leave Oregon for jobs elsewhere. It costs $0.3B a year. Business and moderate voters approve; socialists call it a giveaway, and libertarians object to the state choosing who reopens.",
+    costFull:0.3, capital:5, enactCapital:8, repealCost:4,
+    effects:{}, indicatorEffects:{downtown:2},
+    blocEffect:{businessClass:5, moderate:2, homeowners:1, suburban:1, conservative:1, blueCollar:1, socialist:-2, libertarian:-2},
+    ideology:{economic:0.1, govSize:-0.15}},
+  schoolsFirst:{name:"Schools First Act", domain:"eduHealth", icon:"school", binary:true, mechanic:"law", scen:"bigOne",
+    blurb:"Portables, borrowed halls and rerouted buses to put every child back in a classroom as fast as possible.",
+    desc:"Put every child back in a classroom as fast as possible: portable classrooms on the playgrounds, borrowed churches and community halls, and buses rerouted around the broken roads.\n\nWhile it is law, the share of schools open is 10 points higher, so children's learning recovers sooner and the State School Fund delivers more of what it pays for. It costs $0.25B a year. Parents, teachers' unions and moderate voters approve; libertarians object to the cost.",
+    costFull:0.25, capital:4, enactCapital:6, repealCost:4,
+    effects:{},
+    blocEffect:{parents:5, publicUnions:3, moderate:2, liberal:2, suburban:1, minorities:1, wealthy:-1, libertarian:-2},
+    ideology:{economic:-0.1, govSize:-0.15}},
+  campusRecovery:{name:"Campus Recovery Fund", domain:"eduHealth", icon:"cap", binary:true, mechanic:"law", scen:"bigOne",
+    blurb:"Modular classrooms, leased space and student housing to reopen the universities before their students transfer away.",
+    desc:"Emergency money for the public universities and colleges: modular classrooms, leased space in buildings that came through the quake, and housing for students whose dorms were red-tagged.\n\nWhile it is law, the campuses are 15 points more open, so they reopen sooner and fewer students transfer to schools in other states. It costs $0.25B a year. College-educated voters and the faculty unions approve; conservative and libertarian voters object to the cost.",
+    costFull:0.25, capital:4, enactCapital:6, repealCost:4,
+    effects:{},
+    blocEffect:{collegeEducated:4, publicUnions:2, liberal:2, parents:1, moderate:1, conservative:-1, libertarian:-2},
+    ideology:{economic:-0.1, govSize:-0.15}},
+  mobileServices:{name:"Mobile State Offices Act", domain:"social", icon:"truck", binary:true, mechanic:"law", scen:"bigOne",
+    blurb:"Courts in school gyms and benefits offices in trailers, so the state keeps working while its buildings are closed.",
+    desc:"Hold court in school gyms and run human services offices out of trailers and vans in the shelters and host towns, until their own buildings reopen.\n\nWhile it is law, the courts and the human services offices are each 15 points more open, so the Judicial Department and the Department of Human Services do more of their work. It costs $0.15B a year. Poor voters and renters approve; libertarians object.",
+    costFull:0.15, capital:3, enactCapital:5, repealCost:3,
+    effects:{},
+    blocEffect:{poor:3, renters:2, minorities:1, liberal:1, moderate:1, libertarian:-1},
+    ideology:{economic:-0.1, govSize:-0.1}},
+  fastContracts:{name:"Emergency Contracting Act", domain:"envInfra", icon:"briefcase", binary:true, mechanic:"law", scen:"bigOne",
+    blurb:"Rebuild contracts without competitive bids: crews start sooner, and there is more room for fraud.",
+    desc:"Let the state and local governments award rebuild contracts without competitive bids, and skip most of the usual paperwork.\n\nWhile it is law, every rebuild track goes 6% faster. Fewer bids and fewer checks also leave more room for fraud on the rebuild. It costs nothing. Business, blue-collar and homeowner voters approve; liberal and college-educated voters object to the no-bid contracts.",
+    costFull:0, capital:5, enactCapital:8, repealCost:3,
+    effects:{},
+    blocEffect:{businessClass:4, blueCollar:2, homeowners:2, conservative:1, libertarian:-1, socialist:-2, liberal:-2, collegeEducated:-3},
+    ideology:{economic:0.2, govSize:0.1}}
 };
 const _scenLawStash={};
 function scenLaws(){

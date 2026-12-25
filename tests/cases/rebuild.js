@@ -376,6 +376,25 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(billPush(SCEN_LAWS.ugbRebuild,"enact")>0&&billPush(SCEN_LAWS.retrofitProgram,"enact")<0,"the growth-boundaries law is not a bill of the right, or the retrofit program not one of the left");
   var nlk=JSON.parse(nlK); GAME.grudges=nlk.g; GAME.capital=nlk.cap; GAME.structuralDebt=nlk.sd;
   GAME.rebuild=JSON.parse(nlR); R=GAME.rebuild; GAME.turn=nlT; GAME.lastDilemmaResult=null; GAME.splashNext=null;
+  // the laws that reopen the state: businesses, schools, campuses, courts and offices, and contracts
+  var rlR=JSON.stringify(R);
+  ["reopenGrants","schoolsFirst","campusRecovery","mobileServices","fastContracts"].forEach(function(i){ var p=CATALOG[i];
+    ok(p&&p.scen==="bigOne"&&SCENARIOS.bigOne.laws.add.indexOf(i)>=0&&SECTION_OF[i]&&!/NaN|undefined|—.*—/.test(p.desc),i+" is not on offer in the Big One, or its page reads badly"); });
+  ok(new RegExp(RB_BIZ_LAW+" points higher").test(CATALOG.reopenGrants.desc)&&new RegExp(RB_SCHOOL_LAW+" points higher").test(CATALOG.schoolsFirst.desc)
+    &&new RegExp(RB_SVC_LAWS.universities[1]+" points more open").test(CATALOG.campusRecovery.desc)&&new RegExp(RB_SVC_LAWS.courts[1]+" points more open").test(CATALOG.mobileServices.desc)
+    &&RB_SVC_LAWS.humanServices[0]==="mobileServices"&&new RegExp(Math.round(RB_FAST_X*100)+"% faster").test(CATALOG.fastContracts.desc),"a reopening law's page does not match what it does");
+  R.homes=R.bridges=R.hospitals=30; R.left=0;
+  var rb0=rbBusiness(), rs0=rbSchools(), ru0=rbServiceOpen("universities"), rc0=rbServiceOpen("courts"), rh0=rbServiceOpen("humanServices"), rt0=rbServiceOpen("transit"), rsl0=rbStudentsLeaving();
+  nlOn("reopenGrants"); nlOn("schoolsFirst"); nlOn("campusRecovery"); nlOn("mobileServices");
+  ok(near(rbBusiness()-rb0,RB_BIZ_LAW,0.11)&&near(rbSchools()-rs0,RB_SCHOOL_LAW,0.11)&&near(rbServiceOpen("schools")-rs0,RB_SCHOOL_LAW,0.11),"the grants or the Schools First Act do not open more: "+[rb0,rbBusiness(),rs0,rbSchools()].join(" "));
+  ok(near(rbServiceOpen("universities")-ru0,15,0.11)&&near(rbServiceOpen("courts")-rc0,15,0.11)&&near(rbServiceOpen("humanServices")-rh0,15,0.11)&&rbServiceOpen("transit")===rt0&&rbStudentsLeaving()<rsl0,"the campus fund or the mobile offices do not open more, or open the wrong services: "+[ru0,rbServiceOpen("universities"),rc0,rbServiceOpen("courts"),rsl0,rbStudentsLeaving()].join(" "));
+  ["reopenGrants","schoolsFirst","campusRecovery","mobileServices"].forEach(nlOff);
+  ok(rbBusiness()===rb0&&rbServiceOpen("courts")===rc0,"repealing the reopening laws does not undo them");
+  var rf0=rbFraudP(), rst0=rbStep("bridges"); nlOn("fastContracts");
+  ok(near(rbFraudP(),rf0*(1+RB_FAST_FRAUD),0.0001)&&near(rbStep("bridges"),rst0*(1+RB_FAST_X),0.0001),"the no-bid contracts are not faster, or not riskier: "+[rf0,rbFraudP(),rst0,rbStep("bridges")].join(" "));
+  nlOff("fastContracts");
+  ok(billPush(SCEN_LAWS.fastContracts,"enact")>0&&billPush(SCEN_LAWS.schoolsFirst,"enact")<0,"the no-bid contracts are not a bill of the right, or the Schools First Act not one of the left");
+  GAME.rebuild=JSON.parse(rlR); R=GAME.rebuild;
   // the recovery's laws lean the way the voters they please do: borrowing for the
   // rebuild is not a left-wing bill, and -1 on govSize is the bigger state
   ok(Math.abs(billPush(CATALOG.rebuildBonds,"enact"))<0.15&&CATALOG.rebuildBonds.blocEffect.conservative>=0,"the recovery bonds read as a partisan bill");
