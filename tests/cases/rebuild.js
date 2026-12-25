@@ -339,6 +339,43 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   _applyEnact("rebuildCredit"); POLICIES.rebuildCredit.eff=1; R.left=0; rbMigrate();
   ok(near(rbStep("homes"),ch0*(1+RB_CREDIT_X),0.0001)&&R.leftQ<cl0,"the tax credit does not speed homes or keep owners here: "+[ch0,rbStep("homes"),cl0,R.leftQ].join(" "));
   delete POLICIES.rebuildCredit; scenLaws();
+  // the laws for the recovery's second act: on offer, each page matches what it does
+  var nlK=JSON.stringify({g:GAME.grudges,cap:GAME.capital,sd:GAME.structuralDebt||0}), nlR=JSON.stringify(R), nlT=GAME.turn;
+  var nlOn=function(i){ _applyEnact(i); POLICIES[i].eff=1; }, nlOff=function(i){ delete POLICIES[i]; scenLaws(); };
+  var nlG=function(tg){ return GAME.grudges.filter(function(g){ return g.target===tg; }).reduce(function(s,g){ return s+g.value; },0); };
+  ["hostFund","coastComeback","retrofitProgram","ugbRebuild"].forEach(function(i){ var p=CATALOG[i];
+    ok(p&&p.scen==="bigOne"&&SCENARIOS.bigOne.laws.add.indexOf(i)>=0&&SECTION_OF[i]&&!/NaN|undefined|—.*—/.test(p.desc),i+" is not on offer in the Big One, or its page reads badly"); });
+  ok(/half as much/.test(CATALOG.hostFund.desc)&&new RegExp(Math.round(RB_COAST_KEEP*100)+"% fewer").test(CATALOG.coastComeback.desc)
+    &&new RegExp(Math.round(RB_SAFE_LIFT*100)+"% of the rebuild's lift").test(CATALOG.retrofitProgram.desc)&&new RegExp(Math.round(RB_SAFE_BUST*100)+"% smaller").test(CATALOG.retrofitProgram.desc)
+    &&new RegExp(Math.round(RB_UGB_X*100)+"% faster").test(CATALOG.ugbRebuild.desc)&&RB_HOST_EASE===0.5,"a new law's page does not match what it does");
+  // the host counties fund halves the resentment
+  var hj0=nlG("c_Jefferson"), ha0=nlG("i_ruralAlienation"); rbEastArrive(6000); var hj1=nlG("c_Jefferson")-hj0, ha1=nlG("i_ruralAlienation")-ha0;
+  nlOn("hostFund"); hj0=nlG("c_Jefferson"); ha0=nlG("i_ruralAlienation"); rbEastArrive(6000); var hj2=nlG("c_Jefferson")-hj0, ha2=nlG("i_ruralAlienation")-ha0;
+  ok(hj1<0&&ha1>0&&near(hj2,hj1/2,0.02)&&near(ha2,ha1/2,0.02),"the host counties fund does not halve the resentment: "+[hj1,hj2,ha1,ha2].join(" "));
+  GAME.lastDilemmaResult=null; GAME.splashNext=null; R.eastStay=RB_EAST_MILES[0]; rbNewcomersSplash(RB_EAST_MILES[0]);
+  var hs=GAME.lastDilemmaResult; ok(hs&&hs.fx[0].val===1&&/Host Counties Fund/.test(hs.desc),"the westerners' splash does not count the host counties fund");
+  nlOff("hostFund"); GAME.lastDilemmaResult=null; GAME.splashNext=null;
+  // the coast recovery act keeps more of the coast's people
+  R.retreat=null; R.permX=1; var cp0=rbPermX(R); nlOn("coastComeback"); var cp1=rbPermX(R);
+  ok(near(cp1,cp0*(1-RB_COAST_KEEP),0.0001),"the coast recovery act does not keep the coast's people: "+[cp0,cp1].join(" "));
+  nlOff("coastComeback");
+  // the retrofit program keeps part of the lift and softens the layoffs
+  GAME.grudges=GAME.grudges.filter(function(g){ return g.label!==RB_BUST_LABEL&&g.label!==RB_BOOM_LABEL; });
+  R.homes=R.bridges=R.hospitals=100; R.done=GAME.turn-1; R.bust="end"; R.bustT=null; R.retroUntil=null;
+  ok(rbBoomS()===0,"the lift stays after the rebuild without the retrofit program");
+  nlOn("retrofitProgram"); var rl=R.left||0; rbBoomTick();
+  ok(near(rbBoomS(),RB_SAFE_LIFT,0.0001)&&R.bustT===GAME.turn&&near(bmG("m_unemployment",RB_BUST_LABEL),RB_BUST_UNEMP*(1-RB_SAFE_BUST),0.01)&&R.left-rl===Math.round(RB_BUST_LEAVE*(1-RB_SAFE_BUST)/100)*100,"the retrofit program does not keep part of the lift or soften the layoffs: "+[rbBoomS(),bmG("m_unemployment",RB_BUST_LABEL),R.left-rl].join(" "));
+  var rs=[GAME.lastDilemmaResult].concat(GAME.splashNext||[]).filter(function(s){ return s&&s.title==="The Rebuild's Work Runs Out"; });
+  ok(rs.length===1&&/Retrofit Program keeps some of the crews/.test(rs[0].desc),"the layoffs' splash does not mention the retrofit program");
+  R.bust="retrofit"; R.retroUntil=GAME.turn+2; ok(rbBoomS()===RB_RETRO_X,"the retrofit program cuts the school retrofits' lift");
+  nlOff("retrofitProgram"); GAME.lastDilemmaResult=null; GAME.splashNext=null;
+  // building past the growth boundaries speeds homes and nothing else
+  R.homes=R.bridges=R.hospitals=10; R.done=null; var ug0=rbStep("homes"), ub0=rbStep("bridges"); nlOn("ugbRebuild");
+  ok(near(rbStep("homes"),ug0*(1+RB_UGB_X),0.0001)&&near(rbStep("bridges"),ub0,0.0001)&&SCEN_LAWS.ugbRebuild.effects.environment<0,"building past the growth boundaries does not speed homes alone: "+[ug0,rbStep("homes")].join(" "));
+  nlOff("ugbRebuild");
+  ok(billPush(SCEN_LAWS.ugbRebuild,"enact")>0&&billPush(SCEN_LAWS.retrofitProgram,"enact")<0,"the growth-boundaries law is not a bill of the right, or the retrofit program not one of the left");
+  var nlk=JSON.parse(nlK); GAME.grudges=nlk.g; GAME.capital=nlk.cap; GAME.structuralDebt=nlk.sd;
+  GAME.rebuild=JSON.parse(nlR); R=GAME.rebuild; GAME.turn=nlT; GAME.lastDilemmaResult=null; GAME.splashNext=null;
   // the recovery's laws lean the way the voters they please do: borrowing for the
   // rebuild is not a left-wing bill, and -1 on govSize is the bigger state
   ok(Math.abs(billPush(CATALOG.rebuildBonds,"enact"))<0.15&&CATALOG.rebuildBonds.blocEffect.conservative>=0,"the recovery bonds read as a partisan bill");

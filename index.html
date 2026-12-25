@@ -6220,6 +6220,7 @@ const SECTION_OF={
   // a scenario's own laws
   cascadiaAuthority:"environment", rebuildBonds:"taxes", rebuildCredit:"taxes", rebuildJobs:"economy", rightToReturn:"welfare",
   quakeRentFreeze:"welfare", tempHousing:"welfare", seismicCode:"environment",
+  hostFund:"pubservices", coastComeback:"economy", retrofitProgram:"environment", ugbRebuild:"environment",
   evictionMoratorium:"welfare", uiExtension:"welfare", workShare:"economy", bridgeLoans:"economy", stateFurloughs:"pubservices",
   // policies & agencies — taxes
   incomeTax:"taxes", cannabisTax:"taxes", corpTax:"taxes", salesTax:"taxes", gasTax:"taxes", vehicleReg:"taxes", evFee:"taxes", estateTax:"taxes", eitc:"taxes",
@@ -17671,7 +17672,7 @@ function rbCoastShare(){
   let a=0,b=0; for(const v of VOTERS){ const mb=rbMobility(v); for(let c=0;c<names.length;c++){ const cw=v.cw[c]; if(!(cw>0.001))continue; const w=cw*zl[c]*mb; b+=w; a+=w*cW[c]; } }
   _rbCs={v0:VOTERS[0], s:b>0?a/b:0.1}; return _rbCs.s;
 }
-function rbPermX(R){ R=R||GAME.rebuild; if(!R)return 1; return (R.permX||1)*(R.retreat==="buyout"?1.3:R.retreat==="rebuild"?0.8:1); }
+function rbPermX(R){ R=R||GAME.rebuild; if(!R)return 1; return (R.permX||1)*(R.retreat==="buyout"?1.3:R.retreat==="rebuild"?0.8:1)*(1-RB_COAST_KEEP*rbLawOn("coastComeback")); }
 /* a town on the coast that does not come back, as those settled away pass its line */
 function rbLostTowns(){
   const R=GAME.rebuild; R.lost=R.lost||[];
@@ -17700,18 +17701,18 @@ function rbEastSettle(q){
 /* newcomers sour the counties they arrive in, the smaller the county the more */
 function rbEastArrive(n){
   for(const c in RB_EAST_HOSTS){ const r=OR_COUNTIES.find(x=>x[0]===c); if(!r)continue;
-    const v=-Math.min(2,n*RB_EAST_HOSTS[c]/(r[6]*1000)*120); if(v<=-0.1)bumpCountyMood({[c]:1},v,0.9,"Westerners settling here for good"); }
-  bumpGrudge("i_ruralAlienation",Math.min(1.5,n/6000),0.92,"Westerners settling east of the Cascades");
+    const v=-Math.min(2,n*RB_EAST_HOSTS[c]/(r[6]*1000)*120)*rbHostX(); if(v<=-0.1)bumpCountyMood({[c]:1},v,0.9,"Westerners settling here for good"); }
+  bumpGrudge("i_ruralAlienation",Math.min(1.5,n/6000)*rbHostX(),0.92,"Westerners settling east of the Cascades");
 }
 /* the host county the newcomers have moved furthest left */
 function rbHostMoved(){ const E=rbElectorate(); let hn=null; if(E)for(const n in RB_EAST_HOSTS){ const S=E.cty[n]; if(S&&S.inflow>0&&(!hn||S.prog>E.cty[hn].prog))hn=n; } return hn?{n:hn, pts:E.cty[hn].prog*100}:null; }
 function rbNewcomersSplash(m){
-  const R=GAME.rebuild, H=rbHostMoved();
-  bumpGrudge("i_ruralAlienation",2,0.92,"Westerners staying east of the Cascades");
+  const R=GAME.rebuild, H=rbHostMoved(), al=+(2*rbHostX()).toFixed(1);
+  bumpGrudge("i_ruralAlienation",al,0.92,"Westerners staying east of the Cascades");
   pushSplash({title:m===RB_EAST_MILES[0]?"The Westerners Who Stayed":"More Westerners Stay East", icon:"tractor", choice:"No decision: the towns change", noChoice:true,
-    fx:[{who:"Rural Alienation",val:2,kind:"i"}],
+    fx:[{who:"Rural Alienation",val:al,kind:"i"}],
     desc:R.eastStay.toLocaleString("en-US")+" of the displaced have decided to stay east of the Cascades for good. They have found work at the food plants and the data centers, signed leases in Redmond and Hermiston, and put their children in the schools. They are no longer displaced, and they vote where they live now.\n\n"
-      +"Old-timers complain about rents, traffic and newcomers who vote differently, and the host counties' resentment of Salem grows."+(H&&H.pts>=0.5?" "+H.n+" County already leans "+H.pts.toFixed(1)+" points further left than before the quake.":"")});
+      +"Old-timers complain about rents, traffic and newcomers who vote differently, and the host counties' resentment of Salem grows"+(rbLawOn("hostFund")>0?", though the Host Counties Fund is paying for the new classrooms and deputies.":".")+(H&&H.pts>=0.5?" "+H.n+" County already leans "+H.pts.toFixed(1)+" points further left than before the quake.":"")});
 }
 /* THE OLD PROBLEMS COME BACK. The crises After the Big One leaves out at the
    start (sitsOff) are not gone: as the state recovers, each named in its
@@ -17765,7 +17766,7 @@ const RB_BOOM_UNEMP=0.9, RB_BOOM_GDP=0.5, RB_BOOM_DECAY=0.7, RB_BOOM_JOBS=8000, 
 /* how hard the rebuild is running against the steady pace: 0 once the work is done */
 function rbBoomS(R){ R=R||GAME.rebuild; if(!rbOn())return 0;
   if(!rbDone(R))return clamp(rbSpend()/RB_PACE.steady.cost,0,2);
-  return rbRetroOn(R)?RB_RETRO_X:0; }
+  return Math.max(rbRetroOn(R)?RB_RETRO_X:0, RB_SAFE_LIFT*rbLawOn("retrofitProgram")); }
 function rbRetroOn(R){ R=R||GAME.rebuild; return !!R&&R.bust==="retrofit"&&R.retroUntil!=null&&GAME.turn<R.retroUntil; }
 /* the building-trades jobs the rebuild is paying for, to the nearest thousand */
 function rbBoomJobs(){ return Math.round(rbSpend()*RB_BOOM_JOBS/1000)*1000; }
@@ -17782,7 +17783,7 @@ function rbBoomTick(){
   if(R.done!=null&&R.bustT==null&&GAME.turn>R.done&&!rbRetroOn(R))rbBust();
 }
 function rbBust(){
-  const R=GAME.rebuild, how=RB_BUST_X[R.bust]!=null?R.bust:"end", x=RB_BUST_X[how];
+  const R=GAME.rebuild, how=RB_BUST_X[R.bust]!=null?R.bust:"end", x=RB_BUST_X[how]*(1-RB_SAFE_BUST*rbLawOn("retrofitProgram"));
   const u=+(RB_BUST_UNEMP*x).toFixed(2), g=+(RB_BUST_GDP*x).toFixed(2), gone=Math.round(RB_BUST_LEAVE*x/100)*100;
   R.bustT=GAME.turn;
   createGrudge("m_unemployment",u,RB_BUST_DECAY,RB_BUST_LABEL);
@@ -17794,7 +17795,7 @@ function rbBust(){
     :"The rebuild is over, and with it the work. Contractors who were hiring a year ago are laying off whole crews, and the trailers and equipment yards are emptying.";
   pushSplash({title:"The Rebuild's Work Runs Out", icon:"hammer", choice:"No decision: the boom is over", noChoice:true,
     fx:[{who:"Unemployment",val:u,kind:"m",key:"unemployment"},{who:"GDP Growth Rate",val:-g,kind:"m",key:"gdp"}],
-    desc:lead+" "+gone.toLocaleString("en-US")+" building-trades workers are following the work to other states.\n\n"
+    desc:lead+(rbLawOn("retrofitProgram")>0?" The Older Buildings Retrofit Program keeps some of the crews at work, but not most of them.":"")+" "+gone.toLocaleString("en-US")+" building-trades workers are following the work to other states.\n\n"
       +"The lift the rebuild gave jobs and growth fades over the next year, and the layoffs push unemployment up by "+u.toFixed(1)+" points and growth down by "+g.toFixed(1)+" points on top of that, easing as the economy finds other work."});
 }
 /* voters' patience with the pace of the rebuild */
@@ -17844,6 +17845,12 @@ function rbRentX(){ const p=POLICIES.rentStabilization; const t=p&&p.enacted!==f
 const RB_FREEZE_RENT=0.5, RB_FREEZE_SLOW=0.05, RB_TEMP_STAY=0.2, RB_CODE_SHOCK=0.25, RB_CODE_COST=0.05;
 /* Rebuild Oregon Tax Credit: owners rebuild sooner, and fewer of them leave */
 const RB_CREDIT_X=0.06, RB_CREDIT_STAY=0.1;
+/* Host Counties Fund: the eastern counties resent their newcomers half as much.
+   Coastal Communities Recovery Act: fewer of the coast's people settle away for good.
+   Older Buildings Retrofit Program: after the rebuild, part of its lift stays and the
+   layoffs are smaller. Rebuild Beyond the Growth Boundaries: homes faster. */
+const RB_HOST_EASE=0.5, RB_COAST_KEEP=0.3, RB_SAFE_LIFT=0.35, RB_SAFE_BUST=0.4, RB_UGB_X=0.08;
+function rbHostX(){ return 1-RB_HOST_EASE*rbLawOn("hostFund"); }
 /* winter in the shelters: worse the more are displaced, half as bad with temporary housing sites */
 function rbWinterX(){ const R=GAME.rebuild; if(!R)return 1; return clamp(rbDisplaced(R)/100000,0.4,1.5)*((R.sites||rbLawOn("tempHousing")>0)?0.5:1); }
 function rbStart(){
@@ -17919,7 +17926,7 @@ function rbRecordHTML(mode){
 }
 function rbAvg(R){ R=R||GAME.rebuild; return R?(R.homes+R.bridges+R.hospitals)/3:0; }
 function rbDisplaced(R){ R=R||GAME.rebuild; if(!R)return 0; return Math.round(R.d0*Math.pow(1-clamp(R.homes,0,100)/100,1.6)/100)*100; }
-function rbStep(k,R,t){ R=R||GAME.rebuild; return (k==="homes"?(1-RB_FREEZE_SLOW*rbLawOn("quakeRentFreeze"))*(1+RB_CREDIT_X*rbLawOn("rebuildCredit")):1)*RB_TRACKS[k].rate*RB_PACE[R.pace].x*((R.mods&&R.mods[k])||1)*rbPrioX(k,R)*rbAuthorityX()*rbFireX()*rbPowersX()*rbJobsX()*rbSeasonX(t)*rbFuelX(t); }
+function rbStep(k,R,t){ R=R||GAME.rebuild; return (k==="homes"?(1-RB_FREEZE_SLOW*rbLawOn("quakeRentFreeze"))*(1+RB_CREDIT_X*rbLawOn("rebuildCredit"))*(1+RB_UGB_X*rbLawOn("ugbRebuild")):1)*RB_TRACKS[k].rate*RB_PACE[R.pace].x*((R.mods&&R.mods[k])||1)*rbPrioX(k,R)*rbAuthorityX()*rbFireX()*rbPowersX()*rbJobsX()*rbSeasonX(t)*rbFuelX(t); }
 /* the Cascadia Rebuilding Authority: every track 15% faster once it is running */
 const RB_AUTHORITY_X=0.15, RB_BOND_SHARE=0.6;
 function rbAuthorityX(){ const p=POLICIES.cascadiaAuthority; return (p&&p.enacted!==false)?1+RB_AUTHORITY_X*clamp(effLevelOf(p),0,1):1; }
@@ -29945,7 +29952,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="14.9";
+const GAME_VERSION="15.0";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -30041,6 +30048,7 @@ const VERSION_HISTORY=[
   ["13.9","December 22, 2026","Replacing a chair opens a list of candidates, not a dropdown: who wants the gavel, their loyalty and where it is heading, where they stand on the committee's issues, every other issue they break with the party on, and what the gavel would do, with a link to each file. A member's file offers the gavel they want."],
   ["14.0","December 22, 2026","After the Big One is a rebuild: homes, bridges and roads, and hospitals come back at a pace you set and pay for, toward a goal for the term, with choices along the way, its own laws and extraordinary politics after the quake. Scenarios can now add laws of their own, take laws off the table and leave out crises that do not fit."],
   ["14.9","December 24, 2026","After the Big One, the rebuild is a boom: while it is being paid for it holds unemployment down and growth up, and when the work runs out the lift fades and layoffs follow. A card as it nears its end decides whether the crews move on to school retrofits, are retrained, or are let go."],
+  ["15.0","December 24, 2026","After the Big One has four more laws of its own for the later years: a fund for the eastern counties that took in the displaced, a recovery act for the coast towns, a program that keeps the crews retrofitting older buildings after the rebuild, and a law letting homes be built past the growth boundaries."],
   ["14.8","December 24, 2026","After the Big One, the crises left out at the start come back as the state recovers: the overdose crisis once the emergency is over, the fight over nonprofit contracts as the rebuild nears its end, and downtown Portland's troubles when it is finished. There is no unemployment-system meltdown after the quake."],
   ["14.7","December 24, 2026","On phones, folder tabs stay on one row, the Campaign HQ popup keeps a single button at the bottom, voter groups take two lines each, and the Issue Web legend, the county map's views and the committee rows no longer break apart. In the Big One, the border question counts the westerners who settled east."],
   ["14.6","December 24, 2026","After the Big One, those who leave are mostly younger renters, so the coast, the valley and their legislative districts move right, and some coast towns never come back. The displaced who vote or settle east move their host counties left and sour them on Salem, and the county map shows the quake's toll on each county's voters."],
@@ -42784,7 +42792,7 @@ const SCENARIOS={
     // what its page shows beside the figures, since the quake has not struck when the game begins
     startRows:()=>[["The Cascadia quake","As your first quarter ends","Unlikely in any term"],
       ["Oregonians it leaves without a home","About "+RB_DISPLACED0.toLocaleString("en-US"),"None"]],
-    laws:{add:["cascadiaAuthority","rebuildBonds","rebuildCredit","rebuildJobs","rightToReturn","quakeRentFreeze","tempHousing","seismicCode"],
+    laws:{add:["cascadiaAuthority","rebuildBonds","rebuildCredit","rebuildJobs","rightToReturn","quakeRentFreeze","tempHousing","seismicCode","hostFund","coastComeback","retrofitProgram","ugbRebuild"],
       off:{cascadiaPrep:"Retrofits take years to build, and the quake strikes as your first quarter ends.",
            highSpeedRail:"No one starts a new rail line while the I-5 bridges are down.",
            jordanCoveLNG:"The terminal site on the Coos Bay waterfront is in the tsunami zone, and the tsunami took it."}},
@@ -42922,7 +42930,35 @@ const SCEN_LAWS={
     costFull:0.3, capital:5, enactCapital:8, repealCost:5,
     effects:{}, indicatorEffects:{businessClimate:1},
     blocEffect:{homeowners:4, conservative:3, businessClass:3, middleIncome:2, rural:2, suburban:1, renters:-2, poor:-1, socialist:-3},
-    ideology:{economic:0.3, govSize:0.2}}
+    ideology:{economic:0.3, govSize:0.2}},
+  hostFund:{name:"Host Counties Fund", domain:"social", icon:"tractor", binary:true, mechanic:"law", scen:"bigOne",
+    blurb:"Money for the eastern counties that took in the displaced: schools, clinics and deputies for their new residents, and less resentment.",
+    desc:"Pay the counties east of the Cascades that have taken in the displaced for the classrooms, clinics, water lines and deputies their new residents need.\n\nWhile it is law, the host counties resent the westerners who settle there for good half as much, and Rural Alienation eases. It costs $0.2B a year. Rural and moderate voters approve; libertarians object to the spending.",
+    costFull:0.2, capital:4, enactCapital:6, repealCost:3,
+    effects:{}, indicatorEffects:{ruralAlienation:-1},
+    blocEffect:{rural:4, moderate:2, conservative:1, blueCollar:1, parents:1, suburban:-1, wealthy:-1, libertarian:-2},
+    ideology:{economic:-0.1, govSize:-0.1}},
+  coastComeback:{name:"Coastal Communities Recovery Act", domain:"economy", icon:"wave", binary:true, mechanic:"law", scen:"bigOne",
+    blurb:"Reopen the coast's harbors, schools and main streets first, so the families who left have something to come back to.",
+    desc:"State grants to reopen the coast's harbors, schools, clinics and main streets, and to rebuild the coast towns' water and sewer systems ahead of their homes, so the families who left have something to come back to.\n\nWhile it is law, 30% fewer of the coast's people settle out of state for good, so fewer coast towns are lost. It costs $0.3B a year. Rural, business and moderate voters approve; libertarians object, and the suburbs ask why the coast comes first.",
+    costFull:0.3, capital:5, enactCapital:8, repealCost:4,
+    effects:{},
+    blocEffect:{rural:3, businessClass:2, moderate:2, homeowners:1, blueCollar:1, suburban:-1, libertarian:-3},
+    ideology:{economic:-0.1, govSize:-0.15}},
+  retrofitProgram:{name:"Older Buildings Retrofit Program", domain:"envInfra", icon:"shield", binary:true, mechanic:"law", scen:"bigOne",
+    blurb:"After the rebuild, the crews retrofit the buildings that came through cracked: work for the trades, and a softer end to the boom.",
+    desc:"Once the quake's own damage is repaired, the crews move on to the buildings that came through it cracked: the brick storefronts, the older schools and the 1960s apartment blocks, retrofitted at state cost before the next quake.\n\nWhile it is law, Infrastructure Strain eases. Once the rebuild is done, the program keeps 35% of the rebuild's lift on jobs and growth for as long as it stays law, and the layoffs when the rebuild's work runs out are 40% smaller. It costs $0.4B a year. Blue-collar, union and college-educated voters approve; conservative and libertarian voters object to the cost.",
+    costFull:0.4, capital:5, enactCapital:8, repealCost:4,
+    effects:{}, indicatorEffects:{infraStrain:-3},
+    blocEffect:{blueCollar:3, publicUnions:3, collegeEducated:2, parents:1, liberal:1, businessClass:-1, conservative:-2, libertarian:-3},
+    ideology:{economic:-0.1, govSize:-0.2}},
+  ugbRebuild:{name:"Rebuild Beyond the Growth Boundaries Act", domain:"envInfra", icon:"house", binary:true, mechanic:"law", scen:"bigOne",
+    blurb:"Build homes for the displaced on farm and forest land outside the cities' growth boundaries: faster rebuilding, and less open land.",
+    desc:"Let homes for the displaced be built on farm and forest land just outside the cities' urban growth boundaries, without the usual land-use review.\n\nWhile it is law, homes rebuild 8% faster and housing grows more affordable. Farms and forest are paved over, so Environmental Quality falls. It costs nothing. Business, libertarian and conservative voters approve; liberal and college-educated voters object to giving up the boundaries Oregon has kept since 1973.",
+    costFull:0, capital:6, enactCapital:9, repealCost:4,
+    effects:{environment:-1.5}, indicatorEffects:{housingAffordability:2},
+    blocEffect:{businessClass:4, libertarian:4, conservative:3, homeowners:1, renters:1, moderate:-1, socialist:-1, collegeEducated:-3, liberal:-3},
+    ideology:{economic:0.3, govSize:0.3}}
 };
 const _scenLawStash={};
 function scenLaws(){
