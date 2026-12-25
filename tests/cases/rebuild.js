@@ -276,10 +276,28 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var ngate=RB_CARDS.find(function(c){ return c[0]==="rbNewcomers"; }); R.eastStay=0; ok(ngate&&!ngate[2](),"the newcomers card comes before anyone settles east"); R.eastStay=RB_EAST_MILES[0]; ok(ngate[2](),"the newcomers card never comes");
   GAME.grudges=JSON.parse(gKeep); GAME.structuralDebt=sdKeep; GAME.capital=capKeep; shut();
   GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=tn;
-  // regular events in the Big One's own words, and back to their own in any other game
-  var usd=SITUATIONS.unemploymentSystemFailure.desc; ok(/rebuild put up new bridges/.test(usd)&&!/Just as a downturn/.test(usd),"the unemployment meltdown ignores the quake: "+usd.slice(0,60));
-  var scK=GAME.scenario; GAME.scenario=null; scenSitText(); var usd0=SITUATIONS.unemploymentSystemFailure.desc; GAME.scenario=scK; scenSitText();
-  ok(/Just as a downturn/.test(usd0)&&SITUATIONS.unemploymentSystemFailure.desc===usd,"the unemployment meltdown keeps the Big One's words in another game");
+  // no unemployment meltdown after the quake
+  ok(scenSitOff("unemploymentSystemFailure"),"the unemployment meltdown can happen in the Big One");
+  var umA=!!GAME.activeSituations.unemploymentSystemFailure; startSituation("unemploymentSystemFailure"); ok(!!GAME.activeSituations.unemploymentSystemFailure===umA,"the unemployment meltdown starts in the Big One");
+  // the old problems come back as the state recovers, one a quarter
+  var obK=JSON.stringify({a:GAME.activeSituations,g:GAME.situationAge,cap:GAME.capital,ms:GAME.mandateShock||0,qt:GAME.quakeTurn}), obR=JSON.stringify(R), obT=GAME.turn;
+  GAME.sitsBack={}; GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.quakeTurn=R.t0; GAME.turn=R.t0+8;
+  ["addictionCrisis","nonprofitComplex","doomLoop","oregonBrand"].forEach(function(s){ delete GAME.activeSituations[s]; });
+  GAME.activeSituations.cascadiaQuake=true; R.homes=R.bridges=R.hospitals=60; rbOldProblems();
+  ok(!GAME.sitsBack.addictionCrisis&&!GAME.activeSituations.addictionCrisis&&scenSitOff("addictionCrisis"),"an old problem comes back during the emergency");
+  delete GAME.activeSituations.cascadiaQuake; rbOldProblems();
+  ok(GAME.activeSituations.addictionCrisis&&GAME.sitsBack.addictionCrisis===GAME.turn&&!scenSitOff("addictionCrisis")&&!GAME.sitsBack.nonprofitComplex,"the overdose crisis does not come back once the emergency is over: "+JSON.stringify(GAME.sitsBack));
+  var obs=GAME.lastDilemmaResult; ok(obs&&/Front Page/.test(obs.title)&&/back on your Governing Board as a crisis/.test(obs.desc)&&!/undefined|NaN/.test(obs.desc),"the overdose crisis returns without a word");
+  rbOldProblems(); ok(!GAME.sitsBack.nonprofitComplex,"the contracting crisis comes back during the emergency");
+  R.homes=R.bridges=R.hospitals=80; rbOldProblems(); ok(!GAME.sitsBack.nonprofitComplex,"the contracting crisis comes back before the rebuild is nine-tenths done");
+  R.homes=R.bridges=R.hospitals=92; rbOldProblems(); ok(GAME.activeSituations.nonprofitComplex&&!GAME.sitsBack.doomLoop,"the contracting crisis does not come back, or two come back in one quarter");
+  rbOldProblems(); ok(!GAME.sitsBack.doomLoop,"downtown's crisis comes back before the rebuild is finished");
+  R.homes=R.bridges=R.hospitals=100; var dlT=SITUATIONS.doomLoop.trigger(); rbOldProblems();
+  ok(GAME.sitsBack.doomLoop&&!scenSitOff("doomLoop")&&!!GAME.activeSituations.doomLoop===dlT,"downtown's crisis does not come back with the finished rebuild, or ignores its own trigger");
+  rbOldProblems(); ok(GAME.sitsBack.oregonBrand&&!scenSitOff("oregonBrand"),"the Oregon brand does not come back with the finished rebuild");
+  ok(scenSitOff("federalShock")&&scenSitOff("timberCounties")&&scenSitOff("unemploymentSystemFailure"),"a crisis left out for good comes back");
+  var obk=JSON.parse(obK); GAME.activeSituations=obk.a; GAME.situationAge=obk.g; GAME.capital=obk.cap; GAME.mandateShock=obk.ms; GAME.quakeTurn=obk.qt; GAME.sitsBack=null;
+  GAME.rebuild=JSON.parse(obR); R=GAME.rebuild; GAME.turn=obT; GAME.lastDilemmaResult=null; GAME.splashNext=null;
   var esK=R.eastStay; R.eastStay=4200; var git=DILEMMAS.greaterIdaho.text(); R.eastStay=0; var git0=DILEMMAS.greaterIdaho.text(); R.eastStay=esK;
   ok(/4,200 westerners have settled east of the Cascades/.test(git)&&!/westerners/.test(git0),"the border question does not mention the westerners who settled east");
   // the Rebuild Oregon Tax Credit: homes faster, fewer owners leave
