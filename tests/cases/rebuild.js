@@ -300,6 +300,39 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.rebuild=JSON.parse(obR); R=GAME.rebuild; GAME.turn=obT; GAME.lastDilemmaResult=null; GAME.splashNext=null;
   var esK=R.eastStay; R.eastStay=4200; var git=DILEMMAS.greaterIdaho.text(); R.eastStay=0; var git0=DILEMMAS.greaterIdaho.text(); R.eastStay=esK;
   ok(/4,200 westerners have settled east of the Cascades/.test(git)&&!/westerners/.test(git0),"the border question does not mention the westerners who settled east");
+  // the rebuild boom, and the bust when the work runs out
+  var bmK=JSON.stringify({g:GAME.grudges,cap:GAME.capital,sd:GAME.structuralDebt||0}), bmR=JSON.stringify(R), bmT=GAME.turn;
+  var bmG=function(tg,lb){ var g=GAME.grudges.find(function(x){ return x.target===tg&&x.label===lb; }); return g?g.value:0; };
+  GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.turn=R.t0+8; R.homes=R.bridges=R.hospitals=60; R.done=null; R.bust=null; R.bustT=null; R.retroUntil=null; R.surcharge=[];
+  R.pace="steady"; var bs1=rbBoomS(); rbBoomTick();
+  ok(bs1>0.9&&near(bmG("m_unemployment",RB_BOOM_LABEL),-RB_BOOM_UNEMP*bs1,0.01)&&near(bmG("m_gdp",RB_BOOM_LABEL),RB_BOOM_GDP*bs1,0.01),"the rebuild does not lift jobs and growth: "+[bs1,bmG("m_unemployment",RB_BOOM_LABEL)].join(" "));
+  rbBoomTick(); ok(near(bmG("m_unemployment",RB_BOOM_LABEL),-RB_BOOM_UNEMP*bs1,0.01),"the boom piles up quarter on quarter instead of holding its level");
+  R.pace="allOut"; ok(rbBoomS()>bs1*1.5&&rbBoomJobs()>0,"the all-out pace does not lift jobs more"); R.pace="minimum"; ok(rbBoomS()<bs1*0.6,"the minimum pace lifts jobs as much"); R.pace="steady";
+  ok(/building-trades jobs and holds unemployment/.test(rbDeskHTML()),"the desk does not say what the boom is doing");
+  // the card, as the rebuild nears its end
+  var bgate=RB_CARDS.find(function(c){ return c[0]==="rbBoom"; }); R.homes=R.bridges=R.hospitals=80; ok(bgate&&!bgate[2](),"the boom card comes too early");
+  R.homes=R.bridges=R.hospitals=88; ok(bgate[2](),"the boom card never comes");
+  var bt=DILEMMAS.rbBoom.text(); ok(/building-trades jobs/.test(bt)&&!/NaN|undefined/.test(bt),"the boom card reads badly");
+  var bc0=GAME.capital, bd0=GAME.structuralDebt||0; DILEMMAS.rbBoom.options[0].apply();
+  ok(R.bust==="retrofit"&&near((GAME.structuralDebt||0)-bd0,RB_RETRO_DEBT,0.001)&&GAME.capital===Math.max(0,bc0-2)&&new RegExp(RB_RETRO_LEN+" more quarters").test(DILEMMAS.rbBoom.options[0].text()),"the school retrofits do not cost what they say");
+  DILEMMAS.rbBoom.options[1].apply(); ok(R.bust==="retrain","retraining is not remembered"); DILEMMAS.rbBoom.options[2].apply(); ok(R.bust==="end","letting the boom end is not remembered");
+  // the bust, a quarter after the last home
+  R.homes=R.bridges=R.hospitals=100; R.done=GAME.turn; R.bust="end"; var bl0=R.left||0; rbBoomTick(); ok(R.bustT==null,"the layoffs come the same quarter as the last home");
+  GAME.turn++; rbBoomTick();
+  ok(R.bustT===GAME.turn&&near(bmG("m_unemployment",RB_BUST_LABEL),RB_BUST_UNEMP,0.01)&&near(bmG("m_gdp",RB_BUST_LABEL),-RB_BUST_GDP,0.01)&&(R.left||0)-bl0===RB_BUST_LEAVE,"the work running out does not raise unemployment or send workers away: "+[R.bustT,bmG("m_unemployment",RB_BUST_LABEL),(R.left||0)-bl0].join(" "));
+  var bsp=[GAME.lastDilemmaResult].concat(GAME.splashNext||[]).filter(function(s){ return s&&s.title==="The Rebuild's Work Runs Out"; });
+  ok(bsp.length===1&&bsp[0].fx.length===2&&!/NaN|undefined/.test(bsp[0].desc),"the work running out has no splash, or it reads badly");
+  rbBoomTick(); ok(GAME.splashNext==null||GAME.splashNext.filter(function(s){ return s.title==="The Rebuild's Work Runs Out"; }).length===0,"the layoffs come twice");
+  // retraining halves them
+  GAME.grudges=GAME.grudges.filter(function(g){ return g.label!==RB_BUST_LABEL; }); GAME.lastDilemmaResult=null; GAME.splashNext=null;
+  R.bustT=null; R.bust="retrain"; bl0=R.left; rbBoomTick(); ok(near(bmG("m_unemployment",RB_BUST_LABEL),RB_BUST_UNEMP*0.5,0.01)&&R.left-bl0===RB_BUST_LEAVE/2,"retraining does not soften the layoffs");
+  // the retrofits keep half the lift for a year and put the layoffs off
+  GAME.grudges=GAME.grudges.filter(function(g){ return g.label!==RB_BUST_LABEL; }); GAME.lastDilemmaResult=null; GAME.splashNext=null;
+  R.bustT=null; R.bust="retrofit"; R.done=GAME.turn-1; R.retroUntil=null; rbBoomTick();
+  ok(R.retroUntil===R.done+1+RB_RETRO_LEN&&rbBoomS()===RB_RETRO_X&&R.bustT==null&&near(bmG("m_unemployment",RB_BOOM_LABEL),-RB_BOOM_UNEMP*RB_RETRO_X,0.01),"the school retrofits do not hold half the lift");
+  GAME.turn=R.retroUntil; rbBoomTick(); ok(R.bustT===GAME.turn&&near(bmG("m_unemployment",RB_BUST_LABEL),RB_BUST_UNEMP*0.25,0.01)&&rbBoomS()===0,"the layoffs after the retrofits are not a quarter as deep");
+  var bkk=JSON.parse(bmK); GAME.grudges=bkk.g; GAME.capital=bkk.cap; GAME.structuralDebt=bkk.sd;
+  GAME.rebuild=JSON.parse(bmR); R=GAME.rebuild; GAME.turn=bmT; GAME.lastDilemmaResult=null; GAME.splashNext=null;
   // the Rebuild Oregon Tax Credit: homes faster, fewer owners leave
   ok(CATALOG.rebuildCredit&&CATALOG.rebuildCredit.scen==="bigOne"&&new RegExp(Math.round(RB_CREDIT_X*100)+"% faster").test(CATALOG.rebuildCredit.desc)&&new RegExp(Math.round(RB_CREDIT_STAY*100)+"% fewer").test(CATALOG.rebuildCredit.desc),"the tax credit is not on offer or its page does not match what it does");
   R.homes=R.bridges=R.hospitals=10; R.left=0; delete POLICIES.rebuildJobs; var ch0=rbStep("homes"); rbMigrate(); var cl0=R.leftQ;

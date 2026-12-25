@@ -10703,6 +10703,36 @@ const DILEMMAS={
          createGrudge("v_libertarian",1,0.9,"Left the host towns to sort it out");
          GAME.log.push(ico('tractor')+" The host counties are left to sort out the newcomers"); }}
     ]},
+  rbBoom:{title:"When the Rebuild's Work Runs Out", icon:"hammer", once:true,
+    text:()=>{ if(!rbOn())return ""; const s=rbBoomS();
+      return "The rebuild is "+Math.round(rbAvg())+"% done, and it is paying for about "+rbBoomJobs().toLocaleString("en-US")+" building-trades jobs. Carpenters, electricians and heavy-equipment crews came from every corner of the state and from three others. "
+        +"At this pace the work holds unemployment about "+(RB_BOOM_UNEMP*s).toFixed(1)+" points lower than it would be.\n\n"
+        +"When the last homes are finished, the line comes off the budget and the work stops. That lift fades over a year, and the layoffs that follow push unemployment up by about "+RB_BUST_UNEMP.toFixed(1)+" points more, while "+RB_BUST_LEAVE.toLocaleString("en-US")+" workers follow the work out of state."; },
+    influence:()=>-1,
+    options:[
+      {label:"Keep the crews on school retrofits",
+       text:()=>"When the rebuild ends, the crews move on to seismic retrofits of the schools that came through standing, for "+RB_RETRO_LEN+" more quarters. Costs \u25c8 2 and $"+RB_RETRO_DEBT.toFixed(1)+"B, borrowed. Half the rebuild's lift on jobs lasts that long, the layoffs that follow are a quarter as deep, and the schools are ready for the next quake: Infrastructure Strain eases. Blue-collar voters and the public-sector unions approve; conservatives object to the borrowing.",
+       apply:()=>{ const R=GAME.rebuild; GAME.capital=clamp(GAME.capital-2,0,100); GAME.structuralDebt=+((GAME.structuralDebt||0)+RB_RETRO_DEBT).toFixed(3);
+         if(R)R.bust="retrofit";
+         createGrudge("i_infraStrain",-RB_RETRO_STRAIN,0.95,"Schools retrofitted for the next quake");
+         createGrudge("v_blueCollar",2,0.9,"Rebuild crews kept on school retrofits");
+         createGrudge("v_publicUnions",1,0.9,"Rebuild crews kept on school retrofits");
+         createGrudge("v_conservative",-1,0.9,"Borrowing for the school retrofits");
+         GAME.log.push(ico('school')+" The rebuild's crews will move on to school retrofits when the rebuild ends"); }},
+      {label:"Retrain the trades for other work",
+       text:"Community colleges and the building-trades unions retrain the crews for the plants, the utilities and the hospitals as the rebuild winds down. Costs \u25c8 4. The layoffs are half as deep, and half as many workers leave the state. Blue-collar and moderate voters approve.",
+       apply:()=>{ const R=GAME.rebuild; GAME.capital=clamp(GAME.capital-4,0,100);
+         if(R)R.bust="retrain";
+         createGrudge("v_blueCollar",2,0.9,"Retraining for the rebuild's crews");
+         createGrudge("v_moderate",1,0.9,"Retraining for the rebuild's crews");
+         GAME.log.push(ico('school')+" The rebuild's crews will be retrained for other work as it winds down"); }},
+      {label:"Let the boom end",
+       text:()=>"It costs nothing. When the work runs out, unemployment rises by about "+RB_BUST_UNEMP.toFixed(1)+" points, growth slows, and "+RB_BUST_LEAVE.toLocaleString("en-US")+" workers follow the work out of state. Libertarian voters approve; blue-collar voters are angry.",
+       apply:()=>{ const R=GAME.rebuild; if(R)R.bust="end";
+         createGrudge("v_libertarian",1,0.9,"Let the rebuild boom end on its own");
+         createGrudge("v_blueCollar",-3,0.9,"Nothing for the rebuild's crews");
+         GAME.log.push(ico('hammer')+" The rebuild boom is left to end on its own"); }}
+    ]},
   rbVote:{title:"Where the Displaced Vote", icon:"ballot", once:true,
     text:()=>{ if(!rbOn())return "";
       return "Oregon votes by mail, and "+rbDisplaced().toLocaleString("en-US")+" Oregonians no longer live at the address their ballot will be mailed to. Some are in shelters and temporary sites, some with family in Bend or Pendleton, some out of state for now. County clerks in the quake zone say thousands of ballots will come back undeliverable.\n\n"
@@ -17093,6 +17123,8 @@ const RB_GOAL=75, RB_DISPLACED_GOAL=20000, RB_DISPLACED0=180000, RB_FED_SHARE=0.
 const RB_CARDS=[["rbPowers",1],["rbShelter",2],["rbGouging",3],["rbEast",4],["rbCode",5],
   // decided in the quarter the midterm is counted, while many are still displaced
   ["rbVote",6,()=>rbDisplaced()>=RB_VOTE_MIN&&GAME.turn-(GAME.term-1)*GAME.termLengthTurns===GAME.midtermTurn-2],
+  // as the rebuild nears its end, before the work runs out
+  ["rbBoom",6,()=>!rbDone()&&rbAvg()>=85],
   ["rbInsurance",7],["rbRetreat",8],
   ["rbCongress",9,()=>!!GAME.activeSituations.fedDisasterAid&&!!GAME.activeSituations.cascadiaQuake],
   ["rbLabor",10,()=>!rbDone()&&rbAvg()<90],["rbBuyers",11,()=>GAME.rebuild.homes<90],["rbInsurers",12,()=>GAME.rebuild.homes<95],["rbAudit",13],["rbTankFarms",14],
@@ -17715,6 +17747,56 @@ function rbOldProblems(){
     return;
   }
 }
+/* THE REBUILD BOOM, AND THE BUST WHEN THE WORK RUNS OUT. While the rebuild
+   line is being spent it keeps the building trades busy: unemployment sits
+   RB_BOOM_UNEMP points lower and growth RB_BOOM_GDP points higher at the
+   steady pace, in proportion to what is spent (half that at the minimum
+   pace, twice at all-out). It is a standing push on the two statistics, set
+   afresh each quarter, so when the spending stops it fades on its own over
+   about a year (RB_BOOM_DECAY). A quarter after the last home, the layoffs
+   come (rbBust): unemployment up RB_BUST_UNEMP, growth down RB_BUST_GDP, and
+   RB_BUST_LEAVE workers follow the work out of state, all of it scaled by
+   the choice on the boom card (RB_BUST_X). Keeping the crews on school
+   retrofits holds half the lift for RB_RETRO_LEN more quarters and puts the
+   layoffs off until they end. */
+const RB_BOOM_UNEMP=0.9, RB_BOOM_GDP=0.5, RB_BOOM_DECAY=0.7, RB_BOOM_JOBS=8000, RB_BOOM_LABEL="The rebuild boom",
+  RB_BUST_UNEMP=0.9, RB_BUST_GDP=0.6, RB_BUST_LEAVE=8000, RB_BUST_DECAY=0.85, RB_BUST_LABEL="The rebuild's work ran out",
+  RB_BUST_X={end:1, retrain:0.5, retrofit:0.25}, RB_RETRO_LEN=4, RB_RETRO_X=0.5, RB_RETRO_DEBT=1.2, RB_RETRO_STRAIN=4;
+/* how hard the rebuild is running against the steady pace: 0 once the work is done */
+function rbBoomS(R){ R=R||GAME.rebuild; if(!rbOn())return 0;
+  if(!rbDone(R))return clamp(rbSpend()/RB_PACE.steady.cost,0,2);
+  return rbRetroOn(R)?RB_RETRO_X:0; }
+function rbRetroOn(R){ R=R||GAME.rebuild; return !!R&&R.bust==="retrofit"&&R.retroUntil!=null&&GAME.turn<R.retroUntil; }
+/* the building-trades jobs the rebuild is paying for, to the nearest thousand */
+function rbBoomJobs(){ return Math.round(rbSpend()*RB_BOOM_JOBS/1000)*1000; }
+/* a standing push set to a level each quarter, not added to */
+function rbSetGrudge(target,value,decay,label){
+  const g=GAME.grudges.find(x=>x.target===target&&x.label===label);
+  if(g){ g.value=+value.toFixed(3); g.decay=decay; } else createGrudge(target,+value.toFixed(3),decay,label);
+}
+function rbBoomTick(){
+  const R=GAME.rebuild; if(!R)return;
+  if(R.done!=null&&R.bust==="retrofit"&&R.retroUntil==null)R.retroUntil=R.done+1+RB_RETRO_LEN;
+  const s=rbBoomS(R);
+  if(s>0){ rbSetGrudge("m_unemployment",-RB_BOOM_UNEMP*s,RB_BOOM_DECAY,RB_BOOM_LABEL); rbSetGrudge("m_gdp",RB_BOOM_GDP*s,RB_BOOM_DECAY,RB_BOOM_LABEL); }
+  if(R.done!=null&&R.bustT==null&&GAME.turn>R.done&&!rbRetroOn(R))rbBust();
+}
+function rbBust(){
+  const R=GAME.rebuild, how=RB_BUST_X[R.bust]!=null?R.bust:"end", x=RB_BUST_X[how];
+  const u=+(RB_BUST_UNEMP*x).toFixed(2), g=+(RB_BUST_GDP*x).toFixed(2), gone=Math.round(RB_BUST_LEAVE*x/100)*100;
+  R.bustT=GAME.turn;
+  createGrudge("m_unemployment",u,RB_BUST_DECAY,RB_BUST_LABEL);
+  createGrudge("m_gdp",-g,RB_BUST_DECAY,RB_BUST_LABEL);
+  R.left=(R.left||0)+gone; R.leftQ=(R.leftQ||0)+gone;
+  GAME.log.push(ico('hammer')+" The rebuild's work runs out: the building trades lay off crews, and "+gone.toLocaleString("en-US")+" workers follow the work out of state");
+  const lead=how==="retrofit"?"The school retrofits are finished, and with them the last of the work the quake made."
+    :how==="retrain"?"The rebuild is over, and the crews have been laid off. Many of them are already in the community colleges' new classes for the plants, the utilities and the hospitals."
+    :"The rebuild is over, and with it the work. Contractors who were hiring a year ago are laying off whole crews, and the trailers and equipment yards are emptying.";
+  pushSplash({title:"The Rebuild's Work Runs Out", icon:"hammer", choice:"No decision: the boom is over", noChoice:true,
+    fx:[{who:"Unemployment",val:u,kind:"m",key:"unemployment"},{who:"GDP Growth Rate",val:-g,kind:"m",key:"gdp"}],
+    desc:lead+" "+gone.toLocaleString("en-US")+" building-trades workers are following the work to other states.\n\n"
+      +"The lift the rebuild gave jobs and growth fades over the next year, and the layoffs push unemployment up by "+u.toFixed(1)+" points and growth down by "+g.toFixed(1)+" points on top of that, easing as the economy finds other work."});
+}
 /* voters' patience with the pace of the rebuild */
 function rbPatienceTick(){
   if(rbQ()<2||rbAvg()>=RB_GOAL)return;
@@ -17876,7 +17958,7 @@ function rbTick(){
   // what the recovery bonds paid this quarter is now owed
   { const b=rbBondRevenue(); if(b>0)GAME.structuralDebt=+((GAME.structuralDebt||0)+b/4).toFixed(3); }
   if(GAME.turn<=R.t0)return;
-  rbOldProblems();
+  rbOldProblems(); rbBoomTick();
   if(rbDone()){ if(R.done==null)rbFinished(); rbMigrate(); return; }
   const portWas=R.bridges;
   for(const k in RB_TRACKS){
@@ -17961,6 +18043,7 @@ function rbDeskHTML(){
   if(rbAuthorityX()>1.001)notes.push(`The Rebuilding Authority has every track ${Math.round((rbAuthorityX()-1)*100)}% faster.`);
   if(rbBondRevenue()>0.001)notes.push(`Recovery bonds pay $${rbBondRevenue().toFixed(2)}B a year of the state's share, and it is added to the debt.`);
   if(cx>1.001)notes.push(`Prices are running ${Math.round((cx-1)*100)}% over for ${rbSurchargeLeft()} more quarter${rbSurchargeLeft()===1?"":"s"}.`);
+  if(rbBoomS()>0)notes.push(`The rebuild pays for about ${rbBoomJobs().toLocaleString("en-US")} building-trades jobs and holds unemployment about ${(RB_BOOM_UNEMP*rbBoomS()).toFixed(1)} points lower. When the work runs out, that lift fades over a year.`);
   if(GAME.activeSituations.cascadiaQuake)notes.push(`The emergency ends when the three average ${RB_GOAL}% (now ${Math.round(rbAvg())}%), and until then it costs less the more is rebuilt.`);
   const goal=R.met!=null
     ? `<div class="rb-goal met">${ico('check')} Goal met in ${turnLabel(R.met)}: +${RB_GOAL_MANDATE} mandate, +${RB_GOAL_CAPITAL} political capital.</div>`
@@ -29862,7 +29945,7 @@ function prPartyWord(pid){ return prParty(pid).short; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="14.8";
+const GAME_VERSION="14.9";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -29957,6 +30040,7 @@ const VERSION_HISTORY=[
   ["13.8","December 22, 2026","Load Game shows each save as a card with its approval over the game; click anywhere on it to resume. A signed order's Active badge no longer looks like the Sign button, and an event's odds box leads with the chance this quarter, then what moves it."],
   ["13.9","December 22, 2026","Replacing a chair opens a list of candidates, not a dropdown: who wants the gavel, their loyalty and where it is heading, where they stand on the committee's issues, every other issue they break with the party on, and what the gavel would do, with a link to each file. A member's file offers the gavel they want."],
   ["14.0","December 22, 2026","After the Big One is a rebuild: homes, bridges and roads, and hospitals come back at a pace you set and pay for, toward a goal for the term, with choices along the way, its own laws and extraordinary politics after the quake. Scenarios can now add laws of their own, take laws off the table and leave out crises that do not fit."],
+  ["14.9","December 24, 2026","After the Big One, the rebuild is a boom: while it is being paid for it holds unemployment down and growth up, and when the work runs out the lift fades and layoffs follow. A card as it nears its end decides whether the crews move on to school retrofits, are retrained, or are let go."],
   ["14.8","December 24, 2026","After the Big One, the crises left out at the start come back as the state recovers: the overdose crisis once the emergency is over, the fight over nonprofit contracts as the rebuild nears its end, and downtown Portland's troubles when it is finished. There is no unemployment-system meltdown after the quake."],
   ["14.7","December 24, 2026","On phones, folder tabs stay on one row, the Campaign HQ popup keeps a single button at the bottom, voter groups take two lines each, and the Issue Web legend, the county map's views and the committee rows no longer break apart. In the Big One, the border question counts the westerners who settled east."],
   ["14.6","December 24, 2026","After the Big One, those who leave are mostly younger renters, so the coast, the valley and their legislative districts move right, and some coast towns never come back. The displaced who vote or settle east move their host counties left and sour them on Salem, and the county map shows the quake's toll on each county's voters."],
