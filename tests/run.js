@@ -138,6 +138,10 @@ const CASES=[
     const t=result((await chrome(b+"/"+build("economy.js","economy.html")+"?seed=MVY8TEST",{budget:30000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/economy checks.*/)||["no result"])[0]}; }},
+  {name:"recession", about:"Severe Recession: its goal pays once and is on the Governing Board, its four cards come on a schedule and each once, the stimulus goes where it is sent and ends on a cliff, its laws expire, a failed referral brings automatic cuts, the forecast calls special sessions, and it and After the Big One end with the second term", run:async b=>{
+    const t=result((await chrome(b+"/"+build("recession.js","recession.html")+"?seed=MVY8TEST",{budget:30000})).out)||"";
+    const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
+    return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/recession checks.*/)||["no result"])[0]}; }},
   {name:"vote-screens", about:"vote screens describe the law, the change and every stage", run:async b=>{
     const t=result((await chrome(b+"/"+build("vote-screens.js","vote.html"),{budget:30000})).out)||"";
     return {ok:/note mismatches: none/.test(t)&&/errors: \[\]/.test(t), detail:(t.match(/staged laws.*/)||["no result"])[0]}; }},

@@ -36,8 +36,8 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   $('#titlePage [data-smand="minority"]').click();
   ok(!play().disabled&&/Take office/.test(play().textContent)&&/27 House seats and 13/.test($("#tsStarts").textContent)&&GAME.legis.house===27,"choosing the legislature on the page does not ready Play: "+$("#tsStarts").textContent.slice(0,200));
   $('#titlePage [data-spart="liberal"]').click(); ok(GAME.startId==="liberal"&&$('#titlePage [data-smand="minority"]').classList.contains("selected"),"changing party drops the legislature chosen");
-  // the term limit and the tutorial are the same two switches on every opening page
-  var tsl=$("#tsTermLimit"), tst=$("#tsTutorial"); ok(tsl&&tst&&tsl.classList.contains("tutbtn")&&tst.classList.contains("tutbtn")&&tsl.parentNode===tst.parentNode,"the scenario page's term limit and tutorial are not matching switches");
+  // a scenario that ends with the second term has no term-limit switch, only the tutorial, and says when it ends
+  var tst=$("#tsTutorial"); ok(!$("#tsTermLimit")&&tst&&tst.classList.contains("tutbtn")&&/ends with your second term/.test($("#titlePage").textContent)&&SCENARIOS.deficit.endsAfter===2&&SCENARIOS.bigOne.endsAfter===2,"Severe Recession's page offers a term-limit switch or does not say it ends with the second term");
   tst.click(); ok($("#tsTutorial").classList.contains("selected")&&window._scenPick.tut===true,"the tutorial switch does not turn on"); $("#tsTutorial").click();
   // Escape goes back a step
   document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})); ok(window._tsView==="scen"&&$("#titlePage [data-tscen]"),"Escape on a scenario's page does not go back to the list: "+window._tsView);
@@ -50,6 +50,8 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   $('#titlePage [data-spart="conservative"]').click(); ok(GAME.startId==="liberal","Greater Idaho can be played as a Republican");
   // the PR scenarios have no legislature to choose: the seats come from the vote
   var pp=page("propOregon"); ok(/One Senate of 100/.test(pp.textContent)&&pp.querySelector(".ts-art img")&&!pp.querySelector("[data-smand]")&&/no majority to choose/.test(pp.textContent),"Proportional Oregon offers a legislature to choose");
+  // the term limit and the tutorial are the same two switches on any other scenario's page
+  var tsl=$("#tsTermLimit"), tst2=$("#tsTutorial"); ok(tsl&&tst2&&tsl.classList.contains("tutbtn")&&tst2.classList.contains("tutbtn")&&tsl.parentNode===tst2.parentNode&&!/ends with your second term/.test(pp.textContent),"the scenario page's term limit and tutorial are not matching switches");
   $('#titlePage [data-spart="liberal"]').click(); ok(!play().disabled,"Proportional Oregon does not start once the party is chosen");
   var pl=page("legisChooses"); ok(/chooses the governor/.test(pl.textContent)&&!pl.querySelector("[data-smand]"),"The Legislature Chooses does not say who chooses the governor");
   var same="Oregon elects one Senate of 100 by party vote share, no party wins a majority of it, and you form a coalition before you can govern.";
@@ -58,9 +60,9 @@ setTimeout(function(){ var out=[], bad=0, n=0;
 
   // --- The Deficit Session, started from its page: no opening screen between
   home(); $('[data-title="scen"]').click(); $('#titlePage [data-tscen="deficit"]').click(); $('#titlePage [data-spart="liberal"]').click(); $('#titlePage [data-smand="majority"]').click();
-  $("#tsTermLimit").click(); $('#titlePage [data-tsplay]').click();
+  $('#titlePage [data-tsplay]').click();
   ok(GAME.scenario==="deficit"&&localStorage.getItem("sc_scenario")==="deficit"&&!titleUp()&&!vis("welcomeModal")&&vis("platformModal"),"the Deficit Session does not go straight to the platform");
-  ok(GAME.startId==="liberal"&&GAME.startMandate==="majority"&&GAME.legis.house===33&&GAME.enforceTermLimit===false&&!CATALOG.termLimitRepeal,"the page's choices did not carry into the game: "+GAME.startMandate+" "+GAME.enforceTermLimit);
+  ok(GAME.startId==="liberal"&&GAME.startMandate==="majority"&&GAME.legis.house===33&&scenEnds()&&!CATALOG.termLimitRepeal&&(function(){ var t=GAME.term, e=GAME.enforceTermLimit; GAME.term=2; GAME.enforceTermLimit=false; var r=termLimited(); GAME.term=1; var r1=termLimited(); GAME.term=t; GAME.enforceTermLimit=e; return r&&!r1; })(),"the page's choices did not carry into the game: "+GAME.startMandate+" "+GAME.enforceTermLimit);
   ok(budgetBalance().balance<-2&&Math.abs(GAME.rainyDay-SEVERE_RD)<0.01&&Math.abs(GAME.eduStability-SEVERE_ESF)<0.01&&!GAME.activeSituations.fiscalCrisis&&!(GAME.structuralDebt>0.01),"Severe Recession does not open on thin reserves and no debt: balance "+budgetBalance().balance.toFixed(2)+", reserves "+GAME.rainyDay+"/"+GAME.eduStability);
   ok(GAME.activeSituations.recession&&METRICS.unemployment.value>=7&&eventLength(SITUATIONS.recession)===DOWNTURN_REC_LEN&&/severe recession/.test(GAME.log.join(" ")),"Severe Recession does not open in a long recession: "+[!!GAME.activeSituations.recession,METRICS.unemployment.value,eventLength(SITUATIONS.recession)].join(" "));
   ok(creditState().r===2&&creditState().outlook==="negative"&&creditImplied()>=3,"the Deficit Session does not open at AA on negative outlook: "+CREDIT_LADDER[creditState().r]+" "+creditState().outlook+", score points to "+CREDIT_LADDER[creditImplied()]);
