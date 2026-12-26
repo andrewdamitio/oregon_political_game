@@ -76,6 +76,26 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var html=caucusApptListsHTML(fans.slice(0,4),[],"mine","they");
   var tags=(html.match(/data-cgroups="([^"]+)"/g)||[]).map(function(s){ return s.slice(14,-1); });
   ok(tags.every(function(x){ var g=x.split("|")[0]; return SIMULANTS[g]; }),"a chair offers no group to draw from: "+tags.join(" "));
+
+  // --- an empty chair: overhead for a year, then the deputy becomes the acting head
+  var p2=Object.keys(APPT_POSTS).filter(function(p){ return p!==pid; })[0];
+  apptOpenVacancy(p2); GAME.apptVacancies[p2].opened=GAME.turn;
+  ok(!apptActing(p2)&&apptVacantOverhead(p2)===APPT_VACANT_OVERHEAD&&near(apptChairMult(p2),1+APPT_VACANT_EFF),"a new vacancy is not at the vacant rate");
+  var dr=INDICATORS.adminOverhead.drivers();
+  ok(dr.some(function(d){ return /empty chair/.test(d.name)&&d.v>=1; }),"the overhead breakdown has no row for empty chairs: "+dr.map(function(d){ return d.name; }).join(" | "));
+  ok(/acting head/.test(INDICATORS.adminOverhead.desc),"the overhead description does not mention the acting head");
+  openApptPanel(p2);
+  ok(/In 4 quarters the deputy becomes the acting head/.test(document.getElementById("apptPanelCard").innerHTML),"the vacancy panel does not say when the deputy takes over");
+  hide();
+  var oh0=apptOverheadRaw();
+  GAME.apptVacancies[p2].opened=GAME.turn-APPT_ACTING_AFTER;
+  ok(apptActing(p2)&&apptVacantOverhead(p2)===0&&near(apptChairMult(p2),1+APPT_ACTING_EFF),"a year-old vacancy is not run by an acting head");
+  ok(near(oh0-apptOverheadRaw(),APPT_VACANT_OVERHEAD),"the acting head did not take the chair's overhead off: "+(oh0-apptOverheadRaw()));
+  var lg=GAME.log.length; tickAppointments(); tickAppointments();
+  ok(GAME.log.slice(lg).filter(function(l){ return /is now acting head of/.test(l); }).length===1,"the acting head is not announced exactly once");
+  openApptPanel(p2);
+  ok(/is now the acting head/.test(document.getElementById("apptPanelCard").innerHTML),"the vacancy panel does not show the acting head");
+  hide();
  }catch(e){ out.push("ERR "+e.message+" "+(e.stack||"").split("\n")[1]); bad++; }
  out.push("appointee checks: "+n+", problems: "+bad);
  out.push("errors: "+JSON.stringify(window.__terr||[]));

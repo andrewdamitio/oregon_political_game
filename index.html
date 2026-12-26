@@ -4821,7 +4821,7 @@ const INDICATORS={
     ],
     feedback:{health:0.025, violentCrime:-0.018, propertyCrime:-0.012, homelessness:-0.015}},
   adminOverhead:{name:"Administrative Overhead", icon:"folder", value:67,
-    get desc(){ return "Every dollar of active program spending directly raises this gauge: each $1B/yr of policy cost adds 5 points. Large programs dominate; the breakdown below shows which of your programs contribute most. Agencies count too, but only for funding you dial above or below their inherited default. The standing bureaucracy itself is priced into the base floor below; ramping an agency's budget up is what adds new coordination burden. Two levers bring it down: State Capacity (every point subtracts 0.8) and the Government Operations policy (direct −8 reduction plus long-run Digitization gains).\n\nAt "+OH_STRAIN+" or below: all programs run at full strength. Above "+OH_STRAIN+", Administrative Strain activates and, scaling toward overhead ~"+OH_PEAK+": policy effectiveness on the statistics erodes up to −15%, voters give up to that much less approval for the programs you fund, and every program area's cost inflates up to ~+18%. Above "+ADMIN_SEVERE_AT+", Strain becomes Administrative Overload, which adds GDP damage and −1 capital a quarter until overhead falls below "+ADMIN_EASE_AT+". A one-off operational shock (e.g. a ransomware rebuild) piles an extra acute penalty on for a few quarters."; },
+    get desc(){ return "Every dollar of active program spending directly raises this gauge: each $1B/yr of policy cost adds 5 points. Large programs dominate; the breakdown below shows which of your programs contribute most. Agencies count too, but only for funding you dial above or below their inherited default. The standing bureaucracy itself is priced into the base floor below; ramping an agency's budget up is what adds new coordination burden. Two levers bring it down: State Capacity (every point subtracts 0.8) and the Government Operations policy (direct −8 reduction plus long-run Digitization gains). Your appointees count too, measured from the chairs you inherited: insiders lower it, reformers and loyalists raise it, and an empty chair adds "+APPT_VACANT_OVERHEAD.toFixed(1)+" until its deputy becomes the acting head a year later.\n\nAt "+OH_STRAIN+" or below: all programs run at full strength. Above "+OH_STRAIN+", Administrative Strain activates and, scaling toward overhead ~"+OH_PEAK+": policy effectiveness on the statistics erodes up to −15%, voters give up to that much less approval for the programs you fund, and every program area's cost inflates up to ~+18%. Above "+ADMIN_SEVERE_AT+", Strain becomes Administrative Overload, which adds GDP damage and −1 capital a quarter until overhead falls below "+ADMIN_EASE_AT+". A one-off operational shock (e.g. a ransomware rebuild) piles an extra acute penalty on for a few quarters."; },
     derive:()=>{
       let policySpend=0;
       const eff=govOpsEffMult();
@@ -4868,6 +4868,7 @@ const INDICATORS={
       agencyItems.sort((a,b)=>b.v-a.v);
       const sitAdj=Math.round(sitIndicatorPush("adminOverhead"));
       const mhStrain=Math.round(Math.max(0,(50-(INDICATORS.mentalHealth?.value??45))*0.20));
+      const vacOH=apptVacantOverheadNow(), apptAll=apptOverhead(), traitOH=apptAll-vacOH.v;
       return [
         {name:"⊕ Base administrative floor", v:OH_FLOOR, base:true},
         ...policyItems,
@@ -4878,6 +4879,8 @@ const INDICATORS={
           .map(([pid,p])=>({name:ico(p.icon)+" "+p.name+" (structural)", v:Math.round(p.indicatorEffects.adminOverhead*effLevelOf(p)), link:"p_"+pid}))
           .filter(x=>Math.abs(x.v)>0.1),
         ...(mhStrain>0?[{name:ico('brain')+" Mental health strain", v:mhStrain, link:"i_mentalHealth"}]:[]),
+        ...(Math.round(traitOH)!==0?[{name:ico('people')+" Your appointees, compared with those you inherited", v:Math.round(traitOH)}]:[]),
+        ...(Math.round(vacOH.v)!==0?[{name:ico('people')+" "+vacOH.n+" empty chair"+(vacOH.n===1?"":"s")+" with a deputy filling in", v:Math.round(vacOH.v)}]:[]),
         ...(sitAdj!==0?[{name:ico('warning')+" Active crisis disruption", v:sitAdj}]:[]),
       ];
     },
@@ -8448,6 +8451,29 @@ function apptBodyInSentence(id){
    because a department run by a deputy is a department with nobody in charge
    of it. These three numbers are that cost. */
 const APPT_VACANT_EFF=-0.10, APPT_VACANT_OVERHEAD=1.1, APPT_VACANT_CAPITAL=-0.3;
+/* A DEPUTY WHO STAYS BECOMES THE ACTING DIRECTOR. A year in, the building
+   has stopped waiting for somebody else and runs the way a safe pick would
+   run it: the empty chair stops adding overhead, delivery recovers to the
+   safe pick's level, and the capital cost stays, because the seat is still
+   one you have not filled. */
+const APPT_ACTING_AFTER=4, APPT_ACTING_EFF=-0.04;
+function apptVacantSince(id){
+  const v=(GAME.apptVacancies||{})[id];
+  if(typeof v==="number")return v;
+  return v&&typeof v.opened==="number"?v.opened:null;
+}
+function apptActing(id){
+  if(!apptVacant(id))return false;
+  const o=apptVacantSince(id);
+  return o!=null&&(GAME.turn||0)-o>=APPT_ACTING_AFTER;
+}
+function apptVacantEff(id){ return apptActing(id)?APPT_ACTING_EFF:APPT_VACANT_EFF; }
+function apptVacantOverhead(id){ return apptActing(id)?0:APPT_VACANT_OVERHEAD; }
+/* quarters until the deputy becomes acting director, 0 once they are */
+function apptActingIn(id){
+  const o=apptVacantSince(id);
+  return o==null?APPT_ACTING_AFTER:Math.max(0,APPT_ACTING_AFTER-((GAME.turn||0)-o));
+}
 /* How far the bench can move delivery either way. Opened with the trait
    spread, so a well-staffed government is meaningfully better at its job
    than an empty or badly-staffed one rather than a few per cent better. */
@@ -8519,7 +8545,7 @@ const APPT_CONFIRM={
   incumbent:0.8 };   // the chamber has confirmed this one before
 function apptEffFor(id){
   const h=apptHolder(id);
-  if(!h)return APPT_VACANT_EFF;
+  if(!h)return apptVacantEff(id);
   const t=APPT_TRAITS[h.trait]||APPT_TRAITS.safePick;
   // a reformer is worse before they are better: the first year and a half is the churn
   const age=GAME.turn-(h.since||0);
@@ -9301,9 +9327,15 @@ function apptOverheadRaw(){
   let v=0;
   for(const id in APPT_POSTS){
     const h=apptHolder(id);
-    v += h ? ((APPT_TRAITS[h.trait]||APPT_TRAITS.safePick).overhead||0) : APPT_VACANT_OVERHEAD;
+    v += h ? ((APPT_TRAITS[h.trait]||APPT_TRAITS.safePick).overhead||0) : apptVacantOverhead(id);
   }
   return v;
+}
+/* The overhead from empty chairs alone, for the gauge's breakdown. */
+function apptVacantOverheadNow(){
+  let v=0, n=0;
+  for(const id in APPT_POSTS)if(apptVacant(id)){ const o=apptVacantOverhead(id); if(o){ v+=o; n++; } }
+  return {v, n};
 }
 function apptCapitalRaw(){
   let v=0;
@@ -9565,7 +9597,12 @@ function apptNominate(postId, idx, cushion){
     GAME.mandateShock=(GAME.mandateShock||0)-1.5;
     // the slate moves on: that name is spent
     slate.splice(idx,1);
-    if(!slate.length)delete GAME.apptVacancies[postId];
+    if(!slate.length){
+      const since=apptVacantSince(postId);
+      delete GAME.apptVacancies[postId];
+      apptSlate(postId);
+      if(since!=null)GAME.apptVacancies[postId].opened=since;
+    }
     showApptResult({ok:false, name:cand.name, post:apptPostLabel(postId), w,
       res:res[w.floor.chamber], chamber:w.chamberName.replace("the ","The ")});
     return false;
@@ -9699,6 +9736,13 @@ function tickAppointments(){
     // if some route to a vacancy has not already done it — and the seat goes
     // on counting as vacant for as long as nobody is confirmed to it.
     apptDeputy(id);
+    const vr=GAME.apptVacancies[id];
+    if(vr&&typeof vr==="object"&&apptActing(id)&&!vr.actingSaid){
+      vr.actingSaid=true;
+      GAME.log.push(ico(APPT_POSTS[id].icon)+" Deputy "+vr.deputy+" is now acting head of "+apptBodyInSentence(id)
+        +". The empty chair stops adding overhead and policy there lands at "+Math.round((1+APPT_ACTING_EFF)*100)
+        +"%, but it still costs "+Math.abs(apptVacantCapital()).toFixed(2)+" capital a quarter until you fill it");
+    }
   }
 }
 /* THE PEOPLE ALREADY DOING THESE JOBS. Every chair has somebody in it on the
@@ -23142,9 +23186,9 @@ function showQuarterReport(quiet,next){
   const apptBlock=_vac.length?`<div class="rsection"><div class="rsec-h">${ico('people')} Appointments</div>`
     +_vac.map(id=>{ const v=(GAME.apptVacancies||{})[id], open=v?Math.max(0,GAME.turn-(v.opened||0)):0;
       return `<div class="rrow apptrow rvac" data-rvac="${id}" tabindex="0" title="Open the Appointments page on this chair"><span class="rlabel" style="color:var(--gold)">${ico(APPT_POSTS[id].icon)} ${apptPostLabel(id)}</span>`
-        +`<span class="rval" style="color:var(--gold)">vacant ${open}q \u00b7 Deputy ${apptDeputy(id)||"—"} <b class="rvac-go">Fill ▸</b></span></div>`;
+        +`<span class="rval" style="color:var(--gold)">vacant ${open}q \u00b7 ${apptActing(id)?"Acting head":"Deputy"} ${apptDeputy(id)||"—"} <b class="rvac-go">Fill ▸</b></span></div>`;
     }).join("")
-    +`<div class="rforecast">A deputy keeps each of these running and brings nothing to it. An empty chair costs you ${Math.abs(apptVacantCapital()).toFixed(2)} capital a quarter and softens everything that department delivers, for as long as it stays empty. Select one to fill it; the report comes back when you leave the Appointments page.</div></div>`:"";
+    +`<div class="rforecast">A deputy keeps each of these running and brings nothing to it. An empty chair costs you ${Math.abs(apptVacantCapital()).toFixed(2)} capital a quarter and softens everything that department delivers, for as long as it stays empty. For its first year it also adds ${APPT_VACANT_OVERHEAD.toFixed(1)} to Administrative Overhead, until the deputy becomes the acting head. Select one to fill it; the report comes back when you leave the Appointments page.</div></div>`:"";
   const partyBlock=(()=>{ const ph=prOn()?prReportHTML():caucusReportHTML();
       if(!ph)return `<div class="rsection"><div class="rsec-h">${ico('people')} The legislature</div>${legisRows}</div>`;
       const at=ph.indexOf("</div>", ph.indexOf("rsec-h"))+6;           // straight after the section's heading
@@ -30196,7 +30240,7 @@ const VERSION_HISTORY=[
   ["15.0","December 24, 2026","After the Big One has nine more laws of its own: for the eastern host counties, the coast towns, older buildings, the growth boundaries, Main Street, the schools, the campuses, the courts and benefits offices, and no-bid rebuild contracts."],
   ["15.1","December 24, 2026","After the Big One, the state has to be reconnected first: until the bridges and roads are back, laws and agencies deliver only part of their effect and homes and hospitals rebuild slower. ODOT, transit and infrastructure dollars, temporary bridges and a rebuild gas tax all speed the bridges and roads."],
   ["15.2","December 25, 2026","After the Big One is better paced: its later laws go on the table when their problem appears, the emergency's own laws expire with it, news comes at most two screens a quarter, and the old crises held through the emergency return a year after it, one a quarter. During the emergency Washington pays 90% of the quake's costs and the state borrows at its rate from before the quake, and when it ends investment comes back for three years. Effect bars are sized by each statistic's range, so a small change draws a short bar."],
-  ["15.3","December 25, 2026","Random events are fairer: when more than one comes up in a quarter one of them starts at random, the federal tax-law shock and the megaquake come once a game, and oil shocks, scandals, outbreaks and strikes rest between repeats. Administrative Overhead sits 20 points lower, with every threshold moved with it, so it no longer sits pinned at 100."],
+  ["15.3","December 25, 2026","Random events are fairer: when more than one comes up in a quarter one of them starts at random, the federal tax-law shock and the megaquake come once a game, and oil shocks, scandals, outbreaks and strikes rest between repeats. Administrative Overhead sits 20 points lower, with every threshold moved with it, so it no longer sits pinned at 100. Its breakdown now lists your appointees and empty chairs, and a deputy who has run an empty chair for a year becomes its acting head, so the chair stops adding overhead."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -41210,7 +41254,7 @@ const APPT_TRAIT_LOOK={
 function apptLook(t){ return APPT_TRAIT_LOOK[t]||APPT_TRAIT_LOOK.safePick; }
 // what one chair is worth on its own: the person in it, not the bench average
 function apptChairMult(id){
-  if(apptVacant(id))return 1+APPT_VACANT_EFF;
+  if(apptVacant(id))return 1+apptVacantEff(id);
   return clamp(1+apptEffFor(id)+cabinetBonus(),APPT_MULT_MIN,APPT_MULT_MAX);
 }
 function apptMultHTML(m){
@@ -41243,7 +41287,7 @@ function apptNeeds(){
   const out=[];
   for(const id in APPT_POSTS){
     const post=APPT_POSTS[id], h=apptHolder(id);
-    if(!h){ out.push({id, text:`<b>${post.name}${post.benchSeat?" ("+post.benchSeat+")":""}</b> is empty. Policy there lands at ${Math.round((1+APPT_VACANT_EFF)*100)}%.`, act:"Choose a nominee"}); continue; }
+    if(!h){ out.push({id, text:`<b>${post.name}${post.benchSeat?" ("+post.benchSeat+")":""}</b> is empty. Policy there lands at ${Math.round((1+apptVacantEff(id))*100)}%.`, act:"Choose a nominee"}); continue; }
     // an ending term is not listed: nothing can be done about it, the chair
     // empties on its own and appears here as a vacancy then, and the tile's
     // term bar already turns gold in its last two quarters
@@ -41257,9 +41301,9 @@ function apptRowHTML(id){
   const dept=`<span class="ar-dept">${ico(post.icon)}<span>${post.name}${post.benchSeat?` <span class="ar-seat">${post.benchSeat}</span>`:""}</span>`
     +(fixed?`<span class="ar-lock" title="Fixed term: you cannot remove them">${ico('lock')}</span>`:"")+`</span>`;
   if(!h){
-    return `<tr class="arow vacant" data-apptopen="${id}" tabindex="0" title="Policy here lands at ${Math.round((1+APPT_VACANT_EFF)*100)}% until someone is confirmed">`
-      +`<td>${dept}</td><td><span class="ar-name ast-vac">Vacant</span></td><td><span class="ar-trait ar-muted">A deputy is acting</span><span class="ar-cap neg">◈${apptSigned(apptVacantCapital(),2)}/qtr</span></td>`
-      +`<td class="num">${apptMultHTML(1+APPT_VACANT_EFF)}</td><td></td>`
+    return `<tr class="arow vacant" data-apptopen="${id}" tabindex="0" title="Policy here lands at ${Math.round((1+apptVacantEff(id))*100)}% until someone is confirmed">`
+      +`<td>${dept}</td><td><span class="ar-name ast-vac">Vacant</span></td><td><span class="ar-trait ar-muted">${apptActing(id)?"Acting head":"A deputy is filling in"}</span><span class="ar-cap neg">◈${apptSigned(apptVacantCapital(),2)}/qtr</span></td>`
+      +`<td class="num">${apptMultHTML(1+apptVacantEff(id))}</td><td></td>`
       +`<td class="ar-status"><span class="ast-vac">Choose a nominee ›</span></td></tr>`;
   }
   const T=APPT_TRAITS[h.trait]||APPT_TRAITS.safePick;
@@ -41364,7 +41408,9 @@ function openApptPanel(id){
     x+=`<div class="apanel-act"><button class="fcard-btn" data-apptclose>Keep</button><button class="fcard-btn${canRm?" danger":""}" data-apptrm="${id}" ${rmOk?"":"disabled"} title="${rmWhy}">${canRm&&rmCost?`◈${rmCost} `:""}Remove</button><span class="acmp-key">${rmWhy}</span></div>`;
   } else {
     x+=`<h2 class="prop-who">Vacant</h2>
-      <div class="dilemma-text">Deputy <b>${apptDeputy(id)||"—"}</b> keeps it running and adds nothing. Until somebody is confirmed, policy here lands at <b>${Math.round((1+APPT_VACANT_EFF)*100)}%</b>, overhead is up ${APPT_VACANT_OVERHEAD.toFixed(1)}, and it costs ${Math.abs(apptVacantCapital()).toFixed(2)} capital a quarter.</div>`;
+      <div class="dilemma-text">${apptActing(id)
+        ?`Deputy <b>${apptDeputy(id)||"—"}</b> has run it for a year and is now the acting head. Policy here lands at <b>${Math.round((1+APPT_ACTING_EFF)*100)}%</b>, the chair no longer adds overhead, and it still costs ${Math.abs(apptVacantCapital()).toFixed(2)} capital a quarter until somebody is confirmed.`
+        :`Deputy <b>${apptDeputy(id)||"—"}</b> keeps it running and adds nothing. Until somebody is confirmed, policy here lands at <b>${Math.round((1+APPT_VACANT_EFF)*100)}%</b>, overhead is up ${APPT_VACANT_OVERHEAD.toFixed(1)}, and it costs ${Math.abs(apptVacantCapital()).toFixed(2)} capital a quarter. In ${apptActingIn(id)} quarter${apptActingIn(id)===1?"":"s"} the deputy becomes the acting head: the overhead ends and policy lands at ${Math.round((1+APPT_ACTING_EFF)*100)}%.`}</div>`;
     x+=`<div class="ebgroup-label">The nominees</div>`+apptCompareHTML(id);
     x+=apptRunsHTML(id);
     x+=`<div class="apanel-act"><button class="fcard-btn" data-apptclose>Not now</button></div>`;
