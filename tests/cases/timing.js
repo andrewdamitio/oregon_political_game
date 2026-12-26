@@ -24,6 +24,9 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   back.forEach(function(s){ delete GAME.activeSituations[s]; delete GAME.situationAge[s]; });
   ok(Math.abs(hT-h0)<4&&Math.abs(gT-g0)<0.8,"the crises that come back shock the baseline: homelessness "+h0.toFixed(1)+" to "+hT.toFixed(1)+", growth "+g0.toFixed(2)+" to "+gT.toFixed(2));
   ok(metricTarget("homelessness")<hT,"the crises left out are no respite");
+  // the feedback anchors are the world as it starts, crises that come back included
+  ok(["downtown","inMigration","businessClimate","tourism"].every(function(id){ return Math.abs(INDICATORS[id].base0-INDICATORS[id].value)<1; }),"an indicator's anchor is not where it starts: "+["downtown","inMigration","businessClimate","tourism"].map(function(id){ return id+" "+INDICATORS[id].value.toFixed(1)+"/"+INDICATORS[id].base0.toFixed(1); }).join(", "));
+  ok(RB_BOOM_GDP>=1.5,"the rebuild boom is too small to lift growth off its floor: "+RB_BOOM_GDP);
   // the quake, and the laws for the emergency
   GAME.pendingDilemma=null; GAME.turn=0; GAME.log=[]; rollEvents(); var R=GAME.rebuild;
   ok(GAME.quakeTurn===0&&R,"the quake does not strike");
