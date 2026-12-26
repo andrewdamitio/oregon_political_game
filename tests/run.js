@@ -142,6 +142,10 @@ const CASES=[
     const t=result((await chrome(b+"/"+build("recession.js","recession.html")+"?seed=MVY8TEST",{budget:30000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/recession checks.*/)||["no result"])[0]}; }},
+  {name:"ui", about:"the This quarter strip, one-line crises in the rail, seed controls in the Menu, folded voter-group rows and budget forces, no New on the first quarter, intros that fold after a visit, and text that reads at 4.5:1", run:async b=>{
+    const t=result((await chrome(b+"/"+build("ui.js","ui.html")+"?seed=MVY8TEST",{budget:30000})).out)||"";
+    const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
+    return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/ui checks.*/)||["no result"])[0]}; }},
   {name:"vote-screens", about:"vote screens describe the law, the change and every stage", run:async b=>{
     const t=result((await chrome(b+"/"+build("vote-screens.js","vote.html"),{budget:30000})).out)||"";
     return {ok:/note mismatches: none/.test(t)&&/errors: \[\]/.test(t), detail:(t.match(/staged laws.*/)||["no result"])[0]}; }},
