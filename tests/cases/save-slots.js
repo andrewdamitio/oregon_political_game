@@ -32,10 +32,11 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
     // the realistic start is chosen already, and Take office works at once
     ok(!$("#welcomeGo").disabled&&$('[data-start="liberal"]').classList.contains("selected")&&$('[data-mandate="supermajority"]').classList.contains("selected"),"New Game does not open with a Democratic supermajority chosen");
     ok(/Save 1 is empty/.test(slotNote())&&$('#wmSlot [data-slotpick="1"]').classList.contains("selected"),"New Game does not say it saves to the empty slot 1: "+slotNote());
-    ok($("#welcomeCard details.ts-set #welcomeTermLimit")&&$("#welcomeCard details.ts-set #welcomeTutorial")&&$("#welcomeCard details.ts-set #welcomeSeedBtn")&&$("#welcomeCard details.ts-set #welcomeSandboxBtn")&&!$("#welcomeCard details.ts-set").open,"the settings are not folded together under Game settings");
+    ok($("#welcomeCard details.ts-set #welcomeTermLimit")&&$("#welcomeCard details.ts-set #welcomeSeedBtn")&&$("#welcomeCard details.ts-set #welcomeSandboxBtn")&&!$("#welcomeCard details.ts-set").open,"the settings are not folded together under Game settings");
+    ok($("#welcomeTutorial")&&!$("#welcomeTutorial").closest("details"),"the tutorial switch is hidden in the settings rather than on the page");
     var sum=function(){ return $("#welcomeCard .ts-set-sum").textContent; };
-    ok(/Term limit on/.test(sum())&&/Tutorial off/.test(sum()),"the settings line does not say how they stand: "+sum());
-    $("#welcomeTutorial").click(); ok(/Tutorial on/.test(sum()),"the settings line does not follow the tutorial switch"); $("#welcomeTutorial").click();
+    ok(/Term limit on/.test(sum())&&/Seed /.test(sum()),"the settings line does not say how they stand: "+sum());
+    $("#welcomeTermLimit").click(); ok(/Term limit off/.test(sum()),"the settings line does not follow the term-limit switch"); $("#welcomeTermLimit").click();
     play();
     saveGame(); var s1=saveSlotRead(1); ok(s1&&!saveSlotRead(2),"the first save is not in slot 1 alone");
     ok(!/<svg/.test(JSON.stringify(s1.game.blocWhy||{})),"saved reasons still carry icon markup");
@@ -92,8 +93,8 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
     saveGame(); ok(saveSlotRead(2).turn===0&&saveSlotRead(1).turn===4,"the replacing game wrote over the wrong slot");
     // deleting a save asks once more, and Keep keeps it
     titleScreen("home");
-    saves().querySelector('[data-rdel="2"]').click(); ok(/Delete Save 2\?/.test(saves().textContent)&&saves().querySelector("[data-rdelyes]")&&saveSlotRead(2),"Delete does not ask before deleting");
-    saves().querySelector("[data-rkeep]").click(); ok(saveSlotRead(2)&&saves().querySelectorAll("[data-rslot]").length===2,"Keep did not keep the save");
+    saves().querySelector('[data-rdel="2"]').click(); ok(/Delete Save 2\? This cannot be undone/.test(saves().textContent)&&/Confirm deletion/.test(saves().querySelector("[data-rdelyes]").textContent)&&/Go back/.test(saves().querySelector("[data-rkeep]").textContent)&&saveSlotRead(2),"Delete does not ask, with Confirm deletion and Go back, before deleting");
+    saves().querySelector("[data-rkeep]").click(); ok(saveSlotRead(2)&&saves().querySelectorAll("[data-rslot]").length===2,"Go back did not keep the save");
     saves().querySelector('[data-rdel="2"]').click(); saves().querySelector("[data-rdelyes]").click();
     ok(!saveSlotRead(2)&&saveSlotRead(1)&&saves().querySelectorAll("[data-rslot]").length===1&&shown(),"deleting Save 2 did not remove it alone");
     localStorage.removeItem("__slotStage"); localStorage.removeItem("__slotAcc"); localStorage.removeItem("sc_save"); localStorage.removeItem("sc_save2");

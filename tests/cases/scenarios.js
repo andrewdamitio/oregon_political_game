@@ -51,7 +51,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // the PR scenarios have no legislature to choose: the seats come from the vote
   var pp=page("propOregon"); ok(/One Senate of 100/.test(pp.textContent)&&pp.querySelector(".ts-art img")&&!pp.querySelector("[data-smand]")&&/no majority to choose/.test(pp.textContent),"Proportional Oregon offers a legislature to choose");
   // the term limit and the tutorial are the same two switches on any other scenario's page
-  var tsl=$("#tsTermLimit"), tst2=$("#tsTutorial"); ok(tsl&&tst2&&tsl.classList.contains("tutbtn")&&tst2.classList.contains("tutbtn")&&tsl.parentNode===tst2.parentNode&&!/ends with your second term/.test(pp.textContent),"the scenario page's term limit and tutorial are not matching switches");
+  var tsl=$("#tsTermLimit"), tst2=$("#tsTutorial"); ok(tsl&&tst2&&tsl.classList.contains("tutbtn")&&tst2.classList.contains("tutbtn")&&tsl.closest("details.ts-set")&&!tst2.closest("details")&&!/ends with your second term/.test(pp.textContent),"the scenario page's term limit is not in the settings, or its tutorial switch is not on the page");
   $('#titlePage [data-spart="liberal"]').click(); ok(!play().disabled,"Proportional Oregon does not start once the party is chosen");
   var pl=page("legisChooses"); ok(/chooses the governor/.test(pl.textContent)&&!pl.querySelector("[data-smand]"),"The Legislature Chooses does not say who chooses the governor");
   var same="Oregon elects one Senate of 100 by party vote share, no party wins a majority of it, and you form a coalition before you can govern.";
