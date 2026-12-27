@@ -107,7 +107,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(/Oregon Forward/.test(cc.querySelector(".coal-break").textContent)&&(agreed?!cc.querySelector(".coal-hold"):/Oregon Forward.*has not agreed/.test(cc.querySelector(".coal-hold").textContent)),"the talks do not say whose seats count");
   // promises that contradict each other: the first holds, and what it rules out is not on offer
   ok(coalContradicts("pass_carbonTax","pledge_noNewTaxes")&&coalContradicts("pass_carbonTax","block_carbonTax")&&coalContradicts("pass_taxCut","noTaxCut")&&coalContradicts("cutTax","noTaxCut")&&coalContradicts("noNew","pass_childcareSubsidy")&&coalContradicts("taxCap","pass_propTaxReform")
-    &&!coalContradicts("pass_tortReform","noNew")&&!coalContradicts("gavel_revenue","gavel_revenue")&&!coalContradicts("schools","schools")&&!coalContradicts("post","post"),"the contradictions are wrong");
+    &&!coalContradicts("pass_tortReform","noNew")&&!coalContradicts("gavel_revenue","gavel_revenue")&&!coalContradicts("schools","schools")&&!coalContradicts("post","post")&&!coalContradicts("pass_kickerReform","taxCap")&&!coalContradicts("pass_kickerReform","pledge_noNewTaxes"),"the contradictions are wrong");
   var wt0=coalitionWillTalk; coalitionWillTalk=function(){ return true; };
   GAME.coalPick=["right","left"]; GAME.coalOffer=null; drawCoalition();
   var lp=cc.querySelector("[data-coal=\"left\"]").closest(".coal-p");
