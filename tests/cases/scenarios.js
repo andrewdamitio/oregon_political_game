@@ -105,6 +105,24 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(GAME.coalPick.indexOf("centre")>=0,"the about link uninvites the party");
   var agreed=coalSupport("centre",coalOfferIds("centre"),GAME.coalPick).agree;
   ok(/Oregon Forward/.test(cc.querySelector(".coal-break").textContent)&&(agreed?!cc.querySelector(".coal-hold"):/Oregon Forward.*has not agreed/.test(cc.querySelector(".coal-hold").textContent)),"the talks do not say whose seats count");
+  // promises that contradict each other: the first holds, and what it rules out is not on offer
+  ok(coalContradicts("pass_carbonTax","pledge_noNewTaxes")&&coalContradicts("pass_carbonTax","block_carbonTax")&&coalContradicts("pass_taxCut","noTaxCut")&&coalContradicts("cutTax","noTaxCut")&&coalContradicts("noNew","pass_childcareSubsidy")&&coalContradicts("taxCap","pass_propTaxReform")
+    &&!coalContradicts("pass_tortReform","noNew")&&!coalContradicts("gavel_revenue","gavel_revenue")&&!coalContradicts("schools","schools")&&!coalContradicts("post","post"),"the contradictions are wrong");
+  var wt0=coalitionWillTalk; coalitionWillTalk=function(){ return true; };
+  GAME.coalPick=["right","left"]; GAME.coalOffer=null; drawCoalition();
+  var lp=cc.querySelector("[data-coal=\"left\"]").closest(".coal-p");
+  ok(coalOfferIds("right").indexOf("cutTax")>=0&&coalRuledOutBy("left","pass_carbonTax")==="right"&&coalRuledOutBy("left","pass_childcareSubsidy")==="right"&&!lp.querySelector("[data-coalitem=\"left|pass_carbonTax\"]")&&!/Carbon Tax/.test(lp.textContent)&&lp.querySelector("[data-coalitem=\"left|post\"]"),"a tax rise is still on offer beside a promise of none: "+coalOfferIds("right").join(","));
+  GAME.coalPick=["left"]; drawCoalition(); lp=cc.querySelector("[data-coal=\"left\"]").closest(".coal-p");
+  ok(lp.querySelector("[data-coalitem=\"left|pass_carbonTax\"]"),"the tax rise does not come back when the other party leaves the table");
+  lp.querySelector("[data-coalitem=\"left|pass_carbonTax\"]").click(); GAME.coalPick=["left","right"]; drawCoalition();
+  ok(coalOfferIds("right").indexOf("cutTax")<0&&/contradicts what you have promised/.test(cc.querySelector("[data-coal=\"right\"]").closest(".coal-p").textContent),"a must-have the first promise rules out is not explained");
+  // short is amber and says so; the suggested terms close it; signed says no more is needed and folds the rest
+  GAME.coalPick=["centre"]; GAME.coalOffer=null; drawCoalition(); var cp=function(){ return cc.querySelector("[data-coal=\"centre\"]").closest(".coal-p"); };
+  if(coalSupport("centre",coalOfferIds("centre"),GAME.coalPick).agree){ coalOfferIds("centre").splice(1); drawCoalition(); }
+  ok(cp().classList.contains("short")&&/Short by \d+/.test(cp().querySelector(".coal-btn").textContent)&&cp().querySelector(".coal-sug")&&cp().querySelector("[data-coalsug]")&&!/and we sign/.test(cp().textContent),"a party short of signing does not look it: "+cp().textContent.slice(0,200));
+  cp().querySelector("[data-coalsug]").click();
+  ok(coalSupport("centre",coalOfferIds("centre"),GAME.coalPick).agree&&cp().classList.contains("agreed")&&!cp().classList.contains("short")&&/Signed ✓/.test(cp().querySelector(".coal-btn").textContent)&&/You do not need to offer more/.test(cp().textContent)&&cp().querySelector("details.coal-more")&&cc.querySelector("details.coal-how"),"signing does not show, or the rest does not fold: "+cp().textContent.slice(0,200));
+  coalitionWillTalk=wt0;
   GAME.coalPick=null; GAME.coalOffer=null; shut();
   today(); document.querySelectorAll("[data-start]")[0].click(); document.querySelectorAll("[data-mandate]")[0].click(); ok(!GAME.prMode&&LEGIS.house===60&&!$(".mandrow").classList.contains("locked")&&!$("#welcomeGo").disabled,"leaving PR does not give the districts back");
   ok(CATALOG.propRep&&CATALOG.propRep.indicatorEffects.ruralAlienation===8&&/rural alienation rises and stays up/.test(CATALOG.propRep.desc),"passing PR in today's Oregon no longer costs rural alienation");
