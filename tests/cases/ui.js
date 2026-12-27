@@ -1,4 +1,4 @@
-// The interface pass of v15.7: the "This quarter" strip on the Governing
+// The interface pass of v15.7: no "This quarter" strip on the Governing
 // Board, the rail's one-line crises, the seed controls in the Menu, voter
 // groups that share a figure folded into one row, the budget's forces
 // folded to their figures, no "New" tag on the opening quarter, an intro
@@ -18,30 +18,9 @@ setTimeout(function(){ var out=[], bad=0, n=0;
  try{
   try{ localStorage.removeItem("sc_introSeen"); }catch(e){}
   shut(); titleScreen("home"); $('[data-title="new"]').click(); shut();
-  // ---- the strip, on the opening quarter
-  go("board"); var ag=$("#main .agenda");
-  ok(ag&&/This quarter/.test(ag.textContent),"the Governing Board has no This quarter strip");
-  ok(ag&&ag.compareDocumentPosition($("#main .board-climate"))&Node.DOCUMENT_POSITION_FOLLOWING,"the strip is not above the mood and climate readouts");
-  var q=budgetBalance().balance/4;
-  ok(q>=0||/Budget short/.test(ag.textContent),"a quarter in the red does not say the budget is short");
-  ok(/capital/.test(ag.textContent)&&$('#main .agenda [data-agview="policies"]'),"the capital to spend does not link to New Policies");
-  ok($$("#main .agenda .ag-item").length<=AGENDA_MAX,"the strip shows more than its five items");
-  // a click goes where it says
-  $('#main .agenda [data-agview="budget"]')&&$('#main .agenda [data-agview="budget"]').click();
-  ok(q>=0||currentView==="budget","the budget item does not open the budget");
-  // ---- empty chairs, a lapsing order, a near vote, capital near the cap
-  var post=Object.keys(APPT_POSTS)[0]; apptOpenVacancy(post);
-  var cap0=GAME.capital; GAME.capital=CAPITAL_MAX-2;
-  var T0=GAME.turn; GAME.turn=GAME.midtermTurn-1;
-  var items=agendaItems().map(function(x){ return x.text.replace(/<[^>]*>/g,""); }).join(" / ");
-  ok(/has no appointee|empty chairs/.test(items),"an empty chair is not on the strip: "+items);
-  ok(/anything earned past 100 is lost/.test(items),"capital near the cap does not warn that the rest is lost: "+items);
-  ok(/Midterm in 1 quarter\b/.test(items),"a midterm next quarter is not on the strip: "+items);
-  ok(agendaItems().length<=AGENDA_MAX&&agendaItems().every(function(x,i,a){ return !i||a[i-1].pri<=x.pri; }),"the strip is not in order of priority");
-  // a crisis that starts this quarter leads it
-  var sid=crisesInOrder().find(function(s){ return SITUATIONS[s].kind!=="good"; }); var a0=GAME.situationAge[sid]; GAME.situationAge[sid]=0;
-  var first=agendaItems()[0]; ok(first&&first.go.detail==="s_"+sid||/new crises/.test(first.text),"a crisis that began this quarter does not lead the strip");
-  GAME.situationAge[sid]=a0; GAME.turn=T0; GAME.capital=cap0;
+  // ---- the This quarter strip was tried and taken out
+  go("board"); ok(!$("#main .agenda")&&typeof agendaHTML==="undefined","the This quarter strip is back on the board");
+  var sid=crisesInOrder().find(function(s){ return SITUATIONS[s].kind!=="good"; }), a0=GAME.situationAge[sid];
   // ---- no "New" anywhere on the opening quarter
   GAME.turn=0; go("board");
   ok(!$$("#main .crisis-age").some(function(e){ return /New/.test(e.textContent); })&&!$("#main .crisis-new"),"the opening quarter marks its crises New on the board");
