@@ -23,17 +23,21 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
  try{
   if(stage==="0"){
     // a fresh browser: the title screen, three boxes, no saves
-    ok(shown()&&document.querySelectorAll(".ts-boxes [data-title]").length===3&&box("new")&&box("scen")&&box("help")&&!box("load"),"no title screen with New Game, Play Scenario and How to play on a fresh browser");
+    ok(shown()&&document.querySelectorAll(".ts-boxes [data-title]").length===2&&box("new")&&box("scen")&&!box("help")&&!box("load"),"no title screen with New Game and Play Scenario on a fresh browser");
     ok(saves().hidden&&$("#titleHello").hidden,"the title screen shows saves with nothing saved");
-    // How to play is a page of its own, and goes back
-    box("help").click(); ok(!$("#titlePage").hidden&&/The two things you spend/.test($("#titlePage").textContent)&&$(".title-screen").classList.contains("paged"),"How to play does not open its own page");
-    document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})); ok(window._tsView==="home"&&$("#titlePage").hidden,"Escape does not leave How to play");
     box("new").click(); ok(!shown()&&welcome()&&GAME.saveSlot===1,"New Game did not go to the opening screen in slot 1: "+GAME.saveSlot);
     // the realistic start is chosen already, and Take office works at once
     ok(!$("#welcomeGo").disabled&&$('[data-start="liberal"]').classList.contains("selected")&&$('[data-mandate="supermajority"]').classList.contains("selected"),"New Game does not open with a Democratic supermajority chosen");
     ok(/Save 1 is empty/.test(slotNote())&&$('#wmSlot [data-slotpick="1"]').classList.contains("selected"),"New Game does not say it saves to the empty slot 1: "+slotNote());
     ok($("#welcomeCard details.ts-set #welcomeTermLimit")&&$("#welcomeCard details.ts-set #welcomeSeedBtn")&&$("#welcomeCard details.ts-set #welcomeSandboxBtn")&&!$("#welcomeCard details.ts-set").open,"the settings are not folded together under Game settings");
     ok($("#welcomeTutorial")&&!$("#welcomeTutorial").closest("details"),"the tutorial switch is hidden in the settings rather than on the page");
+    // How to play opens over New Game from under the tutorial switch, and Escape closes it alone
+    var help=function(){ var m=document.getElementById("helpModal"); return m&&!m.classList.contains("hidden")?m:null; };
+    $("#welcomeCard [data-howto]").click(); ok(help()&&/The two things you spend/.test(help().textContent),"Read how to play does not open How to play");
+    document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})); ok(!help()&&welcome()&&!shown(),"Escape on How to play does not close it alone");
+    // and the menu opens it in a game
+    ok($("#howToBtn")&&/How to play/.test($("#howToBtn").textContent),"the menu has no How to play item");
+    $("#howToBtn").click(); ok(help(),"the menu item does not open How to play"); $("#helpClose").click(); ok(!help(),"Close does not close How to play");
     var sum=function(){ return $("#welcomeCard .ts-set-sum").textContent; };
     ok(/Term limit on/.test(sum())&&/Seed /.test(sum()),"the settings line does not say how they stand: "+sum());
     $("#welcomeTermLimit").click(); ok(/Term limit off/.test(sum()),"the settings line does not follow the term-limit switch"); $("#welcomeTermLimit").click();

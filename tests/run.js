@@ -102,7 +102,7 @@ const CASES=[
     const t=result((await chrome(b+"/"+build("group-pages.js","grouppages.html")+"?seed=MVY8TEST",{budget:40000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/group page checks.*/)||["no result"])[0]}; }},
-  {name:"save-slots", about:"the title screen and two save slots: the saves sit on the title screen with Continue on the most recent, New Game and a scenario page say which slot they take and let you pick, each game saves to its own, and a save can be deleted", run:async b=>{
+  {name:"save-slots", about:"the title screen and two save slots: the saves sit on the title screen with Continue on the most recent, New Game and a scenario page say which slot they take and let you pick, each game saves to its own, a save can be deleted, and How to play opens from the menu and from New Game", run:async b=>{
     const t=result((await chrome(b+"/"+build("save-slots.js","slots.html"),{budget:60000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/save slot checks.*/)||["no result"])[0]}; }},
