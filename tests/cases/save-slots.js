@@ -39,7 +39,8 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
     ok($("#howToBtn")&&/How to play/.test($("#howToBtn").textContent),"the menu has no How to play item");
     $("#howToBtn").click(); ok(help(),"the menu item does not open How to play"); $("#helpClose").click(); ok(!help(),"Close does not close How to play");
     var sum=function(){ return $("#welcomeCard .ts-set-sum").textContent; };
-    ok(/Term limit on/.test(sum())&&/Seed /.test(sum()),"the settings line does not say how they stand: "+sum());
+    ok(/Term limit on/.test(sum())&&/Sandbox off/.test(sum())&&/Seed /.test(sum()),"the settings line does not say how they stand: "+sum());
+    ok(/Off/.test(($("#welcomeCard .ts-set .ts-state")||{}).textContent||"")&&/Start in sandbox/.test($("#welcomeSandboxBtn").textContent),"the sandbox row does not say sandbox mode is off");
     $("#welcomeTermLimit").click(); ok(/Term limit off/.test(sum()),"the settings line does not follow the term-limit switch"); $("#welcomeTermLimit").click();
     play();
     saveGame(); var s1=saveSlotRead(1); ok(s1&&!saveSlotRead(2),"the first save is not in slot 1 alone");
