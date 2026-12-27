@@ -1,8 +1,9 @@
 // Two save slots and the title screen: a fresh browser opens on New Game,
-// Load Game and Play Scenario with Load greyed out; Load lists the saves
-// and an empty slot you can start in; a new game takes the empty slot or
-// asks which to replace; each game autosaves into its own slot, and an
-// older single save is slot 1.
+// Play Scenario and How to play with no saves shown; the saves sit on the
+// title screen, the most recent saying Continue; New Game and a scenario
+// page say which slot the game goes into and let you pick the other; each
+// game autosaves into its own slot; an older single save is slot 1; and a
+// save can be deleted after a second click.
 window.addEventListener("error",function(e){ window.__terr=(window.__terr||[]).concat(e.message+" @"+e.lineno); });
 setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\"out\":[],\"bad\":0,\"n\":0}"), out=acc.out, bad=acc.bad, n=acc.n;
  var ok=function(x,why){ n++; if(!x){ bad++; out.push("BAD "+why); } };
@@ -12,17 +13,29 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
  var keep=function(){ localStorage.setItem("__slotAcc",JSON.stringify({out:out,bad:bad,n:n})); };
  var $=function(s){ return document.querySelector(s); };
  var title=function(){ return document.getElementById("titleModal"); };
- var panel=function(){ return document.getElementById("titlePanel"); };
+ var saves=function(){ return document.getElementById("titleSaves"); };
  var shown=function(){ return !title().classList.contains("hidden"); };
+ var welcome=function(){ var w=document.getElementById("welcomeModal"); return w&&!w.classList.contains("hidden"); };
  var box=function(k){ return $('[data-title="'+k+'"]'); };
+ var slotNote=function(){ var x=$("#wmSlot .ts-slotnote"); return x?x.textContent:""; };
  var play=function(){ document.querySelectorAll("[data-start]")[0].click(); document.querySelectorAll("[data-mandate]")[0].click(); document.getElementById("welcomeGo").click(); hideAll(); };
  var hideAll=function(){ document.querySelectorAll(".modal").forEach(function(m){ m.classList.add("hidden"); }); };
  try{
   if(stage==="0"){
-    // a fresh browser: the title screen, three boxes, nothing to load
-    ok(shown()&&document.querySelectorAll(".ts-boxes [data-title]").length===3,"no title screen with three boxes on a fresh browser");
-    ok(box("load").disabled&&$("#titleHello").hidden,"Load Game is open with nothing saved");
-    box("new").click(); ok(!shown()&&GAME.saveSlot===1,"New Game did not go to the opening screen in slot 1: "+GAME.saveSlot);
+    // a fresh browser: the title screen, three boxes, no saves
+    ok(shown()&&document.querySelectorAll(".ts-boxes [data-title]").length===3&&box("new")&&box("scen")&&box("help")&&!box("load"),"no title screen with New Game, Play Scenario and How to play on a fresh browser");
+    ok(saves().hidden&&$("#titleHello").hidden,"the title screen shows saves with nothing saved");
+    // How to play is a page of its own, and goes back
+    box("help").click(); ok(!$("#titlePage").hidden&&/The two things you spend/.test($("#titlePage").textContent)&&$(".title-screen").classList.contains("paged"),"How to play does not open its own page");
+    document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})); ok(window._tsView==="home"&&$("#titlePage").hidden,"Escape does not leave How to play");
+    box("new").click(); ok(!shown()&&welcome()&&GAME.saveSlot===1,"New Game did not go to the opening screen in slot 1: "+GAME.saveSlot);
+    // the realistic start is chosen already, and Take office works at once
+    ok(!$("#welcomeGo").disabled&&$('[data-start="liberal"]').classList.contains("selected")&&$('[data-mandate="supermajority"]').classList.contains("selected"),"New Game does not open with a Democratic supermajority chosen");
+    ok(/Save 1 is empty/.test(slotNote())&&$('#wmSlot [data-slotpick="1"]').classList.contains("selected"),"New Game does not say it saves to the empty slot 1: "+slotNote());
+    ok($("#welcomeCard details.ts-set #welcomeTermLimit")&&$("#welcomeCard details.ts-set #welcomeTutorial")&&$("#welcomeCard details.ts-set #welcomeSeedBtn")&&$("#welcomeCard details.ts-set #welcomeSandboxBtn")&&!$("#welcomeCard details.ts-set").open,"the settings are not folded together under Game settings");
+    var sum=function(){ return $("#welcomeCard .ts-set-sum").textContent; };
+    ok(/Term limit on/.test(sum())&&/Tutorial off/.test(sum()),"the settings line does not say how they stand: "+sum());
+    $("#welcomeTutorial").click(); ok(/Tutorial on/.test(sum()),"the settings line does not follow the tutorial switch"); $("#welcomeTutorial").click();
     play();
     saveGame(); var s1=saveSlotRead(1); ok(s1&&!saveSlotRead(2),"the first save is not in slot 1 alone");
     ok(!/<svg/.test(JSON.stringify(s1.game.blocWhy||{})),"saved reasons still carry icon markup");
@@ -31,32 +44,33 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
     localStorage.setItem("__slotStage","1"); keep(); location.reload(); return;
   }
   if(stage==="1"){
-    // Load lists slot 1 and an empty slot 2 you can start in
-    ok(shown()&&!box("load").disabled&&!$("#titleHello").hidden,"the title screen does not welcome a returning player");
-    box("load").click();
-    ok(panel().querySelectorAll("[data-rslot]").length===1&&/Empty/.test(panel().textContent)&&/term 1/i.test(panel().textContent),"Load does not show one save and one empty slot");
-    ok(panel().querySelector('[data-rnew="2"]')&&panel().querySelector('[data-rscen="2"]'),"the empty slot cannot be chosen");
-    panel().querySelector('[data-rscen="2"]').click();
-    var pg=$("#titlePage"); ok(!pg.hidden&&/SAVE 2/.test(pg.textContent)&&pg.querySelectorAll("[data-tscen]").length===scenVisible().length,"a scenario for the empty slot does not open the scenarios");
-    pg.querySelector('[data-tsback="home"]').click(); ok(pg.hidden&&!$(".title-screen").classList.contains("paged"),"the scenario page does not go back to the title screen");
-    box("load").click(); panel().querySelector('[data-rnew="2"]').click();
-    ok(!shown()&&GAME.saveSlot===2,"starting in the empty slot left the game in slot "+GAME.saveSlot);
+    // one save: its card on the title screen says Continue
+    ok(shown()&&!saves().hidden&&!$("#titleHello").hidden,"the title screen does not welcome a returning player");
+    var cs=saves().querySelectorAll("[data-rslot]");
+    ok(cs.length===1&&/Continue/.test(cs[0].textContent)&&/term 1/i.test(cs[0].textContent)&&cs[0].classList.contains("rs-latest"),"the title screen does not offer Continue on the one save");
+    box("new").click();
+    ok(!shown()&&GAME.saveSlot===2&&/Save 2 is empty/.test(slotNote()),"New Game did not take the empty slot 2: "+GAME.saveSlot+" "+slotNote());
     play();
     GAME.turn=5; saveGame(); ok(saveSlotRead(2)&&saveSlotRead(2).turn===5&&saveSlotRead(1).turn===0,"the second game did not save to slot 2 alone");
     localStorage.setItem("__slotStage","2"); keep(); location.reload(); return;
   }
   if(stage==="2"){
-    // both full: two Resume rows; New Game and a scenario both ask which to replace
-    box("load").click(); ok(panel().querySelectorAll("[data-rslot]").length===2&&/Resume/.test(panel().querySelector("[data-rslot]").textContent),"Load does not offer both saves");
-    // with both full the question is a popup over the screen you are on, and Cancel leaves you there
-    var pop=function(){ var m=document.getElementById("slotModal"); return m&&!m.classList.contains("hidden")?m:null; };
-    box("new").click(); ok(shown()&&pop()&&/Select a save slot/.test(pop().textContent)&&pop().querySelectorAll("[data-rslot]").length===2&&/Replace/.test(pop().querySelector("[data-rslot]").textContent),"New Game does not ask which to replace in a popup");
-    $("#slotCancel").click(); ok(!pop()&&shown()&&GAME.turn===0,"Cancel does not close the popup on the title screen");
-    box("scen").click(); $('#titlePage [data-tscen="bigOne"]').click(); $('#titlePage [data-spart="liberal"]').click(); $('#titlePage [data-smand="majority"]').click(); $('#titlePage [data-tsplay]').click();
-    ok(pop()&&/After the Big One/.test(pop().textContent)&&!$("#titlePage").hidden&&$('#titlePage [data-tsplay="bigOne"]'),"a scenario with both slots full does not ask over its own page");
-    document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})); ok(!pop()&&$('#titlePage [data-tsplay="bigOne"]'),"Escape does not close the popup, or leaves the scenario page");
-    box("load").click(); ok(/Resume/.test(panel().querySelector("[data-rslot]").textContent),"Load does not go back to the saves");
-    keep(); localStorage.setItem("__slotStage","3"); panel().querySelector('[data-rslot="1"]').click(); return;   // resume the older save in slot 1
+    // both full: the most recent first, saying Continue, the other Resume
+    var cs2=saves().querySelectorAll("[data-rslot]");
+    ok(cs2.length===2&&cs2[0].dataset.rslot==="2"&&/Continue/.test(cs2[0].textContent)&&/Resume/.test(cs2[1].textContent),"the title screen does not put the most recent save first with Continue");
+    // New Game goes into the save left longest, says so, and can take the other
+    box("new").click();
+    ok(!shown()&&GAME.saveSlot===1&&/replaces the game in Save 1/.test(slotNote()),"New Game with both full does not say it replaces Save 1: "+slotNote());
+    $('#wmSlot [data-slotpick="2"]').click();
+    ok(GAME.saveSlot===2&&/replaces the game in Save 2/.test(slotNote())&&$('#wmSlot [data-slotpick="2"]').classList.contains("selected"),"picking Save 2 on New Game does not take");
+    titleScreen("home"); ok(shown()&&GAME.turn===0,"New Game does not go back to the title screen");
+    // a scenario's page has the same choice
+    box("scen").click(); $('#titlePage [data-tscen="bigOne"]').click();
+    var sn=function(){ return ($("#tsSlot .ts-slotnote")||{}).textContent||""; };
+    ok(/replaces the game in Save 1/.test(sn())&&!$('#titlePage [data-tsplay="bigOne"]').disabled,"a scenario page with both full does not say which save it replaces: "+sn());
+    $('#tsSlot [data-slotpick="2"]').click(); ok(window._scenPick.slot===2&&/Save 2/.test(sn()),"picking a save on a scenario page does not take");
+    titleScreen("home");
+    keep(); localStorage.setItem("__slotStage","3"); saves().querySelector('[data-rgo="1"]').click(); return;   // resume the older save in slot 1
   }
   if(stage==="3"){
     ok(GAME.saveSlot===1&&!shown(),"resuming slot 1 left the game in slot "+GAME.saveSlot);
@@ -66,16 +80,22 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
     GAME.turn=4; localStorage.setItem("__slotStage","3t"); keep(); $("#titleBtn").click(); return;
   }
   if(stage==="3t"){
-    ok(shown()&&!box("load").disabled&&GAME.turn===0,"the menu did not land on the title screen");
+    ok(shown()&&!saves().hidden&&GAME.turn===0,"the menu did not land on the title screen");
     ok(saveSlotRead(1).turn===4&&saveSlotRead(2).turn===5,"going to the title screen did not save the game: "+saveSlotRead(1).turn);
-    // a new game from the menu with both full asks before the oath
+    ok(saves().querySelector("[data-rslot]").dataset.rslot==="1","the game just saved is not first on the title screen");
+    // a new game from the menu with both full goes straight to New Game, in the save left longest
     localStorage.setItem("sc_freshGame","1"); localStorage.setItem("__slotStage","4"); keep(); location.reload(); return;
   }
   if(stage==="4"){
-    var pm=document.getElementById("slotModal"); ok(shown()&&pm&&!pm.classList.contains("hidden")&&/Select a save slot/.test(pm.textContent),"a new game from the menu does not ask which slot to replace");
-    pm.querySelector('[data-rslot="2"]').click(); ok(!shown()&&GAME.saveSlot===2,"replacing slot 2 left the game in slot "+GAME.saveSlot);
+    ok(!shown()&&welcome()&&GAME.saveSlot===2&&/replaces the game in Save 2/.test(slotNote()),"a new game from the menu does not open New Game in Save 2: "+GAME.saveSlot+" "+slotNote());
     play();
     saveGame(); ok(saveSlotRead(2).turn===0&&saveSlotRead(1).turn===4,"the replacing game wrote over the wrong slot");
+    // deleting a save asks once more, and Keep keeps it
+    titleScreen("home");
+    saves().querySelector('[data-rdel="2"]').click(); ok(/Delete Save 2\?/.test(saves().textContent)&&saves().querySelector("[data-rdelyes]")&&saveSlotRead(2),"Delete does not ask before deleting");
+    saves().querySelector("[data-rkeep]").click(); ok(saveSlotRead(2)&&saves().querySelectorAll("[data-rslot]").length===2,"Keep did not keep the save");
+    saves().querySelector('[data-rdel="2"]').click(); saves().querySelector("[data-rdelyes]").click();
+    ok(!saveSlotRead(2)&&saveSlotRead(1)&&saves().querySelectorAll("[data-rslot]").length===1&&shown(),"deleting Save 2 did not remove it alone");
     localStorage.removeItem("__slotStage"); localStorage.removeItem("__slotAcc"); localStorage.removeItem("sc_save"); localStorage.removeItem("sc_save2");
   }
  }catch(e){ out.push("ERR stage "+stage+": "+e.message+" "+(e.stack||"").split("\n")[1]); bad++; }

@@ -20,7 +20,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(GAME.scenario===""&&base.rainy>1.5&&base.bal>-1.8,"today's Oregon is not the default: "+GAME.scenario+" "+base.bal.toFixed(2));
   ok(titleUp(),"the page does not open on the title screen");
   $('[data-title="scen"]').click(); ok(document.querySelectorAll("#titlePage [data-tscen]").length===scenVisible().length&&scenVisible().length===4&&!$('#titlePage [data-tscen="idaho"]')&&!$('#titlePage [data-tscen="downturn"]')&&!$('#titlePage [data-tscen="blackout"]')&&$(".title-screen").classList.contains("paged"),"Play Scenario does not open a page of the four scenarios on view");
-  ok(document.querySelectorAll("#titlePage [data-tscen] .ts-wipb").length===4&&!/Under construction/i.test($("#titleModal").textContent),"every scenario title does not say it is a work in progress");
+  ok(document.querySelectorAll("#titlePage [data-tscen] .ts-wipb").length===0&&document.querySelectorAll("#titlePage .ts-wipnote .ts-wipb").length===1&&!/Under construction/i.test($("#titleModal").textContent),"the scenario list does not say once, at the top, that the scenarios are a work in progress");
   ok(SCENARIOS.deficit.name==="Severe Recession"&&/Severe Recession/.test($("#titlePage").textContent)&&!/Deficit Session/.test($("#titlePage").textContent),"the deficit scenario is not called Severe Recession");
   // the cards carry the drawings, and every card keeps the same space for one
   ok(document.querySelectorAll("#titlePage .ts-scen .ts-thumb").length===4&&$('#titlePage [data-tscen="bigOne"] .ts-thumb svg.quake-map')&&$('#titlePage [data-tscen="deficit"] .ts-thumb img[src*="revenue"]')&&$('#titlePage [data-tscen="propOregon"] .ts-thumb img[src*="hemicycle"]')&&$('#titlePage [data-tscen="legisChooses"] .ts-thumb img[src*="chamber"]'),"the scenario cards do not show their drawings");
@@ -28,11 +28,11 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var page=function(k){ $('#titlePage [data-tsback="scen"]')&&$('#titlePage [data-tsback="scen"]').click(); var c=$('#titlePage [data-tscen="'+k+'"]'); if(c)c.click(); else titleScreen("scenOne",{scen:k}); return $("#titlePage"); };
   var pd=page("deficit"), diff=function(p){ return [].map.call(p.querySelectorAll(".ts-stats tr.diff td:first-child"),function(x){ return x.textContent; }).join("|"); };
   ok(pd.querySelectorAll(".ts-stats tbody tr").length===7&&/Budget balance/.test(diff(pd))&&/Rainy Day/.test(diff(pd))&&pd.querySelector(".ts-art img")&&pd.querySelector('[data-tsplay="deficit"]'),"the Deficit Session page: "+diff(pd));
-  ok(pd.querySelectorAll(".ts-wipline .ts-wipb").length===1&&/Work in progress/.test(pd.querySelector(".ts-wipline").textContent)&&!pd.querySelector(".ts-wip"),"a scenario page title does not say it is a work in progress");
+  ok(pd.querySelector("details.ts-startsd #tsStarts")&&!pd.querySelector("details.ts-startsd").open&&pd.querySelector("#tsChoose").compareDocumentPosition(pd.querySelector("details.ts-startsd"))&Node.DOCUMENT_POSITION_FOLLOWING,"a scenario page does not put its choices first and fold where it starts below them");
   var play=function(){ return $('#titlePage [data-tsplay]'); };
-  ok(pd.querySelectorAll("[data-spart]").length===2&&pd.querySelectorAll("[data-smand]").length===3&&play().disabled&&$('#titlePage [data-smand="majority"]').disabled,"the Deficit Session page does not wait for how you won");
+  ok(pd.querySelectorAll("[data-spart]").length===2&&pd.querySelectorAll("[data-smand]").length===3&&!play().disabled&&$('#titlePage [data-spart="liberal"]').classList.contains("selected")&&$('#titlePage [data-smand="supermajority"]').classList.contains("selected"),"the Severe Recession page does not open with the realistic result chosen");
   $('#titlePage [data-spart="conservative"]').click();
-  ok(GAME.startId==="conservative"&&$('#titlePage [data-spart="conservative"]').classList.contains("selected")&&!$('#titlePage [data-smand="minority"]').disabled&&play().disabled,"choosing a party on the page does not take");
+  ok(GAME.startId==="conservative"&&$('#titlePage [data-spart="conservative"]').classList.contains("selected")&&!$('#titlePage [data-smand="minority"]').disabled&&!play().disabled,"choosing a party on the page does not take");
   $('#titlePage [data-smand="minority"]').click();
   ok(!play().disabled&&/Take office/.test(play().textContent)&&/27 House seats and 13/.test($("#tsStarts").textContent)&&GAME.legis.house===27,"choosing the legislature on the page does not ready Play: "+$("#tsStarts").textContent.slice(0,200));
   $('#titlePage [data-spart="liberal"]').click(); ok(GAME.startId==="liberal"&&$('#titlePage [data-smand="minority"]').classList.contains("selected"),"changing party drops the legislature chosen");
@@ -260,7 +260,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
 
   // --- the save names the scenario, and a PR game resumed keeps its Senate of 100
   saveGame(); var sv=saveSlotRead(GAME.saveSlot||1);
-  ok(sv&&sv.scen==="After the Big One"&&/After the Big One/.test(saveSlotsHTML("resume")),"the save slot does not name the scenario");
+  ok(sv&&sv.scen==="After the Big One"&&/After the Big One/.test(saveHomeHTML()),"the save slot does not name the scenario");
   localStorage.setItem("sc_scenario","propOregon"); bootWorld("liberal"); GAME.turn=3; saveGame(); var pv=saveSlotRead(GAME.saveSlot||1);
   localStorage.setItem("sc_scenario",""); bootWorld("liberal"); ok(LEGIS.house===60,"the districts did not come back");
   resumeSave(pv); ok(GAME.prMode&&LEGIS.house===100&&LEGIS.majH===51,"a resumed PR game has the wrong chamber: "+LEGIS.house+"/"+LEGIS.majH);
