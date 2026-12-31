@@ -87,7 +87,14 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   document.getElementById("splashOk").click(); ok(GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="Next one","a waiting splash does not come next");
   document.getElementById("splashOk").click(); ok(!GAME.lastDilemmaResult,"the splash queue does not empty"); shut();
   ok(near(rbFedMatch(),0.75)&&near(revenueBySource().fedDisasterAid,fedAidShare()*quakeBudgetCost()*clamp(GAME.fedIndex,0.6,1.1)+0.75),"Washington does not pay half of the rebuild: "+rbFedMatch());
-  rbSetPace("allOut"); ok(near(spendingByArea().rebuild,3,0.25)&&near(rbFedMatch(),1.5)&&near(rbStep("homes"),RB_TRACKS.homes.rate*1.6*rbSeasonX()*rbFuelX()*rbLinkStepX()),"the all-out pace is not $3B a year at 1.6 times the speed: "+[spendingByArea().rebuild,rbFedMatch(),rbStep("homes")].join(" "));
+  rbSetPace("allOut"); var capW=R.cap; R.cap=5; ok(near(spendingByArea().rebuild,3,0.25)&&near(rbFedMatch(),1.5)&&near(rbStep("homes"),RB_TRACKS.homes.rate*1.6*rbSeasonX()*rbFuelX()*rbLinkStepX()),"the all-out pace is not $3B a year at 1.6 times the speed with crews enough: "+[spendingByArea().rebuild,rbFedMatch(),rbStep("homes")].join(" "));
+  // the crews: past what they can do, dollars buy a third of the speed, cost more, and invite fraud
+  R.cap=capW; var cp=rbCap(); ok(near(cp,rbCapBase()-RB_CAP_LEFT*(R.left||0)/100000,0.001)&&rbCapBase()>=RB_CAP0&&cp<3,"the crews do not start at their cap: "+cp);
+  ok(near(rbWorkSpend(R),cp+RB_OVER_X*(3-cp))&&near(rbStep("homes"),RB_TRACKS.homes.rate*rbPaceX({spend:cp+RB_OVER_X*(3-cp)})*rbSeasonX()*rbFuelX()*rbLinkStepX())&&rbSpeedAt(3)<1.6,"dollars past the crews buy full speed");
+  ok(near(rbSpend(),3*rbCostX()*(1+RB_HEAT*(3-cp)/cp))&&near(rbFedMatch(),RB_FED_SHARE*rbSpend()),"dollars past the crews do not raise prices");
+  var cq=R.cap; rbCapTick(R); ok(near(R.cap,(cq==null?RB_CAP0:cq)+RB_CAP_GROW),"the crews do not grow on their own"); rbSetTrain(true); var sT=rbSpend(); rbCapTick(R); ok(R.train&&near(R.cap,(cq==null?RB_CAP0:cq)+2*RB_CAP_GROW+RB_TRAIN_GROW)&&near(rbTrainCost(),RB_TRAIN_COST)&&near(rbFedMatch(),RB_FED_SHARE*rbWorkCost()),"training does not grow the crews, or Washington pays for it");
+  rbSetTrain(false); R.cap=cq; ok(!R.train&&rbTrainCost()===0,"training does not stop");
+  var Lx=R.left; R.left=200000; ok(near(rbCap(),rbCapBase()-2*RB_CAP_LEFT),"leaving does not shrink the crews"); R.left=Lx;
   // the quake bites less the more is rebuilt, and age no longer eases it
   var sv0=sitSeverity("cascadiaQuake"); GAME.situationAge.cascadiaQuake=8; var sv8=sitSeverity("cascadiaQuake");
   ok(near(sv0,0.42+0.58*(1-rbAvg()/75),0.002)&&sv8===sv0,"the quake does not follow the rebuild: "+sv0+" "+sv8);
@@ -148,6 +155,8 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok($('[data-rbsplit="bridges"]').value==="25"&&$('[data-rbsplitpct="homes"]').textContent==="50%"&&!R.split,"moving a split slider does not move the others, or commits it");
   hsl.dispatchEvent(new Event("change")); ok(R.split&&near(R.split.homes,0.5)&&$("[data-rbspliteven]"),"letting go of a split slider does not set the split");
   $("[data-rbspliteven]").click(); ok(!R.split&&!$("[data-rbspliteven]"),"split evenly does not reset the split");
+  var mp=rbProject(rbSpendSet()), mch=document.querySelectorAll(".rb-miles .rb-mile"); ok(mch.length===RB_MILESTONES.length&&mp.mile&&Object.keys(mp.mile).length>0&&/Expected Q/.test($(".rb-miles").textContent)&&$("[data-rbtrain]")&&/building trades can take on/.test($("#rbBoard").textContent),"the board has no milestones with dates, or no crews: "+JSON.stringify(mp&&mp.mile));
+  $("[data-rbtrain]").click(); ok(R.train&&$("[data-rbtrain].on"),"the training button does not train"); $("[data-rbtrain]").click(); ok(!R.train,"the training button does not stop");
   // each public service has a page: why it is as open as it is, when it reopens, how to reopen it faster
   Object.keys(RB_SERVICES).forEach(function(k){ var s=0; rbSvcParts(k).forEach(function(p){ s+=p.v; }); ok(near(clamp(s,0,100),rbServiceOpen(k),0.11),"the parts of "+k+" do not add up: "+s+" "+rbServiceOpen(k)); });
   rbPg(); $('.rbpage [data-detail="rbs_courts"]').click(); var mt=$("#main").textContent;
@@ -534,10 +543,12 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // the milestones: half the homes, and the bridges and hospitals at three-quarters, each once
   GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null; R.miles={}; R.homes=49.5; R.hospitals=74.5; GAME.turn=tn+3; rbTick();
   ok(GAME.activeSituations.rbMileHomes&&GAME.activeSituations.rbMileHospitals&&R.miles.homes===GAME.turn&&allS().some(function(r){ return r.title==="Whole Neighborhoods Come Back"; }),"half the homes rebuilt is not marked: "+JSON.stringify(R.miles));
+  ok(R.mile&&R.mile.homes50===GAME.turn&&R.mile.hosp75===GAME.turn&&GAME.log.some(function(l){ return /Milestone: half the lost homes rebuilt\. \+1 mandate/.test(l); }),"a milestone is not recorded with its mandate: "+JSON.stringify(R.mile));
+  var mm=GAME.mandateShock; rbMileTick(); ok(GAME.mandateShock===mm,"a milestone pays twice");
   endSituation("rbMileHomes"); endSituation("rbMileHospitals"); GAME.turn=tn+4; rbTick(); ok(!GAME.activeSituations.rbMileHomes&&!GAME.activeSituations.rbMileHospitals,"a milestone is marked twice"); GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null;
   // fraud: costlier at the all-out pace, cheaper under the Authority's auditors; it adds to the price
   GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=tn;
-  var fp=rbFraudP(); R.pace="allOut"; ok(near(rbFraudP(),fp*RB_FRAUD_ALLOUT)&&fp>0,"fraud is no likelier at the all-out pace");
+  var fp=rbFraudP(); R.pace="allOut"; ok(near(rbFraudP(),fp*RB_FRAUD_ALLOUT*(1+rbOver(R)/rbCap(R)))&&fp>0&&rbOver(R)>0,"fraud is no likelier at the all-out pace, or past the crews");
   R.pace="steady"; GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null; var c1=GAME.capital, x1=rbCostX(); startSituation("rbFraud");
   ok(near(rbCostX(),x1*1.1)&&GAME.capital<c1&&GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="Rebuilding Fraud","fraud does not cost capital and money: "+[rbCostX(),GAME.capital,c1].join(" "));
   endSituation("rbFraud"); GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null;
@@ -727,7 +738,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(GAME.rbChoices.rbHomecoming&&GAME.rbChoices.rbNextOne&&rbRecordHTML("end").indexOf(DILEMMAS.rbNextOne.title)>0,"the second term's choices are not on the record");
   // the second term's goal on the desk, then the rebuild finished, once
   GAME.term=2; Rh.met=5; ok(/Goal for your second term/.test(rbDeskHTML())&&/Goal met in/.test(rbDeskHTML()),"the desk has no second-term goal");
-  GAME.pendingDilemma=null; GAME.splashNext=null; GAME.splashLater=null; GAME.lastDilemmaResult=null; Rh.homes=Rh.bridges=Rh.hospitals=99.9; var mf=GAME.mandateShock||0; GAME.capital=50; GAME.turn=23; rbTick();
+  GAME.pendingDilemma=null; GAME.splashNext=null; GAME.splashLater=null; GAME.lastDilemmaResult=null; Rh.homes=Rh.bridges=Rh.hospitals=99.9; Rh.mile=Rh.mile||{}; RB_MILESTONES.forEach(function(M){ if(!M.own&&Rh.mile[M.k]==null)Rh.mile[M.k]=20; }); var mf=GAME.mandateShock||0; GAME.capital=50; GAME.turn=23; rbTick();
   ok(Rh.done===23&&near(GAME.mandateShock-mf,RB_DONE_MANDATE)&&GAME.capital===50+RB_DONE_CAPITAL&&allS().some(function(r){ return r.title==="The Last Home"; }),"finishing the rebuild is not marked: "+[Rh.done,GAME.mandateShock-mf,GAME.capital,JSON.stringify(allS().map(function(r){ return r.title; }))].join(" "));
   shut(); GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null; GAME.turn=24; rbTick(); ok(near(GAME.mandateShock-mf,RB_DONE_MANDATE),"finishing the rebuild pays twice");
   ok(/was finished in/.test(rbRecordHTML("end"))&&/rebuild is finished/.test(rbDeskHTML()),"the record does not say the rebuild was finished");
