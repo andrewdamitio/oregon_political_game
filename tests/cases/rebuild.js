@@ -133,6 +133,26 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.grudges=GAME.grudges.filter(function(g){ return !/^The rebuild left/.test(g.label); });
   rbSetPrio("even"); ok(rbStep("bridges")===bs0,"spreading the repairs evenly does not restore the pace");
   var rg=rbPg(); ok(rg.querySelector(".rb-regsvg")&&rg.querySelectorAll(".rb-regsvg path").length===36&&rg.querySelectorAll(".rb-reg .rb-regrow").length===3&&/Region by region/.test(rg.textContent)&&/state as a whole rebuilds [0-9]+% faster/.test(rg.textContent)&&!/NaN|undefined/.test(rg.innerHTML),"the board has no region map, rows or honest priority: "+(rg.querySelector(".rb-prio")||{}).textContent);
+  // where the displaced live: units, family, shelters
+  var Hh=rbHousing(); ok(!R.unitLv&&Hh.T===0&&Hh.T+Hh.F+Hh.S===Hh.D&&Hh.F>0&&Hh.S>0&&near(Hh.F,Math.round(Hh.D*rbFamilyShare(R)/100)*100,1),"the displaced are not split between family and shelters: "+JSON.stringify(Hh));
+  var lp0=rbLeavePool(R), sb0=rbShelterBase(R); ok(near(sb0,Hh.S,1),"with no units or stipends the shelters are not the base");
+  rbSetUnits(2); ok(R.unitLv===2&&/50,000 places/.test(GAME.log[GAME.log.length-1])&&!(R.unitCap>0),"setting units builds them at once, or does not log");
+  rbUnitTick(R); ok(R.unitCap===Math.min(RB_UNIT_BUILD,Math.ceil(rbDisplaced()/5000)*5000),"units are not built at their pace: "+R.unitCap);
+  rbUnitTick(R); rbUnitTick(R); rbUnitTick(R); var Hu=rbHousing(); ok(R.unitCap<=RB_UNIT_LV[2]&&Hu.T>0&&Hu.S<Hh.S&&rbLeavePool(R)<lp0,"units do not take people out of the shelters, or keep them in Oregon: "+JSON.stringify(Hu));
+  var aidOn=!!GAME.activeSituations.fedDisasterAid; ok(near(rbUnitCost(R,false),rbUnitCost(R,true)*RB_UNIT_NOAID)&&near(rbUnitCost(R,true),R.unitCap/10000*RB_UNIT_COST)&&near(rbSpend(),rbWorkCost()+rbTrainCost()+rbHousingCost()),"the units' cost is wrong, or not on the rebuild line");
+  GAME.grudges=GAME.grudges.filter(function(g){ return g.label!=="Where the displaced are living"; }); rbHousingTick();
+  var gh=GAME.grudges.find(function(g){ return g.target==="m_homelessness"&&g.label==="Where the displaced are living"; }), gp=GAME.grudges.find(function(g){ return g.target==="m_health"&&g.label==="Where the displaced are living"; });
+  ok(gh&&gh.value<0&&gp&&gp.value>0,"fewer in shelters does not ease homelessness and health: "+JSON.stringify([gh,gp]));
+  var Rq=JSON.parse(JSON.stringify(R)); Rq.homes=99; rbUnitTick(Rq); ok(Rq.unitCap<=Math.ceil(rbDisplaced(Rq)/5000)*5000,"units do not close as people move home");
+  ok(rbFamilyShare(Object.assign({},R,{stipend:true}),6)>rbFamilyShare(Object.assign({},R,{stipend:false}),6)*1.5&&near(Math.log(0.5)/Math.log(RB_FAMILY_STIP)/(Math.log(0.5)/Math.log(RB_FAMILY_WEAR)),3,0.25),"stipends do not keep families hosting about three times as long");
+  rbSetStipend(true); ok(R.stipend&&rbStipCost()>0&&near(rbStipCost(),rbHousing().F/10000*RB_STIP_COST),"the stipends cost nothing"); rbSetStipend(false);
+  ok(RB_MILESTONES.some(function(M){ return M.k==="shelter"; })&&RB_MILESTONES.find(function(M){ return M.k==="shelter"; }).test(Object.assign({},R,{homes:100})),"there is no milestone for the last shelter");
+  var p0=rbProject(1.5); R.unitLv=3; var p3=rbProject(1.5); ok(p3.shelter<=p0.shelter&&p3.cost>p0.cost&&p3.left<p0.left,"the projection does not follow the units: "+[p0.shelter,p3.shelter,p0.cost,p3.cost,p0.left,p3.left].join(" ")); R.unitLv=2;
+  var hp=rbPg(); ok(hp.querySelector(".rb-hbar")&&hp.querySelectorAll("[data-rbunits]").length===4&&$('[data-rbunits="2"].on')&&/Where the displaced live/.test(hp.textContent)&&/In shelters, motels and cars at the term's end/.test(hp.textContent)&&!/NaN|undefined/.test(hp.innerHTML),"the board does not show where the displaced live");
+  $('[data-rbunits="0"]').click(); ok(R.unitLv===0&&$('[data-rbunits="0"].on'),"the units buttons do not set the level");
+  $("[data-rbstip]").click(); ok(R.stipend&&$("[data-rbstip].on"),"the stipend button does not pay hosts"); $("[data-rbstip]").click(); ok(!R.stipend,"the stipend button does not stop");
+  R.unitCap=0; GAME.grudges=GAME.grudges.filter(function(g){ return g.label!=="Where the displaced are living"; });
+  ok(/25,000 places/.test(DILEMMAS.rbShelter.options[0].text)&&/15,000 of the displaced/.test(DILEMMAS.rbShelter.options[2].text),"the shelter card does not say what it builds");
   var gN=GAME.grudges.length; rbPrioTick(); ok(GAME.grudges.length===gN,"spreading the repairs evenly still moves the counties");
   // the pace as dollars: the slider, and what each pace costs and spares
   ok(near(rbPaceX({spend:0.6}),0.55)&&near(rbPaceX({spend:1.5}),1)&&near(rbPaceX({spend:3}),1.6)&&near(rbPaceX({spend:2.25}),1.3),"the pace's speed does not follow the presets' line");
