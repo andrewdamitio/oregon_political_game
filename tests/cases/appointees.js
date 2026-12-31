@@ -96,6 +96,25 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   openApptPanel(p2);
   ok(/is now the acting head/.test(document.getElementById("apptPanelCard").innerHTML),"the vacancy panel does not show the acting head");
   hide();
+
+  // --- directors bring legislation only about disasters, each law once
+  var kq=GAME.quakeTurn, kt=GAME.turn, kr=Math.random, noms={};
+  GAME.turn=30; GAME.pendingProposal=null; GAME.disasterAsked={};
+  for(var pp in APPT_POSTS){ GAME.apptVacancies&&delete GAME.apptVacancies[pp]; if(!apptHolder(pp))GAME.appointments[pp]={name:"T "+pp,trait:"reformer",group:"moderate",since:0}; apptHolder(pp).since=0; }
+  ok(Object.keys(DISASTER_LAWS).every(function(k){ return APPT_POSTS[DISASTER_LAWS[k]]&&(CATALOG[k]||POLICIES[k]||SCEN_LAWS[k]); }),"a disaster law names no law or no chair");
+  ok(SCENARIOS.bigOne.laws.add.every(function(k){ return DISASTER_LAWS[k]; }),"one of the quake's laws has no chair to bring it");
+  var seen={}, i, pk; for(i=0;i<300;i++){ pk=apptProposalPick(); if(pk)seen[pk.policy]=1; }
+  ok(Object.keys(seen).every(function(k){ return DISASTER_LAWS[k]; }),"a director brings a law that is not about a disaster: "+Object.keys(seen).join(" "));
+  ok(!seen.tempHousing,"a director brings a quake law before the quake");
+  GAME.turn=28; startSituation("cascadiaQuake"); scenLawSitSync(); GAME.turn=30; var seen2={}; for(i=0;i<300;i++){ pk=apptProposalPick(); if(pk)seen2[pk.policy]=1; }
+  ok(["tempHousing","tempBridges","fastContracts","schoolsFirst"].filter(function(k){ return seen2[k]; }).length>=2&&!seen2.cascadiaPrep,"after the quake directors do not bring its laws: "+Object.keys(seen2).join(" "));
+  out.push("brought before the quake: "+Object.keys(seen).join(" ")+" | after: "+Object.keys(seen2).join(" "));
+  var hd=apptHolder("ohcs"), other=Object.keys(CATALOG).filter(function(k){ return !DISASTER_LAWS[k]; })[0];
+  ok(!proposalLive({ppost:"ohcs",pname:hd.name,ppolicy:other,pkind:"enact"})&&proposalLive({ppost:"ohcs",pname:hd.name,ppolicy:"tempHousing",pkind:"enact"}),"an older save's proposal still stands, or a quake law's does not");
+  Math.random=function(){ return 0.01; }; GAME.lastProposalTurn=-9; maybeFireProposal(); Math.random=kr; var c1=GAME.pendingProposal;
+  ok(c1&&DISASTER_LAWS[c1.ppolicy]===c1.ppost&&GAME.disasterAsked[c1.ppolicy]===30&&/only about disasters/.test(proposalCardHTML(c1,"data-prop")),"the proposal does not fire or draw");
+  GAME.pendingProposal=null; var again=false; for(i=0;i<200;i++){ pk=apptProposalPick(); if(pk&&c1&&pk.policy===c1.ppolicy)again=true; } ok(!again,"the same law is brought twice");
+  GAME.quakeTurn=kq; GAME.turn=kt;
  }catch(e){ out.push("ERR "+e.message+" "+(e.stack||"").split("\n")[1]); bad++; }
  out.push("appointee checks: "+n+", problems: "+bad);
  out.push("errors: "+JSON.stringify(window.__terr||[]));

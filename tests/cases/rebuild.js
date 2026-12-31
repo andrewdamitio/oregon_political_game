@@ -45,8 +45,8 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   startSituation("federalShock"); startSituation("timberCounties"); ok(!GAME.activeSituations.federalShock&&!GAME.activeSituations.timberCounties,"the tax law shock or the timber counties crisis can begin in the Big One");
   GAME.srsActive=false; GAME.srsRolled=null; GAME.turn=4; rollSecureRuralSchools(); ok(GAME.srsActive===true,"Secure Rural Schools can lapse in the Big One"); GAME.turn=0;
   startSituation("doomLoop"); startSituation("nonprofitComplex"); ok(!GAME.activeSituations.doomLoop&&!GAME.activeSituations.nonprofitComplex,"a crisis left out can still begin");
-  // and the quake is worse, to make up for them
-  ok(quakeScenX()===QUAKE_BIGONE_X&&QUAKE_BIGONE_X>1&&near(sitMitigation("cascadiaQuake"),QUAKE_BIGONE_X),"After the Big One's quake is no worse than the regular game's");
+  // how hard the quake hits
+  ok(QUAKE_X>1&&near(sitMitigation("cascadiaQuake"),QUAKE_X),"After the Big One's quake does not hit at full strength");
   var hm0=honeymoonLift(); ok(hm0>0,"a new governor has no honeymoon before the quake");
   GAME.capital=50; GAME.mandateShock=0;
   ok(GAME.pendingDilemma==="rbReady","the readiness card is not waiting as the game opens"); GAME.pendingDilemma=null; GAME.turn=0; rollEvents(); ok(GAME.quakeTurn===0,"the quake does not strike as the first quarter ends: "+GAME.quakeTurn);
@@ -86,7 +86,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(/budget/.test(dc)&&/\+\$[0-9.]+B/.test(dc)&&/aid is on the budget/.test(dc),"the aid's splash does not show the money: "+dc.slice(0,300));
   document.getElementById("splashOk").click(); ok(GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="Next one","a waiting splash does not come next");
   document.getElementById("splashOk").click(); ok(!GAME.lastDilemmaResult,"the splash queue does not empty"); shut();
-  ok(near(rbFedMatch(),0.75)&&near(revenueBySource().fedDisasterAid,fedAidShare()*quakeBudgetCost()*clamp(GAME.fedIndex,0.6,1.1)+0.75),"Washington does not pay half of the rebuild: "+rbFedMatch());
+  ok(near(rbFedMatch(),0.75)&&near(revenueBySource().fedDisasterAid,FED_AID_SHARE*quakeBudgetCost()*clamp(GAME.fedIndex,0.6,1.1)+0.75),"Washington does not pay half of the rebuild: "+rbFedMatch());
   rbSetPace("allOut"); var capW=R.cap; R.cap=5; ok(near(spendingByArea().rebuild,3,0.25)&&near(rbFedMatch(),1.5)&&near(rbStep("homes"),RB_TRACKS.homes.rate*1.6*rbSeasonX()*rbFuelX()*rbLinkStepX()),"the all-out pace is not $3B a year at 1.6 times the speed with crews enough: "+[spendingByArea().rebuild,rbFedMatch(),rbStep("homes")].join(" "));
   // the crews: past what they can do, dollars buy a third of the speed, cost more, and invite fraud
   R.cap=capW; var cp=rbCap(); ok(near(cp,rbCapBase()-RB_CAP_LEFT*(R.left||0)/100000,0.001)&&rbCapBase()>=RB_CAP0&&cp<3,"the crews do not start at their cap: "+cp);
@@ -678,11 +678,11 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.scenario=""; scenLaws();
   ok(CATALOG.highSpeedRail&&CATALOG.jordanCoveLNG&&!CATALOG.cascadiaAuthority&&POLICIES.cascadiaAuthority,"a regular game does not get its laws back: "+[!!CATALOG.highSpeedRail,!!CATALOG.jordanCoveLNG,!!CATALOG.cascadiaAuthority].join(" "));
   GAME.scenario="bigOne"; scenLaws(); ok(!CATALOG.highSpeedRail&&!CATALOG.cascadiaAuthority&&!CATALOG.rebuildBonds&&POLICIES.rebuildBonds,"going back to the scenario does not take them off again");
-  // the regular game's quake, rare as it is, brings the rebuild too: milder, with no readiness card, the scenario's aid or its end
+  // the regular game's quake, rare as it is, brings the rebuild too, as hard and with the same aid, but no readiness card or end
   GAME.scenario=""; GAME.rebuild=null; GAME.activeSituations={}; GAME.situationAge={}; GAME.turn=5; GAME.term=1; GAME.scenLawOpen={}; GAME.dilemmaDone={}; GAME.grudges=[];
   startSituation("cascadiaQuake"); var Rg=GAME.rebuild;
   ok(Rg&&rbOn()&&!rbScen()&&Rg.t0===5&&Rg.goalT===5+RB_GOAL_Q&&rbEndTurn()===Math.max(GAME.termLengthTurns-1,Rg.goalT)&&GAME.activeSituations.quakeRally&&GAME.activeSituations.rbFuel,"the regular game's quake does not start the rebuild and the rally: "+JSON.stringify(Rg&&{t0:Rg.t0,goalT:Rg.goalT}));
-  ok(quakeScenX()===1&&near(sitMitigation("cascadiaQuake"),1)&&fedAidShare()===FED_AID_SHARE&&creditEmergencyRate()==null&&!scenEnds()&&honeymoonLift()===0,"the regular game's quake is made harsher, keeps the honeymoon, or takes the scenario's aid, rating or end");
+  ok(near(sitMitigation("cascadiaQuake"),QUAKE_X)&&creditEmergencyRate()!=null&&!scenEnds()&&honeymoonLift()===0,"the regular game's quake is milder than the scenario's, loses its borrowing rate, keeps the honeymoon, or takes the scenario's end: "+[sitMitigation("cascadiaQuake"),creditEmergencyRate()].join(" "));
   ok(eventLength(SITUATIONS.cascadiaQuake)===rbQuartersToEnd()&&rbSpend()>0&&/The rebuild/.test(rbDeskHTML())&&/The rebuild's goal: every track/.test(rbDeskHTML())&&!/second term|scenario ends/i.test(rbDeskHTML())&&DILEMMAS.rbShelter.text().length>0,"the regular game's quake does not run on the rebuild, or the board says the scenario's goal");
   ok((CATALOG.cascadiaAuthority||POLICIES.cascadiaAuthority)&&CATALOG.tempHousing&&CATALOG.fastContracts&&!CATALOG.rightToReturn&&CATALOG.highSpeedRail,"the quake's laws are not on the table in the regular game, or it takes the scenario's laws off: "+[!!CATALOG.cascadiaAuthority,!!CATALOG.tempHousing,!!CATALOG.rightToReturn,!!CATALOG.highSpeedRail].join(" "));
   ok(scenLawWhere(CATALOG.tempHousing)==="after the Cascadia quake","the quake's laws are said to be only in the scenario");
@@ -712,7 +712,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(Rr&&Rr.fuelLen===RB_FUEL_STOCK&&Rr.powerBoost===RB_READY_POWER&&rbPower()===RB_POWER0+RB_READY_POWER&&eventLength(SITUATIONS.rbFuel)===2&&rbFuelX(3)===1,"the stockpile does not shorten the fuel shortage: "+JSON.stringify(Rr));
   GAME.turn=1; maybeFireDilemma(); ok(GAME.pendingDilemma!=="rbReady","the readiness card comes twice");
   bootWorld("liberal"); GAME.turn=0; GAME.rbReady="drill"; rollEvents();
-  ok(GAME.rebuild&&GAME.rebuild.d0===Math.round(Math.round(RB_DISPLACED0*GAME.quakeMit/quakeScenX()/1000)*1000*(1-RB_READY_DRILL)/1000)*1000&&GAME.rebuild.hospitals===RB_READY_HOSP,"the drill does not leave fewer displaced: "+JSON.stringify(GAME.rebuild));
+  ok(GAME.rebuild&&GAME.rebuild.d0===Math.round(Math.round(RB_DISPLACED0*GAME.quakeMit/QUAKE_X/1000)*1000*(1-RB_READY_DRILL)/1000)*1000&&GAME.rebuild.hospitals===RB_READY_HOSP,"the drill does not leave fewer displaced: "+JSON.stringify(GAME.rebuild));
   // when the rally ends behind what voters expect, the opposition holds hearings
   GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null; GAME.turn=8; var Rb=GAME.rebuild; Rb.homes=Rb.bridges=Rb.hospitals=20;
   var om=GAME.opposition.momentum=30, cb=GAME.capital=40; endSituation("quakeRally");

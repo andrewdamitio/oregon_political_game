@@ -162,24 +162,24 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(GAME.scenario==="bigOne"&&/Big One/.test(GAME.log.join(" ")),"After the Big One does not say so");
   // events roll as a quarter ends, before the turn advances: turn 0 is the first quarter ending
   // the Preparedness Act: the quick part counts at once, the retrofits build over two years, a cut lands at once
-  ok(GAME.prepBuilt===0&&!POLICIES.cascadiaPrep&&near(sitMitigation("cascadiaQuake")/quakeScenX(),1)&&quakeScenX()===QUAKE_BIGONE_X,"a new game starts with Cascadia protection: "+GAME.prepBuilt);
+  ok(GAME.prepBuilt===0&&!POLICIES.cascadiaPrep&&near(sitMitigation("cascadiaQuake")/QUAKE_X,1),"a new game starts with Cascadia protection: "+GAME.prepBuilt);
   ok(!CATALOG.cascadiaPrep&&_scenLawStash.cascadiaPrep,"the Preparedness Act is on offer in After the Big One");
   CATALOG.cascadiaPrep=_scenLawStash.cascadiaPrep; delete _scenLawStash.cascadiaPrep;   // (borrowed back to test how it builds)
   _applyEnact("cascadiaPrep"); POLICIES.cascadiaPrep.value=1;
-  var m0=(sitMitigation("cascadiaQuake")/quakeScenX()); tickCascadiaPrep(); var m1=(sitMitigation("cascadiaQuake")/quakeScenX());
-  for(var q=0;q<8;q++)tickCascadiaPrep(); var m9=(sitMitigation("cascadiaQuake")/quakeScenX());
+  var m0=(sitMitigation("cascadiaQuake")/QUAKE_X); tickCascadiaPrep(); var m1=(sitMitigation("cascadiaQuake")/QUAKE_X);
+  for(var q=0;q<8;q++)tickCascadiaPrep(); var m9=(sitMitigation("cascadiaQuake")/QUAKE_X);
   ok(near(m0,1-PREP_QUICK*CASCADIA_PREP_MITIGATION)&&near(m1,1-(PREP_QUICK+(1-PREP_QUICK)*PREP_BUILD_RATE)*CASCADIA_PREP_MITIGATION)&&near(m9,1-CASCADIA_PREP_MITIGATION)&&GAME.prepBuilt===1&&/retrofits are finished/.test(GAME.log.join(" ")),"the Preparedness Act does not build up: "+[m0,m1,m9].join(" "));
-  POLICIES.cascadiaPrep.value=0.5; tickCascadiaPrep(); ok(GAME.prepBuilt===0.5&&near((sitMitigation("cascadiaQuake")/quakeScenX()),1-0.5*CASCADIA_PREP_MITIGATION),"a cut to the Preparedness Act does not land at once");
-  GAME.prepBuilt=null; ok(near((sitMitigation("cascadiaQuake")/quakeScenX()),0.9),"an older save does not count its Preparedness Act as built");
+  POLICIES.cascadiaPrep.value=0.5; tickCascadiaPrep(); ok(GAME.prepBuilt===0.5&&near((sitMitigation("cascadiaQuake")/QUAKE_X),1-0.5*CASCADIA_PREP_MITIGATION),"a cut to the Preparedness Act does not land at once");
+  GAME.prepBuilt=null; ok(near((sitMitigation("cascadiaQuake")/QUAKE_X),0.9),"an older save does not count its Preparedness Act as built");
   GAME.prepBuilt=0.5;
   GAME.turn=0; rollEvents(); ok(GAME.activeSituations.cascadiaQuake,"Cascadia did not strike as the first quarter ended");
   // the protection is what was built on the day: funding it afterward does not shrink the quake
   var qm=sitMitigation("cascadiaQuake"); POLICIES.cascadiaPrep.value=1; GAME.prepBuilt=1;
-  ok(GAME.quakeTurn===0&&near(qm/quakeScenX(),0.9)&&sitMitigation("cascadiaQuake")===qm,"the quake's protection moves after it strikes: "+qm+" then "+sitMitigation("cascadiaQuake"));
+  ok(GAME.quakeTurn===0&&near(qm/QUAKE_X,0.9)&&sitMitigation("cascadiaQuake")===qm,"the quake's protection moves after it strikes: "+qm+" then "+sitMitigation("cascadiaQuake"));
   // the disaster declaration comes the quarter after, and pays 55% of what the quake costs the budget
   ok(!GAME.activeSituations.fedDisasterAid&&!(revenueBySource().fedDisasterAid>0),"federal aid arrives with the quake");
   GAME.turn=1; rollScenarioBeats(); var aid=revenueBySource().fedDisasterAid, qc=quakeBudgetCost();
-  ok(GAME.activeSituations.fedDisasterAid&&qc>1&&near(aid,fedAidShare()*qc*clamp(GAME.fedIndex,0.6,1.1)+RB_FED_SHARE*rbSpend())&&rbFedMatch()>0.5&&eventLength(SITUATIONS.fedDisasterAid)===9,"federal disaster aid does not follow the quake: aid "+aid+" of "+qc);
+  ok(GAME.activeSituations.fedDisasterAid&&qc>1&&near(aid,FED_AID_SHARE*qc*clamp(GAME.fedIndex,0.6,1.1)+RB_FED_SHARE*rbSpend())&&rbFedMatch()>0.5&&eventLength(SITUATIONS.fedDisasterAid)===9,"federal disaster aid does not follow the quake: aid "+aid+" of "+qc);
   renderBudget(); ok(/Federal Disaster Aid/.test((document.querySelector(".budget-ledger")||{}).textContent||""),"the ledger does not show the disaster aid");
   // the quake gets cheaper as it is rebuilt, and the aid shrinks with it (After the Big One: as the rebuild climbs)
   var rb0=JSON.stringify(GAME.rebuild); GAME.rebuild.homes=GAME.rebuild.bridges=GAME.rebuild.hospitals=50; var qc8=quakeBudgetCost(), aid8=revenueBySource().fedDisasterAid-rbFedMatch(); GAME.rebuild=JSON.parse(rb0); aid-=rbFedMatch();
