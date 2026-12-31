@@ -1256,6 +1256,14 @@
   .rb-econ{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:2px 0 8px}
   .rb-t em{font-style:normal;font-size:12px;color:var(--ink-light);margin-top:2px}
   .rb-slide{margin:8px 0 6px}
+  .rb-split{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 14px;margin:2px 0 6px}
+  .rb-spl label{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:500}
+  .rb-spl label b{margin-left:auto;font-family:var(--font-mono,monospace);font-weight:600}
+  .rb-spl input{width:100%;margin:5px 0 1px;accent-color:var(--clay)}
+  .rb-spl-out{font-size:12px;color:var(--muted-2)}
+  .rb-spl.done{opacity:.6}
+  .rb-link{font:inherit;font-size:12.5px;background:none;border:0;padding:0;color:var(--clay);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+  @media (max-width:640px){ .rb-split{grid-template-columns:1fr} }
   .rb-slide label{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--muted-1)}
   .rb-slide label b{color:var(--ink);font-weight:600}
   .rb-slide input{width:100%;margin:6px 0 2px;accent-color:var(--clay)}
@@ -17590,6 +17598,34 @@ function rbPaceX(R){ const s=rbSpendSet(R), a=RB_PACE.minimum, b=RB_PACE.steady,
 function rbPaceKey(s){ let best="steady", d=1e9; for(const k in RB_PACE){ const e=Math.abs(RB_PACE[k].cost-s); if(e<d){ d=e; best=k; } } return best; }
 function rbPreset(R){ R=R||GAME.rebuild; const s=rbSpendSet(R); for(const k in RB_PACE)if(Math.abs(RB_PACE[k].cost-s)<0.001)return k; return null; }
 function rbPaceText(R){ R=R||GAME.rebuild; const k=rbPreset(R); return k?RB_PACE[k].name.toLowerCase()+" pace":"$"+(rbSpendSet(R)*rbCostX(R)).toFixed(1)+"B-a-year pace"; }
+/* SPLIT THE DOLLARS. The rebuild line divides between the three tracks
+   (R.split, shares adding to 1; a third each when unset). A track's speed
+   follows its share against an even third, with diminishing returns
+   (RB_SPLIT_EXP), so piling the money on one track buys less in all. A
+   finished track's share goes to the others. */
+const RB_SPLIT_MIN=0.1, RB_SPLIT_MAX=0.6, RB_SPLIT_EXP=0.6;
+function rbSplitSet(R){ R=R||GAME.rebuild; const s=(R&&R.split)||{}, o={}; let t=0;
+  for(const k in RB_TRACKS){ o[k]=s[k]!=null?+s[k]:1/3; t+=o[k]; } for(const k in o)o[k]=t>0?o[k]/t:1/3; return o; }
+function rbSplit(R){ R=R||GAME.rebuild; const s=rbSplitSet(R), o={}; let t=0;
+  for(const k in RB_TRACKS){ o[k]=R&&R[k]>=100?0:s[k]; t+=o[k]; } for(const k in o)o[k]=t>0?o[k]/t:0; return o; }
+function rbSplitX(k,R){ R=R||GAME.rebuild; if(!R||R[k]>=100)return 1; return Math.pow(3*rbSplit(R)[k],RB_SPLIT_EXP); }
+function rbSplitEven(R){ const s=rbSplitSet(R); return Object.keys(s).every(k=>Math.abs(s[k]-1/3)<0.005); }
+/* one share moved: the other two give or take the difference in proportion */
+function rbSplitMove(cur,k,v){
+  v=clamp(+v,RB_SPLIT_MIN,RB_SPLIT_MAX); const ks=Object.keys(RB_TRACKS).filter(x=>x!==k), rest=1-v;
+  let a=cur[ks[0]], b=cur[ks[1]]; const tot=a+b; a=tot>0?rest*a/tot:rest/2; b=rest-a;
+  if(a<RB_SPLIT_MIN){ a=RB_SPLIT_MIN; b=rest-a; } if(b<RB_SPLIT_MIN){ b=RB_SPLIT_MIN; a=rest-b; }
+  if(a>RB_SPLIT_MAX){ a=RB_SPLIT_MAX; b=rest-a; } if(b>RB_SPLIT_MAX){ b=RB_SPLIT_MAX; a=rest-b; }
+  const o={}; o[k]=v; o[ks[0]]=a; o[ks[1]]=b; return o; }
+function rbSetSplit(s){
+  if(!rbOn()||!s)return; const R=GAME.rebuild, o={}; let t=0;
+  for(const k in RB_TRACKS){ o[k]=clamp(+s[k]||0,RB_SPLIT_MIN,RB_SPLIT_MAX); t+=o[k]; }
+  for(const k in o)o[k]=Math.round(o[k]/t*100)/100;
+  const was=rbSplitSet(R); if(Object.keys(o).every(k=>Math.abs(o[k]-was[k])<0.005))return;
+  if(Object.keys(o).every(k=>Math.abs(o[k]-1/3)<0.01)){ delete R.split; GAME.log.push(ico('wrench')+" The rebuild's dollars are split evenly between homes, bridges and roads, and hospitals and clinics"); return; }
+  R.split=o;
+  GAME.log.push(ico('wrench')+" The rebuild's dollars now go "+Object.keys(RB_TRACKS).map(k=>Math.round(o[k]*100)+"% to "+RB_TRACKS[k].name.toLowerCase()).join(", "));
+}
 function rbFraudPaceX(R){ return 1+(RB_FRAUD_ALLOUT-1)*clamp((rbSpendSet(R)-RB_PACE.steady.cost)/(RB_PACE.allOut.cost-RB_PACE.steady.cost),0,1); }
 const RB_TRACKS={
   homes:{name:"Homes", icon:"houses", rate:5.8},
@@ -18507,7 +18543,7 @@ function rbRecordHTML(mode){
 }
 function rbAvg(R){ R=R||GAME.rebuild; return R?(R.homes+R.bridges+R.hospitals)/3:0; }
 function rbDisplaced(R){ R=R||GAME.rebuild; if(!R)return 0; return Math.round(R.d0*Math.pow(1-clamp(R.homes,0,100)/100,1.6)/100)*100; }
-function rbStep(k,R,t){ R=R||GAME.rebuild; return (k==="homes"?(1-RB_FREEZE_SLOW*rbLawOn("quakeRentFreeze"))*(1+RB_CREDIT_X*rbLawOn("rebuildCredit"))*(1+RB_UGB_X*rbLawOn("ugbRebuild")):1)*RB_TRACKS[k].rate*rbPaceX(R)*((R.mods&&R.mods[k])||1)*rbPrioX(k,R)*rbAuthorityX()*rbFireX()*rbPowersX()*rbJobsX()*(1+RB_FAST_X*rbLawOn("fastContracts"))*rbSeasonX(t)*rbFuelX(t)*(k==="bridges"?rbRoadsX():rbLinkStepX(R)); }
+function rbStep(k,R,t){ R=R||GAME.rebuild; return (k==="homes"?(1-RB_FREEZE_SLOW*rbLawOn("quakeRentFreeze"))*(1+RB_CREDIT_X*rbLawOn("rebuildCredit"))*(1+RB_UGB_X*rbLawOn("ugbRebuild")):1)*RB_TRACKS[k].rate*rbPaceX(R)*rbSplitX(k,R)*((R.mods&&R.mods[k])||1)*rbPrioX(k,R)*rbAuthorityX()*rbFireX()*rbPowersX()*rbJobsX()*(1+RB_FAST_X*rbLawOn("fastContracts"))*rbSeasonX(t)*rbFuelX(t)*(k==="bridges"?rbRoadsX():rbLinkStepX(R)); }
 /* the Cascadia Rebuilding Authority: every track 15% faster once it is running */
 const RB_AUTHORITY_X=0.15, RB_BOND_SHARE=0.6;
 function rbAuthorityX(){ const p=POLICIES.cascadiaAuthority; return (p&&p.enacted!==false)?1+RB_AUTHORITY_X*clamp(effLevelOf(p),0,1):1; }
@@ -18524,17 +18560,19 @@ function rbGoalMet(R){ R=R||GAME.rebuild; return !!R&&R.homes>=RB_GOAL&&R.bridge
 function rbSeverity(){ const f=SITUATIONS.cascadiaQuake.decays.floor; return +(f+(1-f)*(1-clamp(rbAvg()/RB_GOAL,0,1))).toFixed(3); }
 /* the last quarter of this term, when the goal is judged */
 function rbEndTurn(){ return GAME.term*GAME.termLengthTurns-1; }
+/* the three tracks a quarter on, at the current settings (a copy) */
+function rbFwd(R2,t){ const st={}; for(const k in RB_TRACKS)st[k]=rbStep(k,R2,t);
+  const o=Object.assign({},R2); for(const k in RB_TRACKS)o[k]=Math.min(100,R2[k]+Math.max(k===o._k?0.01:0,st[k])); return o; }
 /* quarter-ends until a track reaches a mark at the current pace */
-function rbQuartersTo(k,mark){ const R=GAME.rebuild; let v=R[k], b=R.bridges, q=0;
-  while(v<mark&&q<80){ const R2=Object.assign({},R,{bridges:b}), t=GAME.turn+q; v+=Math.max(0.01,rbStep(k,R2,t)); b=Math.min(100,b+rbStep("bridges",R2,t)); q++; } return q; }
+function rbQuartersTo(k,mark){ let R2=Object.assign({},GAME.rebuild,{_k:k}), q=0;
+  while(R2[k]<mark&&q<80){ R2=rbFwd(R2,GAME.turn+q); q++; } return q; }
 /* where a track will stand as the term ends, at the current pace */
-function rbAtTermEnd(k){ const R=GAME.rebuild; let v=R[k], b=R.bridges;
-  for(let t=GAME.turn;t<=rbEndTurn();t++){ const R2=Object.assign({},R,{bridges:b}); v+=rbStep(k,R2,t); b=Math.min(100,b+rbStep("bridges",R2,t)); } return Math.min(100,v); }
+function rbAtTermEnd(k){ let R2=Object.assign({},GAME.rebuild);
+  for(let t=GAME.turn;t<=rbEndTurn();t++)R2=rbFwd(R2,t); return Math.min(100,R2[k]); }
 /* quarter-ends until the emergency is over at the current pace */
 function rbQuartersToEnd(){
-  const R=GAME.rebuild, age=GAME.situationAge.cascadiaQuake||0;
-  let h=R.homes, b=R.bridges, p=R.hospitals, q=0;
-  while((h+b+p)/3<RB_GOAL&&q<60){ const t=GAME.turn+q, R2=Object.assign({},R,{bridges:b}); h=Math.min(100,h+rbStep("homes",R2,t)); p=Math.min(100,p+rbStep("hospitals",R2,t)); b=Math.min(100,b+rbStep("bridges",R2,t)); q++; }
+  const age=GAME.situationAge.cascadiaQuake||0; let R2=Object.assign({},GAME.rebuild), q=0;
+  while(rbAvg(R2)<RB_GOAL&&q<60){ R2=rbFwd(R2,GAME.turn+q); q++; }
   return Math.max(1, q, RB_MIN_LEN-age);
 }
 function rbSetPace(k){
@@ -18703,17 +18741,33 @@ function rbPaceHTML(){
     <div class="rb-slide"><label for="rbSpend">Or set the dollars yourself <b id="rbSpendOut">${rbSpendLine(cur)}</b></label>
       <input type="range" id="rbSpend" min="${RB_SPEND_MIN}" max="${RB_SPEND_MAX}" step="0.1" value="${cur}">
       <div class="rb-slide-ends">${Object.keys(RB_PACE).map(k=>`<span style="left:${at(RB_PACE[k].cost)}">${RB_PACE[k].name}</span>`).join("")}</div></div>
+    ${rbSplitHTML()}
     <div class="rb-ph">What the pace costs and spares <span>Played forward to the end of the term, ${turnLabel(rbEndTurn())}</span></div>
     <div id="rbToll">${rbTollHTML(cur)}</div>`;
 }
+/* where the dollars go: a slider a track */
+function rbSplitLine(k,s,R){ R=R||GAME.rebuild; const sp=rbSplit(Object.assign({},R,{split:s}));
+  if(R[k]>=100)return "Finished: its share goes to the others";
+  const x=Math.pow(3*sp[k],RB_SPLIT_EXP), cx=rbCostX();
+  return `$${(rbSpendSet(R)*cx*sp[k]).toFixed(2)}B a year · ${Math.abs(x-1)<0.005?"normal speed":x.toFixed(2)+"× speed"}`; }
+function rbSplitHTML(){
+  const R=GAME.rebuild, s=rbSplitSet(R);
+  const rows=Object.keys(RB_TRACKS).map(k=>{ const T=RB_TRACKS[k], done=R[k]>=100;
+    return `<div class="rb-spl${done?" done":""}"><label for="rbSplit_${k}">${ico(T.icon)} ${T.name} <b data-rbsplitpct="${k}">${Math.round(s[k]*100)}%</b></label>
+      <input type="range" id="rbSplit_${k}" data-rbsplit="${k}" min="${RB_SPLIT_MIN*100}" max="${RB_SPLIT_MAX*100}" step="1" value="${Math.round(s[k]*100)}"${done?" disabled":""}>
+      <span class="rb-spl-out" data-rbsplitout="${k}">${rbSplitLine(k,s,R)}</span></div>`; }).join("");
+  return `<div class="rb-ph">Where the dollars go <span>Takes effect as this quarter ends</span></div>
+    <div class="rb-split">${rows}</div>
+    <div class="rb-how">A track's speed follows its share of the money, but each extra dollar on one track buys less than the one before, so an even split rebuilds the most in all. Homes bring families back, bridges and roads bring businesses back, and hospitals and clinics bring health back. ${rbSplitEven(R)?"":'<button class="rb-link" data-rbspliteven="1">Split evenly again</button>'}</div>`;
+}
 /* the projection table: each preset pace, and the slider's setting if it is none of them */
-function rbTollHTML(sel){
+function rbTollHTML(sel,split){
   const R=GAME.rebuild; if(!R||rbDone())return "";
   const cur=rbSpendSet(R), cx=rbCostX(); sel=sel==null?cur:+sel;
   const cols=Object.keys(RB_PACE).map(k=>({s:RB_PACE[k].cost, name:RB_PACE[k].name}));
   if(!cols.some(c=>Math.abs(c.s-sel)<0.001))cols.push({s:sel, name:"Your setting"});
   cols.sort((a,b)=>a.s-b.s);
-  for(const c of cols)c.p=rbProject(c.s);
+  for(const c of cols)c.p=rbProject(c.s,split);
   if(cols.some(c=>!c.p))return "";
   const n=v=>(Math.round(v/100)*100).toLocaleString("en-US"), k1=v=>(Math.round(v/1000)*1000).toLocaleString("en-US");
   const pct=v=>Math.round(v)+"%", usd=v=>"$"+v.toFixed(1)+"B", when=t=>t==null?"Not this term":turnLabel(t);
@@ -18751,7 +18805,7 @@ function rbTollHTML(sel){
     if(r.length===1){ h+=`<tr class="rb-tg"><th colspan="${cols.length+1}">${r[0]}</th></tr>`; continue; }
     h+=`<tr><td${r[2]?` title="${r[2]}"`:""}>${r[0]}</td>`+cols.map(c=>`<td${on(c)}>${r[1](c.p)}</td>`).join("")+`</tr>`;
   }
-  return h+`</tbody></table></div><div class="rb-how">Each column changes only the pace and keeps everything else as it is now: your laws, where the repairs go first, and the choices you have made. Aftershocks and the choices still to come are not in it.</div>`;
+  return h+`</tbody></table></div><div class="rb-how">Each column changes only the pace and keeps everything else as it is now: how the dollars are split, your laws, where the repairs go first, and the choices you have made. Aftershocks and the choices still to come are not in it.</div>`;
 }
 function rbPrioHTML(){
   const pr=rbPrio(), prio=Object.keys(RB_PRIORITY).map(k=>{ const P=RB_PRIORITY[k];
@@ -18791,6 +18845,15 @@ function rbWire(root){
       if(k.startsWith("np_")){ const c=CATALOG[k.slice(3)]; GAME.polSearch=c?c.name:""; currentView="policies"; detailKey=null; render(); window.scrollTo(0,0); return; }
       window._openFrom="rebuild"; openDetail(k); };
     el.addEventListener('click',go); if(el.tagName!=="BUTTON"){ el.tabIndex=0; el.addEventListener('keydown',e=>{ if(e.key==="Enter"){ e.preventDefault(); go(); } }); } });
+  const sps=root.querySelectorAll('[data-rbsplit]');
+  if(sps.length){ let cur=rbSplitSet();
+    const show=()=>{ sps.forEach(x=>{ const k=x.dataset.rbsplit; x.value=Math.round(cur[k]*100);
+        const p=root.querySelector('[data-rbsplitpct="'+k+'"]'), o=root.querySelector('[data-rbsplitout="'+k+'"]');
+        if(p)p.textContent=Math.round(cur[k]*100)+"%"; if(o)o.innerHTML=rbSplitLine(k,cur); });
+      const tl=root.querySelector("#rbToll"), sl2=root.querySelector("#rbSpend"); if(tl)tl.innerHTML=rbTollHTML(sl2?+sl2.value:null,cur); };
+    sps.forEach(x=>{ x.addEventListener('input',()=>{ cur=rbSplitMove(cur,x.dataset.rbsplit,+x.value/100); show(); });
+      x.addEventListener('change',()=>{ rbSetSplit(cur); renderInPlace(); }); }); }
+  root.querySelectorAll('[data-rbspliteven]').forEach(b=>b.addEventListener('click',()=>{ rbSetSplit({homes:1/3,bridges:1/3,hospitals:1/3}); renderInPlace(); }));
   const sl=root.querySelector("#rbSpend");
   if(sl){ const out=root.querySelector("#rbSpendOut"), tl=root.querySelector("#rbToll");
     sl.addEventListener('input',()=>{ const v=+sl.value; if(out)out.innerHTML=rbSpendLine(v); if(tl)tl.innerHTML=rbTollHTML(v); });
@@ -18904,7 +18967,7 @@ function rbBefore(k){ const h=GAME.history["m_"+k]||[], qt=GAME.quakeTurn??0; re
    health and the economy (rbQuakePull, scaled by the measure each follows),
    the boom's lift, voters' patience and the anniversaries, the goal, the
    chance of a fraud scandal, and what the state pays. */
-function rbProject(spend){
+function rbProject(spend,split){
   const R=GAME.rebuild; if(!rbOn()||!R)return null;
   const T0=GAME.turn, endT=rbEndTurn(), qt=GAME.quakeTurn||0;
   const quakeOn=!!GAME.activeSituations.cascadiaQuake, fi=clamp(GAME.fedIndex??1,0.6,1.1);
@@ -18917,7 +18980,7 @@ function rbProject(spend){
   const age0=GAME.situationAge.cascadiaQuake||0, bonds=rbLawOn("rebuildBonds")>0;
   const ks=Object.keys(SIMULANTS).filter(k=>k!=="everybody"&&!SIMULANTS[k].static);
   let mood=0; if(ks.length)for(const g of GAME.grudges)if(g.target==="v_"+ks[0]&&/^The rebuild is (behind|ahead of) what voters expected$/.test(g.label))mood+=g.value;
-  const P=JSON.parse(JSON.stringify(R)); P.spend=clamp(+spend,RB_SPEND_MIN,RB_SPEND_MAX); P.pace=rbPaceKey(P.spend);
+  const P=JSON.parse(JSON.stringify(R)); P.spend=clamp(+spend,RB_SPEND_MIN,RB_SPEND_MAX); P.pace=rbPaceKey(P.spend); if(split)P.split=split;
   const svcK=Object.keys(RB_SERVICES);
   const o={spend:P.spend, cost:0, other:0, bonds:0, dispYears:0, schShut:0, mandate:0, met:R.met, done:R.done, emergEnd:quakeOn?null:"over",
     pull:{}, boom:{gdp:0, unemployment:0}, svcAt:{}, n:0};
@@ -31013,7 +31076,7 @@ function prPartyFull(pid){ return "the "+prParty(pid).name+" Party"; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.2";
+const GAME_VERSION="16.3";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -31130,6 +31193,7 @@ const VERSION_HISTORY=[
   ["16.0","December 26, 2026","The opening screens are simpler. Your saved games sit on the title screen as slim rows with Continue on the most recent, and deleting one asks you to confirm. New Game is one page with the realistic result already chosen, the tutorial switch on the page, the other settings folded under one line, and a plain choice of which save to use. Scenario pages put the choices first. How to play moved to the menu, with a link to it under the tutorial switch."],
   ["16.1","December 31, 2026","A committee gavel your coalition agreement gave a partner now stands out on the Committees panel, marked with the party it was promised to. Giving it to one of your own members asks first, since it breaks the promise and costs that partner's trust."],
   ["16.2","December 31, 2026","In The Big One the whole rebuild now sits on the Governing Board, above the crises: the tracks, the recovery, the public services, the pace and its projection, and where the repairs go first. A page opened from it leads back to it there."],
+  ["16.3","December 31, 2026","In The Big One you can split the rebuild's dollars between homes, bridges and roads, and hospitals and clinics. Each extra dollar on one track buys less than the last, so an even split rebuilds the most in all, and a finished track's share goes to the others."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;

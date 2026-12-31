@@ -132,6 +132,22 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(/Your setting/.test($("#rbToll").textContent)&&$("#rbToll thead").querySelectorAll("th").length===5&&R.spend==null&&/\$2\.4B a year/.test($("#rbSpendOut").textContent),"moving the slider does not show its own column, or commits it");
   sl.dispatchEvent(new Event("change")); ok(R.spend===2.4&&$("#rbSpend").value==="2.4"&&currentView==="board","letting go of the slider does not set the pace");
   rbSetPace("steady");
+  // where the dollars go: a share a track, diminishing returns, a finished track's share to the others
+  ok(!R.split&&rbSplitEven()&&near(rbSplitX("homes"),1)&&near(rbSplitX("bridges"),1),"the dollars do not start split evenly");
+  var hs1=rbStep("homes"), bs1=rbStep("bridges"), ps1=rbStep("hospitals");
+  rbSetSplit({homes:0.5,bridges:0.25,hospitals:0.25});
+  ok(R.split&&near(R.split.homes,0.5)&&near(rbStep("homes"),hs1*Math.pow(1.5,RB_SPLIT_EXP),0.001)&&near(rbStep("bridges"),bs1*Math.pow(0.75,RB_SPLIT_EXP),0.001)&&/50% to homes/.test(GAME.log[GAME.log.length-1]),"a split does not move speed between the tracks: "+JSON.stringify(R.split));
+  var sumX=function(){ return rbSplitX("homes")+rbSplitX("bridges")+rbSplitX("hospitals"); };
+  var unevenSum=sumX(); rbSetSplit({homes:1/3,bridges:1/3,hospitals:1/3}); ok(!R.split&&near(sumX(),3)&&unevenSum<3,"an even split does not rebuild the most in all: "+unevenSum);
+  var mv=rbSplitMove({homes:1/3,bridges:1/3,hospitals:1/3},"homes",0.6); ok(near(mv.homes+mv.bridges+mv.hospitals,1)&&near(mv.bridges,0.2)&&near(mv.hospitals,0.2),"moving one share does not take from the others in proportion: "+JSON.stringify(mv));
+  mv=rbSplitMove({homes:0.3,bridges:0.6,hospitals:0.1},"homes",0.35); ok(mv.hospitals>=RB_SPLIT_MIN-1e-9&&mv.bridges<=RB_SPLIT_MAX+1e-9&&near(mv.homes+mv.bridges+mv.hospitals,1),"a share leaves its bounds: "+JSON.stringify(mv));
+  var Rf=JSON.parse(JSON.stringify(R)); Rf.hospitals=100; ok(near(rbSplitX("homes",Rf),Math.pow(1.5,RB_SPLIT_EXP),0.001),"a finished track's share does not go to the others");
+  var pE=rbProject(1.5), pH=rbProject(1.5,{homes:0.6,bridges:0.2,hospitals:0.2}); ok(pH.homes>pE.homes&&pH.bridges<pE.bridges&&pH.disp<pE.disp,"the projection does not follow the split: "+[pE.homes,pH.homes,pE.disp,pH.disp].join(" "));
+  var spg=rbPg(); ok(spg.querySelectorAll("[data-rbsplit]").length===3&&/Where the dollars go/.test(spg.textContent)&&!spg.querySelector("[data-rbspliteven]"),"the board has no split sliders");
+  var hsl=$('[data-rbsplit="homes"]'); hsl.value="50"; hsl.dispatchEvent(new Event("input"));
+  ok($('[data-rbsplit="bridges"]').value==="25"&&$('[data-rbsplitpct="homes"]').textContent==="50%"&&!R.split,"moving a split slider does not move the others, or commits it");
+  hsl.dispatchEvent(new Event("change")); ok(R.split&&near(R.split.homes,0.5)&&$("[data-rbspliteven]"),"letting go of a split slider does not set the split");
+  $("[data-rbspliteven]").click(); ok(!R.split&&!$("[data-rbspliteven]"),"split evenly does not reset the split");
   // each public service has a page: why it is as open as it is, when it reopens, how to reopen it faster
   Object.keys(RB_SERVICES).forEach(function(k){ var s=0; rbSvcParts(k).forEach(function(p){ s+=p.v; }); ok(near(clamp(s,0,100),rbServiceOpen(k),0.11),"the parts of "+k+" do not add up: "+s+" "+rbServiceOpen(k)); });
   rbPg(); $('.rbpage [data-detail="rbs_courts"]').click(); var mt=$("#main").textContent;
