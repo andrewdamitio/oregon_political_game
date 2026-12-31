@@ -689,6 +689,11 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.polSearch="Temporary Housing Sites Act"; currentView="policies"; detailKey=null; render(); ok(/Only after the Cascadia quake/.test($("#main").textContent)&&/exist only after the Cascadia quake/.test($("#main").textContent),"New Policies does not say the quake's laws come with the quake"); GAME.polSearch=""; currentView="board"; render();
   ok(scenSitOff("businessExodus")&&scenSitOff("layoffWave")&&!scenSitOff("doomLoop"),"the regular game's quake does not hold the crises the rebuild stands in for, or leaves out the scenario's");
   startSituation("doomLoop"); ok(GAME.activeSituations.doomLoop,"a regular game cannot have the Portland Doom Loop"); endSituation("doomLoop");
+  // a goal that falls in the next term is not called the term's end, and a forecast runs to the quarter it names
+  ok(!/the term's end|Not this term|as the term ends/i.test(rbDeskHTML())&&rbDeskHTML().indexOf("the end of "+turnLabel(rbEndTurn()))>0,"the regular game's projection calls the goal's quarter the term's end");
+  ok(rbAtTermEnd("homes",Rg.goalT-4)<rbAtTermEnd("homes",Rg.goalT),"a track's forecast does not stop at the quarter it is given");
+  var qT=GAME.quakeTurn, tT=GAME.turn, trm=GAME.term; GAME.term=2; GAME.quakeTurn=20; GAME.turn=28; ok(!/inauguration/.test(DILEMMAS.rbCapitol.text()),"the Capitol card has an inauguration that came before the quake");
+  GAME.quakeTurn=2; GAME.turn=19; ok(/Your second inauguration/.test(DILEMMAS.rbCapitol.text()),"the Capitol card loses the inauguration after the quake"); GAME.quakeTurn=qT; GAME.turn=tT; GAME.term=trm;
   GAME.turn=6; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbPowers","the rebuild's cards do not come in the regular game: "+GAME.pendingDilemma); GAME.pendingDilemma=null;
   ok(/goal is due as/.test(rbElectionHTML())&&rbRecordHTML("now").length>0,"the regular game's election grades a goal not yet due");
   Rg.homes=Rg.bridges=Rg.hospitals=80; Rg.d0=20000; GAME.turn=Rg.goalT+1; var mq=GAME.mandateShock||0; rbTick(); ok(Rg.met==null&&/was missed/.test(rbGoalHTML(Rg)),"the regular game pays the goal after its quarter");
