@@ -114,6 +114,11 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   Math.random=function(){ return 0.01; }; GAME.lastProposalTurn=-9; maybeFireProposal(); Math.random=kr; var c1=GAME.pendingProposal;
   ok(c1&&DISASTER_LAWS[c1.ppolicy]===c1.ppost&&GAME.disasterAsked[c1.ppolicy]===30&&/only about disasters/.test(proposalCardHTML(c1,"data-prop")),"the proposal does not fire or draw");
   GAME.pendingProposal=null; var again=false; for(i=0;i<200;i++){ pk=apptProposalPick(); if(pk&&c1&&pk.policy===c1.ppolicy)again=true; } ok(!again,"the same law is brought twice");
+  // every department is on the rebuild until it is done
+  GAME.agencyEventsDone={}; for(var ap in APPT_POSTS)apptHolder(ap).group="publicUnions"; apptHolder("forestry").group="liberal"; apptHolder("oha").group="poor";
+  var RR=GAME.rebuild; ok(RR&&!rbDone()&&agencyEventPick()===null&&DILEMMAS.agencyInitiative.influence()===-1,"a department goes ahead on its own during the rebuild");
+  RR.homes=RR.bridges=RR.hospitals=100; ok(agencyEventPick()!==null,"departments never act on their own again once the rebuild is done");
+  GAME.rebuild=null; ok(agencyEventPick()!==null,"departments do not act on their own in a game with no quake"); GAME.rebuild=RR;
   GAME.quakeTurn=kq; GAME.turn=kt;
  }catch(e){ out.push("ERR "+e.message+" "+(e.stack||"").split("\n")[1]); bad++; }
  out.push("appointee checks: "+n+", problems: "+bad);
