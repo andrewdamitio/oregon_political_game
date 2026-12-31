@@ -585,6 +585,16 @@
   .cmb{border-top:1px solid var(--line);margin:6px 0 14px}
   .cmb-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 2px;border-bottom:1px solid var(--line-faint);font-size:13px}
   .cmb-row.open{background:var(--paper-2)}
+  .cmb-row.promised{border-left:4px solid var(--gold);padding-left:8px;background:color-mix(in srgb,var(--gold) 9%,transparent)}
+  .cmb-promise{display:inline-block;margin-left:6px;font-family:var(--font-display);font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--gold-deep,var(--gold));border:1px solid var(--gold);padding:1px 7px;vertical-align:2px;cursor:help}
+  .cpk-brkbtn{border-color:var(--clay)!important;color:var(--clay)!important}
+  #gavelModal{z-index:130}
+  #gavelModal .gavel-card{max-width:500px;width:100%;text-align:left}
+  #gavelModal .gv-t{font-size:14.5px;line-height:1.55;color:var(--ink);margin:10px 0 0}
+  #gavelModal .gv-btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+  #gavelModal .gv-btns button{flex:1 1 180px;margin:0!important}
+  #gavelModal .gv-yes{background:var(--clay)!important;border-color:var(--clay)!important;color:var(--paper)!important}
+  #gavelModal .gv-no{background:var(--paper-2)!important;color:var(--ink)!important}
   .cmb-c{font-weight:600;font-size:15.5px}
   .cmb-row.lead .cmb-c{color:var(--slate-blue)}
   .cmb-who{flex:1 1 110px;min-width:0;display:flex;flex-direction:column;line-height:1.35}
@@ -30579,12 +30589,40 @@ function cmteNameChair(k,c){
   window._cmPick=null;
   render();
 }
+/* A PROMISED GAVEL. Giving it to one of your own breaks the coalition
+   agreement, so the game asks first; handing it to another member of the
+   partner keeps the promise and needs no question. */
+function cmteBreaksPromise(k,c){
+  const ow=cmteOwedTo(c), m=cmteRec(k); if(!ow||!m||m.party===ow)return null;
+  const ch=cmteChamberOf(k), T=cmteSeats(ch), cur=T&&T.ch[c]&&cmteRec(T.ch[c].k);
+  return cur&&cur.party===ow&&T.ch[c].k!==k?{party:ow, cur, m}:null;
+}
+function cmteConfirmBreak(c,B,onYes){
+  let md=document.getElementById("gavelModal");
+  if(!md){ md=document.createElement("div"); md.id="gavelModal"; md.className="modal hidden";
+    md.innerHTML='<div class="card gavel-card" id="gavelCard" role="alertdialog" aria-modal="true" aria-labelledby="gavelTitle"></div>'; document.body.appendChild(md); }
+  const card=md.querySelector("#gavelCard"), who=prPartyFull(B.party);
+  card.innerHTML=`<div class="sectionhdr" id="gavelTitle">${ico('gavel')} Break a coalition promise?</div>
+    <p class="gv-t">Your coalition agreement gave the ${cmteName(c)} gavel to ${who}. Giving the chair to ${B.m.n}, one of your own, in place of ${B.cur.n} breaks that promise.</p>
+    <p class="gv-t">The ${prParty(B.party).name} Party's trust in your government falls ${COAL_GAVEL_TAKE} at once, and the broken term keeps weighing on it until you give the gavel back to one of their members.</p>
+    <div class="gv-btns"><button class="gv-yes" id="gavelYes">Break the promise</button><button class="gv-no" id="gavelNo">Keep ${B.cur.n} as chair</button></div>`;
+  const close=()=>{ md.classList.add("hidden"); window.removeEventListener("keydown",onKey,true); };
+  const onKey=e=>{ if(md.classList.contains("hidden"))return; if(e.key==="Escape"){ e.preventDefault(); e.stopPropagation(); close(); } };
+  card.querySelector("#gavelYes").onclick=()=>{ close(); onYes(); };
+  card.querySelector("#gavelNo").onclick=close;
+  md.onclick=e=>{ if(e.target===md)close(); };
+  md.classList.remove("hidden");
+  window.addEventListener("keydown",onKey,true);
+  setTimeout(()=>{ try{ card.querySelector("#gavelNo").focus({preventScroll:true}); }catch(e){} },30);
+}
 document.addEventListener("click",ev=>{ const b=ev.target.closest&&ev.target.closest("[data-cmpass],[data-cmmake],[data-cmfilt],[data-cmcancel]"); if(!b)return;
   ev.stopPropagation();
   if(b.dataset.cmpass){ window._cmPick=b.dataset.cmpass; window._cmFilter=null; renderInPlace(); return; }
   if(b.hasAttribute("data-cmcancel")){ window._cmPick=null; renderInPlace(); return; }
   if(b.dataset.cmfilt){ window._cmFilter=b.dataset.cmfilt; renderInPlace(); return; }
-  const [,c,k]=b.dataset.cmmake.split("|"); window._cmPick=null; cmteNameChair(k,c); });
+  const [,c,k]=b.dataset.cmmake.split("|"), make=()=>{ window._cmPick=null; cmteNameChair(k,c); };
+  const B=cmteBreaksPromise(k,c); if(B)return cmteConfirmBreak(c,B,make);
+  make(); });
 /* THE COMMITTEES PANEL, under the map on your party's tab (under PR, on the
    Your Government tab): every gavel in the chamber, who holds it, how they
    treat your bills, and, where your side holds the chamber, passing it on. */
@@ -30621,7 +30659,7 @@ function cmteBoardHTML(ch){
     const tags=[pty(r.k,m)];
     if(!isLead&&r.you!=null)tags.push("appointed by you");
     if(!isLead&&cmteWantsIt(r.k,c,m))tags.push("wanted this gavel");
-    if(ow&&m.party===ow)tags.push("coalition gavel");
+    const promised=!!(ow&&m.party===ow);
     let st="";
     if(isLead&&ctl&&side==="mine")st=`<span class="cmb-st ${mood==="ok"?"hear":mood==="waver"?"hold":"bury"}">${mood==="ok"?"Names chairs at your request":mood==="waver"?"Wavering: a gavel costs ◈"+CMTE_NAME_WAVER:"Angry: names no chairs for you"}</span>`;
     else if(sn)st=`<span class="cmb-st ${sn.st}">${STW[sn.st]}</span>`;
@@ -30629,7 +30667,7 @@ function cmteBoardHTML(ch){
     const open=window._cmPick===ch+"|"+c;
     const mineRow=!isLead&&cmteYours(T,c);
     const btn=mineRow&&!open?`<button class="fcard-btn cmb-pass" data-cmpass="${ch}|${c}" ${moved||mood==="angry"||(!window.SANDBOX&&GAME.capital<cost)?"disabled":""}>Replace chair</button>`:"";
-    let x=`<div class="cmb-row${open?" open":""}${isLead?" lead":""}"><div class="cmb-who"><b class="cmb-c">${label}</b>
+    let x=`<div class="cmb-row${open?" open":""}${isLead?" lead":""}${promised?" promised":""}"><div class="cmb-who"><b class="cmb-c">${label}${promised?` <span class="cmb-promise" title="Your coalition agreement gave this gavel to ${prPartyFull(ow)}. Giving it to one of your own breaks that promise.">Promised to ${prPartyFull(ow)}</span>`:""}</b>
       <span><span class="cmb-n" ${attr}="${r.k}" tabindex="0">${m.n}</span> <i>${tags.join(" · ")}</i></span></div>
       ${side!=="opp"?loy(r.k,m,side):""}${st}${btn}</div>`;
     if(open&&mineRow)x+=cmtePickHTML(ch,c,T,roles,cost,m);
@@ -30675,6 +30713,7 @@ function cmtePickHTML(ch,c,T,roles,cost,cur){
   const tgt=e=>pr?prTarget(e.m):caucusTarget(e.m,e.k), nbr=e=>(pr?prBreaks(e.m):caucusBreaks(e.m)).length;
   const shown=f==="want"?want:f==="loyal"?all.slice().sort((a,b)=>(Math.round(b.m.L)-Math.round(a.m.L))||(tgt(b)-tgt(a))||(nbr(a)-nbr(b))).slice(0,CMTE_LOYAL_SHOWN):all;
   const ink=m=>{ const at=pr?prAngryAt(m):caucusAngryAt(); return m.L<at?"var(--bad)":m.L<at+12?"var(--gold)":"var(--ink)"; };
+  const brk=e=>!!(ow&&cur&&cur.party===ow&&e.party!==ow);
   const row=e=>{ const m=e.m, w=cmteWantsIt(e.k,c,m), gain=CMTE_NAME_GAIN+(w?CMTE_WANT_GAIN:0), fn=cmteFacCount(m);
     const who=pr?(e.side==="ally"?prPartyWord(e.party):""):caucusCode(e.k);
     return `<div class="cpk-row"><div class="cpk-main"><div class="cpk-top"><span class="cpk-n">${m.n}</span>${who?`<span class="cpk-c">${who}</span>`:""}`
@@ -30684,7 +30723,7 @@ function cmtePickHTML(ch,c,T,roles,cost,cur){
       +`<div class="cpk-fx">Gains ${gain} loyalty${w?", 4 of it for a gavel they want":""}.${m.f?` The ${cmteFacWord(m)} faction gains ${CMTE_FAC_RIPPLE} each${fn?" ("+fn+" other member"+(fn===1?"":"s")+")":""}.`:""}</div></div>`
       +`<div class="cpk-side"><span class="cpk-l" style="color:${ink(m)}">loyalty <b>${Math.round(m.L)}</b>${(()=>{ const t=Math.round(tgt(e)), d=t-Math.round(m.L);
         return Math.abs(d)>=2?`<span class="cpk-tr" style="color:${d<0?"var(--bad)":"var(--good)"}" title="Where their loyalty is heading, as in their file">${d<0?"▼":"▲"} toward ${t}</span>`:""; })()}</span>`
-      +`<div class="cpk-act"><button class="cmb-x" ${attr}="${e.k}">Their file</button><button class="fcard-btn" data-cmmake="${ch}|${c}|${e.k}">Make chair · ◈${cost}</button></div></div></div>`; };
+      +`<div class="cpk-act"><button class="cmb-x" ${attr}="${e.k}">Their file</button><button class="fcard-btn${brk(e)?" cpk-brkbtn":""}" data-cmmake="${ch}|${c}|${e.k}">${brk(e)?"Make chair, breaking the promise":"Make chair"} · ◈${cost}</button></div></div></div>`; };
   const ck=cur&&T.ch[c]&&T.ch[c].k, lost=!!cur&&cmteWantsIt(ck,c,cur);
   const tab=(id,label)=>`<button class="cpk-tab${f===id?" on":""}" data-cmfilt="${id}">${label}</button>`;
   let warn="";
@@ -30965,10 +31004,12 @@ function prLinesHTML(){
     <tbody>${ids.map(i=>`<tr><th>${ISSUES[i].name}</th>${parties.map(p=>cell(p.id,i)).join("")}</tr>`).join("")}</tbody></table></div></div></details>`;
 }
 function prPartyWord(pid){ return prParty(pid).short; }
+/* A party by its full name, for a sentence: "the Working Families Party". */
+function prPartyFull(pid){ return "the "+prParty(pid).name+" Party"; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.0";
+const GAME_VERSION="16.1";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -31079,10 +31120,11 @@ const VERSION_HISTORY=[
   ["15.4","December 25, 2026","Lost ground comes back: the economy remembers the path it was on, and once whatever held it down has lifted it grows faster than trend to make up the output a slump destroyed. Some of any loss is permanent, nothing comes back while the drag is still there, and the GDP page shows how far below its path the economy sits."],
   ["15.5","December 25, 2026","After the Big One, growth no longer sits on its floor for three years. The rebuild boom is three times larger, so the pace you choose moves the economy: at all-out, growth is back near zero within two years. The economy also no longer counts the crises that come back later as a fall it has already suffered, which had doubled what downtown, in-migration and the business climate cost it."],
   ["15.6","December 25, 2026","Severe Recession has a goal, bring unemployment below 6.5% and balance the budget without federal money, along with four scheduled choices, two new laws and a special session whenever the forecast deepens the hole by $1B. It and After the Big One now end with your second term, with a verdict on the last night."],
+  ["15.7","December 25, 2026","The side panel lists crises one line each and the seed controls moved into the Menu. Long runs of identical voter-group rows fold into one, the budget's forces show their figures first, page intros fold after your first visit, text colors were darkened where they read too faintly, and the rebuild chart now starts at the quake."],
+  ["15.8","December 26, 2026","After the Big One, the rebuild has its own page, opened from a shorter card on the board, and each public service has a page showing why it is as open as it is and what would reopen it faster. You can set the rebuild's pace in dollars on a slider, beside a table of what each pace would cost and spare by the term's end: the displaced, those who leave, health, growth, jobs, voters' mood and the budget."],
   ["15.9","December 26, 2026","Forming a government is clearer: a party still short shows amber with the terms that would close the gap and a button to add them, and one that signs turns green, says you need offer no more, and folds its other terms away. Promises can no longer contradict each other, so promising one party a tax rise rules out promising another no new taxes, and the same for tax cuts and new programs."],
   ["16.0","December 26, 2026","The opening screens are simpler. Your saved games sit on the title screen as slim rows with Continue on the most recent, and deleting one asks you to confirm. New Game is one page with the realistic result already chosen, the tutorial switch on the page, the other settings folded under one line, and a plain choice of which save to use. Scenario pages put the choices first. How to play moved to the menu, with a link to it under the tutorial switch."],
-  ["15.8","December 26, 2026","After the Big One, the rebuild has its own page, opened from a shorter card on the board, and each public service has a page showing why it is as open as it is and what would reopen it faster. You can set the rebuild's pace in dollars on a slider, beside a table of what each pace would cost and spare by the term's end: the displaced, those who leave, health, growth, jobs, voters' mood and the budget."],
-  ["15.7","December 25, 2026","The side panel lists crises one line each and the seed controls moved into the Menu. Long runs of identical voter-group rows fold into one, the budget's forces show their figures first, page intros fold after your first visit, text colors were darkened where they read too faintly, and the rebuild chart now starts at the quake."],
+  ["16.1","December 31, 2026","A committee gavel your coalition agreement gave a partner now stands out on the Committees panel, marked with the party it was promised to. Giving it to one of your own members asks first, since it breaks the promise and costs that partner's trust."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;

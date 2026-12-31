@@ -58,6 +58,13 @@ const result=dom=>{ const m=dom.match(/<textarea id="__dom">([\s\S]*?)<\/textare
 const CASES=[
   {name:"crlf", about:"index.html keeps Windows line endings throughout", run:async()=>{
     const s=fs.readFileSync(GAME,"utf8"), n=(s.match(/[^\r]\n/g)||[]).length; return {ok:n===0, detail:n?n+" bare line endings":"all CRLF"}; }},
+  {name:"versions", about:"the version history runs oldest to newest with no version twice, and ends on the current version", run:async()=>{
+    const s=fs.readFileSync(GAME,"utf8"), i=s.indexOf("const VERSION_HISTORY=["), j=s.indexOf("\n];",i);
+    const vs=[...s.slice(i,j).matchAll(/^\s*\["([0-9]+)\.([0-9]+)"/gm)].map(m=>[+m[1],+m[2]]), cur=(s.match(/const GAME_VERSION="([0-9.]+)"/)||[])[1];
+    const bad=[]; for(let k=1;k<vs.length;k++){ const a=vs[k-1], b=vs[k]; if(a[0]>b[0]||(a[0]===b[0]&&a[1]>=b[1]))bad.push(a.join(".")+" before "+b.join(".")); }
+    const last=vs.length?vs[vs.length-1].join("."):"none";
+    if(last!==cur)bad.push("ends on "+last+", but the game is "+cur);
+    return {ok:vs.length>0&&!bad.length, detail:bad.length?bad.slice(0,5).join("; "):vs.length+" entries in order, ending on "+cur}; }},
   {name:"load", about:"the page loads with no uncaught errors", run:async b=>{
     const {err}=await chrome(b+"/index.html",{budget:15000,logs:true}); const n=(err.match(/Uncaught/g)||[]).length;
     return {ok:n===0, detail:n?err.split("\n").filter(l=>/Uncaught/.test(l)).slice(0,3).join("\n"):"no uncaught errors"}; }},
