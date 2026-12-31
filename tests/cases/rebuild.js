@@ -3,7 +3,7 @@
 // line Washington pays half of while the disaster declaration lasts, the
 // quake bites less the more is rebuilt and ends when the rebuild averages
 // three-quarters, the goal pays once, the four cards come on a schedule and
-// never on a roll, and the regular game's quake is left as it was.
+// never on a roll, and the regular game's rare quake brings the rebuild too.
 window.addEventListener("error",function(e){ window.__terr=(window.__terr||[]).concat(e.message+" @"+e.lineno); });
 setTimeout(function(){ var out=[], bad=0, n=0;
  var ok=function(x,why){ n++; if(!x){ bad++; out.push("BAD "+why); } };
@@ -678,21 +678,26 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.scenario=""; scenLaws();
   ok(CATALOG.highSpeedRail&&CATALOG.jordanCoveLNG&&!CATALOG.cascadiaAuthority&&POLICIES.cascadiaAuthority,"a regular game does not get its laws back: "+[!!CATALOG.highSpeedRail,!!CATALOG.jordanCoveLNG,!!CATALOG.cascadiaAuthority].join(" "));
   GAME.scenario="bigOne"; scenLaws(); ok(!CATALOG.highSpeedRail&&!CATALOG.cascadiaAuthority&&!CATALOG.rebuildBonds&&POLICIES.rebuildBonds,"going back to the scenario does not take them off again");
-  // the regular game's quake is left as it was, with no rally
-  
-  GAME.scenario=""; GAME.rebuild=null; GAME.activeSituations={}; GAME.situationAge={}; GAME.turn=1;
-  startSituation("cascadiaQuake");
-  ok(!GAME.rebuild&&eventLength(SITUATIONS.cascadiaQuake)===10&&rbSpend()===0&&rbDeskHTML()===""&&rbElectionHTML()===""&&!DILEMMAS.rbShelter.text()&&!GAME.activeSituations.quakeRally&&rallyStrength()===0,"the regular game's quake has a rebuild or a rally");
-  ok(quakeScenX()===1&&near(sitMitigation("cascadiaQuake"),1)&&honeymoonLift()===4.8-1.2&&startSituation.length>=0,"the regular game's quake is made harsher, or its honeymoon cut");
+  // the regular game's quake, rare as it is, brings the rebuild too: milder, with no readiness card, the scenario's aid or its end
+  GAME.scenario=""; GAME.rebuild=null; GAME.activeSituations={}; GAME.situationAge={}; GAME.turn=5; GAME.term=1; GAME.scenLawOpen={}; GAME.dilemmaDone={}; GAME.grudges=[];
+  startSituation("cascadiaQuake"); var Rg=GAME.rebuild;
+  ok(Rg&&rbOn()&&!rbScen()&&Rg.t0===5&&Rg.goalT===5+RB_GOAL_Q&&rbEndTurn()===Math.max(GAME.termLengthTurns-1,Rg.goalT)&&GAME.activeSituations.quakeRally&&GAME.activeSituations.rbFuel,"the regular game's quake does not start the rebuild and the rally: "+JSON.stringify(Rg&&{t0:Rg.t0,goalT:Rg.goalT}));
+  ok(quakeScenX()===1&&near(sitMitigation("cascadiaQuake"),1)&&fedAidShare()===FED_AID_SHARE&&creditEmergencyRate()==null&&!scenEnds()&&honeymoonLift()===0,"the regular game's quake is made harsher, keeps the honeymoon, or takes the scenario's aid, rating or end");
+  ok(eventLength(SITUATIONS.cascadiaQuake)===rbQuartersToEnd()&&rbSpend()>0&&/The rebuild/.test(rbDeskHTML())&&/The rebuild's goal: every track/.test(rbDeskHTML())&&!/second term|scenario ends/i.test(rbDeskHTML())&&DILEMMAS.rbShelter.text().length>0,"the regular game's quake does not run on the rebuild, or the board says the scenario's goal");
+  ok((CATALOG.cascadiaAuthority||POLICIES.cascadiaAuthority)&&CATALOG.tempHousing&&CATALOG.fastContracts&&!CATALOG.rightToReturn&&CATALOG.highSpeedRail,"the quake's laws are not on the table in the regular game, or it takes the scenario's laws off: "+[!!CATALOG.cascadiaAuthority,!!CATALOG.tempHousing,!!CATALOG.rightToReturn,!!CATALOG.highSpeedRail].join(" "));
+  ok(scenLawWhere(CATALOG.tempHousing)==="after the Cascadia quake","the quake's laws are said to be only in the scenario");
+  GAME.polSearch="Temporary Housing Sites Act"; currentView="policies"; detailKey=null; render(); ok(/Only after the Cascadia quake/.test($("#main").textContent)&&/exist only after the Cascadia quake/.test($("#main").textContent),"New Policies does not say the quake's laws come with the quake"); GAME.polSearch=""; currentView="board"; render();
+  ok(scenSitOff("businessExodus")&&scenSitOff("layoffWave")&&!scenSitOff("doomLoop"),"the regular game's quake does not hold the crises the rebuild stands in for, or leaves out the scenario's");
   startSituation("doomLoop"); ok(GAME.activeSituations.doomLoop,"a regular game cannot have the Portland Doom Loop"); endSituation("doomLoop");
-  ok(!SITUATIONS.rbExodus.trigger()&&!SITUATIONS.rbComingHome.trigger()&&rbTaxBaseX()===1&&rbMetricX("health")===1,"the regular game's quake has the recovery measures");
-  GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null; GAME.turn=1; startSituation("fedDisasterAid");
+  GAME.turn=6; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbPowers","the rebuild's cards do not come in the regular game: "+GAME.pendingDilemma); GAME.pendingDilemma=null;
+  ok(/goal is due as/.test(rbElectionHTML())&&rbRecordHTML("now").length>0,"the regular game's election grades a goal not yet due");
+  Rg.homes=Rg.bridges=Rg.hospitals=80; Rg.d0=20000; GAME.turn=Rg.goalT+1; var mq=GAME.mandateShock||0; rbTick(); ok(Rg.met==null&&/was missed/.test(rbGoalHTML(Rg)),"the regular game pays the goal after its quarter");
+  GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null; GAME.turn=6; startSituation("fedDisasterAid");
   var raS=allS().filter(function(r){ return r.title==="Federal Disaster Declaration"; })[0];
-  ok(raS&&raS.fx.length===1&&raS.fx[0].kind==="b"&&raS.fx[0].val>0&&/runs for 9 quarters/.test(raS.desc)&&!/Rebuild/.test(raS.desc),"the regular game's aid splash is wrong: "+JSON.stringify(raS));
-  GAME.lastDilemmaResult=null; endSituation("fedDisasterAid");
-  ok(GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="The Disaster Declaration Ends"&&GAME.lastDilemmaResult.fx[0].val<0&&/emergency is not over/.test(GAME.lastDilemmaResult.desc),"the aid's end has no splash in the regular game: "+JSON.stringify(GAME.lastDilemmaResult));
-  GAME.lastDilemmaResult=null; GAME.turn=0;
-  GAME.situationAge.cascadiaQuake=8; ok(near(sitSeverity("cascadiaQuake"),situationDecay("cascadiaQuake"),0.0001)&&sitSeverity("cascadiaQuake")<0.8,"the regular game's quake no longer eases with time");
+  ok(raS&&raS.fx.length===2&&raS.fx[0].val>0&&/Rebuild/.test(raS.desc),"the regular game's aid splash does not count the rebuild: "+JSON.stringify(raS&&raS.fx));
+  GAME.lastDilemmaResult=null; endSituation("fedDisasterAid"); GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null;
+  GAME.rebuild=null; GAME.scenario=""; ok(!rbOn()&&rbDeskHTML()===""&&rbElectionHTML()===""&&!scenSitOff("businessExodus"),"a regular game with no quake has the rebuild");
+  GAME.activeSituations={}; GAME.situationAge={}; GAME.turn=0;
   // the quarter before: the readiness card, and what it buys when the quake strikes
   localStorage.setItem("sc_scenario","bigOne"); bootWorld("liberal"); GAME.turn=0;
   ok(GAME.pendingDilemma==="rbReady"&&/Emergency Management/.test(DILEMMAS.rbReady.text()),"the game does not open on the readiness card: "+GAME.pendingDilemma);

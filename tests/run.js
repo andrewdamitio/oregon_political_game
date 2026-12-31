@@ -169,7 +169,7 @@ const CASES=[
     const t=result((await chrome(b+"/tests/out/phone-frame.html",{w:600,h:900,budget:40000})).out)||"";
     const over=t.split("\n").filter(l=>/OVERFLOWS/.test(l));
     return {ok:!!t&&!over.length&&/errors: \[\]/.test(t), detail:t?(over.join("\n")||"every screen fits"):"no result"}; }},
-  ...(quick?["AUD1"]:["AUD1","AUD2","AUD3"]).map(seed=>({name:"play-"+seed, about:"a bot plays two years on seed "+seed+" with no errors or bad values", run:async b=>{
+  ...(quick?["AUD1","CASCADIA"]:["AUD1","AUD2","AUD3","CASCADIA"]).map(seed=>({name:"play-"+seed, about:"a bot plays two years on seed "+seed+" with no errors or bad values"+(seed==="CASCADIA"?" (a regular game the quake strikes in its second quarter, with the rebuild)":""), run:async b=>{
     const t=result((await chrome(b+"/"+build("playthrough.js","play.html")+"?seed="+seed,{budget:400000})).out)||"";
     return {ok:/errors 0/.test(t)&&!/PROB/.test(t), detail:t.split("\n").slice(0,4).join("\n")||"no result"}; }}))
 ];

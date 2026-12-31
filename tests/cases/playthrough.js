@@ -45,6 +45,11 @@ setTimeout(function(){ var seed=(location.search.match(/seed=([^&]+)/)||[])[1]||
   var finish=function(){
     var u=[]; window.__errs.forEach(function(x){ if(u.indexOf(x)<0)u.push(x); });
     out.push("SEED "+seed+" reached turn "+GAME.turn+(GAME.gameOver?" (game over)":"")+" | errors "+u.length+(u.length?" :: "+u.slice(0,4).join(" || "):""));
+    if(seed==="CASCADIA"){ var R=GAME.rebuild; if(!R||GAME.scenario)note("the quake did not start the rebuild in a regular game","scenario "+GAME.scenario);
+      else { out.push("REBUILD homes "+R.homes+" bridges "+R.bridges+" hospitals "+R.hospitals+" | displaced "+rbDisplaced()+" | left "+(R.left||0)+" | cards "+Object.keys(GAME.dilemmaDone||{}).filter(function(k){ return /^rb/.test(k); }).length+" | quake laws on the table "+Object.keys(SCEN_LAWS).filter(function(i){ return SCEN_LAWS[i].scen==="bigOne"&&(CATALOG[i]||POLICIES[i]); }).length);
+        if(!(R.homes>10))note("the rebuild did not climb","homes "+R.homes);
+        if(!Object.keys(GAME.dilemmaDone||{}).some(function(k){ return /^rb/.test(k); }))note("no rebuild card came","");
+        if(!Object.keys(SCEN_LAWS).some(function(i){ return SCEN_LAWS[i].scen==="bigOne"&&(CATALOG[i]||POLICIES[i]); }))note("the quake laws are not on the table",""); } }
     for(var k in probs)out.push("  PROB "+k+": "+probs[k]);
     var ta=document.createElement("textarea"); ta.id="__dom"; ta.textContent=out.join("\n"); document.body.appendChild(ta); };
   setTimeout(step,500);

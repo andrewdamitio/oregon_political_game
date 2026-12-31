@@ -17679,7 +17679,7 @@ const RB_TRACKS={
   bridges:{name:"Bridges and roads", icon:"bridge", rate:7.5},
   hospitals:{name:"Hospitals and clinics", icon:"hospital", rate:9}
 };
-const RB_GOAL=75, RB_DISPLACED_GOAL=20000, RB_DISPLACED0=180000, RB_FED_SHARE=0.5, RB_MIN_LEN=6, RB_GOAL_MANDATE=5, RB_GOAL_CAPITAL=5;
+const RB_GOAL_Q=14, RB_GOAL=75, RB_DISPLACED_GOAL=20000, RB_DISPLACED0=180000, RB_FED_SHARE=0.5, RB_MIN_LEN=6, RB_GOAL_MANDATE=5, RB_GOAL_CAPITAL=5;
 /* the rebuild's four questions, and how many quarters after the quake each comes */
 /* a third entry is a test the card waits for */
 const RB_CARDS=[["rbPowers",1],["rbShelter",2],["rbGouging",3],["rbEast",4],["rbCode",5],
@@ -17858,14 +17858,20 @@ function rallyTick(){}
    quake strikes: the rally's own lift takes over, and drains fast. */
 function honeymoonLift(){
   const hm=4-(GAME.turn||0); if(hm<=0)return 0;
-  if(GAME.scenario==="bigOne"&&GAME.quakeTurn!=null&&GAME.turn>GAME.quakeTurn)return 0;
+  if(GAME.rebuild&&GAME.quakeTurn!=null&&GAME.turn>GAME.quakeTurn)return 0;
   return hm*1.2;
 }
 function rallyCapital(){ return +(RALLY_CAP*rallyStrength()).toFixed(1); }
 function rallyEase(id){ const r=rallyStrength(); return r>0?RALLY_EASE*r*((RALLY_LAWS.has(id)||SCEN_LAWS[id])?1:RALLY_EASE_OTHER):0; }
 /* emergency powers: every track faster while the emergency lasts */
 function rbPowersX(){ return (GAME.rebuild&&GAME.rebuild.powers&&GAME.activeSituations.cascadiaQuake)?1+RB_POWERS_X:1; }
-function rbOn(){ return GAME.scenario==="bigOne"&&!!GAME.rebuild; }
+/* The rebuild runs in any game the Cascadia quake strikes: After the Big One
+   is the quake in the first quarter, harsher (quakeScenX), with the
+   readiness card before it, a larger federal share, the credit rating held
+   and an end with the second term. In a regular game the quake is rare and
+   the goal falls RB_GOAL_Q quarters after it (R.goalT). */
+function rbOn(){ return !!GAME.rebuild; }
+function rbScen(){ return GAME.scenario==="bigOne"; }
 /* PUBLIC SERVICES. The quake closes campuses, courthouses, state offices,
    transit lines and parks, and each reopens as the rebuild brings back what
    it needs: its buildings, the roads to it, the power. While a service is
@@ -18006,7 +18012,7 @@ function rbLawOn(id){ const p=POLICIES[id]; return (p&&p.enacted!==false)?clamp(
 const RB_JOBS_X=0.05, RB_JOBS_STAY=0.3, RB_RETURN_LAW_X=0.75, RB_RETURN_LAW_AT=45;
 function rbJobsX(){ return 1+RB_JOBS_X*rbLawOn("rebuildJobs"); }
 /* CONGRESS AND THE DECLARATION. Quarters a card has added to the declaration */
-function rbAidExtra(){ return (GAME.scenario==="bigOne"&&GAME.rebuild&&GAME.rebuild.aidExtra)||0; }
+function rbAidExtra(){ return (GAME.rebuild&&GAME.rebuild.aidExtra)||0; }
 /* MILESTONES AND MISCHIEF. The port reopens when bridges and roads reach
    RB_PORT_AT, a bright spot. Contractor fraud may surface while the money
    flows (RB_FRAUD_P a quarter, more at the all-out pace, less under the
@@ -18233,7 +18239,7 @@ function rbEastNow(R){ R=R||GAME.rebuild; if(!R)return 0; return Math.round((RB_
 function rbProg(v){ return 1/(1+Math.exp(((v.econ||0)*0.55+(v.social||0)*0.45)*5)); }
 let _rbEl=null;
 function rbElectorate(){
-  const R=GAME.rebuild; if(GAME.scenario!=="bigOne"||!R||!VOTERS.length||!VOTERS[0].cw)return null;
+  const R=GAME.rebuild; if(!R||!VOTERS.length||!VOTERS[0].cw)return null;
   const left=R.left||0, perm=Math.min(left,R.perm||0), disp=rbDisplaced(R)||0, rule=rbVoteRule(R), stay=R.eastStay||0, east=(rule==="local"?(rbEastNow(R)||0):0)+stay, E=_rbEl;
   if(E&&E.left===left&&E.perm===perm&&E.disp===disp&&E.rule===rule&&E.east===east&&E.n===VOTERS.length&&E.v0===VOTERS[0])return E;
   const B=rbElectorateBuild(left,disp,rule,east,perm); B.perm=perm; B.stay=stay; return (_rbEl=B);
@@ -18278,7 +18284,7 @@ function rbElectorateBuild(left,disp,rule,east,perm){
   return {left,disp,rule,east,n:N,v0:VOTERS[0],drop,prog:wb>0&&wn>0?sn/wn-sb/wb:0,age:s1>0?a1/s1-a0/N:0,renters:s1>0?r1/s1-r0/N:0,cty};
 }
 /* the share of a voter still here to vote: 1 outside the Big One */
-function rbVoterX(v){ if(GAME.scenario!=="bigOne"||!GAME.rebuild)return 1; return rbElectorate()&&v._rbX!=null?v._rbX:1; }
+function rbVoterX(v){ if(!GAME.rebuild)return 1; return rbElectorate()&&v._rbX!=null?v._rbX:1; }
 /* a group of counties' share of voters away, weighted by population */
 function rbGroupAway(spec){ const E=rbElectorate(); if(!E)return 0; let n=0,d=0;
   for(const r of OR_COUNTIES){ const w=(spec[r[0]]||0)*r[6], S=E.cty[r[0]]; if(!w||!S)continue; n+=w*S.away; d+=w; } return d>0?n/d:0; }
@@ -18597,7 +18603,7 @@ function rbSetStipend(on){ if(!rbOn())return; const R=GAME.rebuild; on=!!on; if(
 /* winter in the shelters: worse the more are in them, half as bad with temporary housing sites */
 function rbWinterX(){ const R=GAME.rebuild; if(!R)return 1; return clamp(rbHousing(R).S/65000,0.4,1.5)*((R.sites||rbLawOn("tempHousing")>0)?0.5:1); }
 function rbStart(){
-  if(GAME.scenario!=="bigOne"||GAME.rebuild)return;
+  if(GAME.rebuild)return;
   // the retrofits' share alone (the scenario's harsher quake does not knock down more homes)
   const mit=(GAME.quakeMit==null?1:GAME.quakeMit)/quakeScenX();
   // what the retrofits kept standing: 12% of each with the Preparedness Act fully built
@@ -18610,6 +18616,7 @@ function rbStart(){
   if(rd==="stock"){ R.fuelLen=RB_FUEL_STOCK; R.powerBoost=RB_READY_POWER; }
   else if(rd==="drill"){ R.d0=Math.round(R.d0*(1-RB_READY_DRILL)/1000)*1000; R.hospitals=Math.min(100,R.hospitals+RB_READY_HOSP); }
   R.hist=[{t:GAME.turn, h:R.homes, b:R.bridges, p:R.hospitals}];
+  if(!rbScen())R.goalT=GAME.turn+RB_GOAL_Q;
 }
 /* THE REBUILD SO FAR, as a chart: each track quarter by quarter since the
    quake, against the line of what voters expect (rbExpectAt: RB_EXPECT0 points a
@@ -18654,7 +18661,7 @@ function rbChartHTML(R,W){
 /* THE REBUILD'S RECORD: the chart, the measures and the choices made, for
    the midterm, election night and Your Record. */
 function rbRecordHTML(mode){
-  if(GAME.scenario!=="bigOne"||!GAME.rebuild)return "";
+  if(!GAME.rebuild)return "";
   const R=GAME.rebuild, d=rbDisplaced(R), lost=rbTaxLost(), biz=rbBusiness(R);
   const tile=(v,lab,sub,cls)=>`<div class="rb-t${cls?" "+cls:""}"><b>${v}</b><span>${lab}</span>${sub?`<i>${sub}</i>`:""}</div>`;
   const tiles=`<div class="rb-rec">`
@@ -18665,7 +18672,7 @@ function rbRecordHTML(mode){
     +`</div>`;
   const C=GAME.rbChoices||{}, ids=["rbReady"].concat(RB_CARDS.map(c=>c[0])).filter(id=>C[id]&&DILEMMAS[id]);
   const ch=ids.length?`<div class="rb-ph">The choices you made</div><ul class="rb-choices">${ids.map(id=>`<li><span>${DILEMMAS[id].title}</span><b>${C[id]}</b></li>`).join("")}</ul>`:"";
-  const note=mode==="now"?`The rebuild averages ${Math.round(rbAvg())}%, and voters expect ${Math.round(rbExpected())}% by now.`:mode==="mid"?`Halfway through the term the rebuild averages ${Math.round(rbAvg())}%, and voters expected ${Math.round(rbExpected())}% by now.`
+  const note=R.goalT!=null&&R.met==null&&GAME.turn<=R.goalT&&mode!=="now"?`The rebuild averages ${Math.round(rbAvg())}%, and the goal is due as ${turnLabel(R.goalT)} ends.`:mode==="now"?`The rebuild averages ${Math.round(rbAvg())}%, and voters expect ${Math.round(rbExpected())}% by now.`:mode==="mid"?`Halfway through the term the rebuild averages ${Math.round(rbAvg())}%, and voters expected ${Math.round(rbExpected())}% by now.`
     :R.done!=null?`The rebuild was finished in ${turnLabel(R.done)}: every home, bridge and hospital the quake brought down is standing again.`
     :R.met!=null?`The goal was met in ${turnLabel(R.met)}.`:`The goal, every track at ${RB_GOAL}% and fewer than ${RB_DISPLACED_GOAL.toLocaleString("en-US")} displaced, was not met.`;
   return `<div class="eg-section eg-rbsec"><div class="eg-h3">${ico('wrench')} The rebuild</div>${mode==="end"?rbVerdict(R):""}<div class="eg-note">${note}</div>${rbChartHTML(R,560)}${tiles}${(()=>{ const s=rbElectorateText(mode!=="now"); return s?`<div class="eg-note">${s}</div>`:""; })()}${rbMileRecordHTML(R)}${ch}</div>`;
@@ -18688,7 +18695,9 @@ function rbGoalMet(R){ R=R||GAME.rebuild; return !!R&&R.homes>=RB_GOAL&&R.bridge
 /* the quake's bite: full with nothing rebuilt, its floor at an average of RB_GOAL */
 function rbSeverity(){ const f=SITUATIONS.cascadiaQuake.decays.floor; return +(f+(1-f)*(1-clamp(rbAvg()/RB_GOAL,0,1))).toFixed(3); }
 /* the last quarter of this term, when the goal is judged */
-function rbEndTurn(){ return GAME.term*GAME.termLengthTurns-1; }
+function rbEndTurn(){ const te=GAME.term*GAME.termLengthTurns-1, R=GAME.rebuild; return R&&R.goalT!=null?Math.max(te,R.goalT):te; }
+/* the quarter the goal is judged */
+function rbGoalTurn(){ const R=GAME.rebuild; return R&&R.goalT!=null?R.goalT:GAME.term*GAME.termLengthTurns-1; }
 /* the three tracks a quarter on, at the current settings (a copy) */
 function rbFwd(R2,t){ const st={}; for(const k in RB_TRACKS)st[k]=rbStep(k,R2,t);
   const o=Object.assign({},R2); for(const k in RB_TRACKS)o[k]=Math.min(100,R2[k]+Math.max(k===o._k?0.01:0,st[k])); return o; }
@@ -18790,7 +18799,7 @@ function rbTick(){
     endSituation("cascadiaQuake");
     if(GAME.activeSituations.fedDisasterAid)endSituation("fedDisasterAid");
   }
-  if(R.met==null&&rbGoalMet()){
+  if(R.met==null&&rbGoalMet()&&(R.goalT==null||GAME.turn<=R.goalT)){
     R.met=GAME.turn;
     GAME.mandateShock=(GAME.mandateShock||0)+RB_GOAL_MANDATE; GAME.capital=clamp(GAME.capital+RB_GOAL_CAPITAL,0,100);
     GAME.log.push("\u2605 The rebuild's goal is met: every track is at "+RB_GOAL+"% or more and fewer than "+RB_DISPLACED_GOAL.toLocaleString("en-US")+" Oregonians are still displaced. +"+RB_GOAL_MANDATE+" mandate, +"+RB_GOAL_CAPITAL+" political capital");
@@ -18818,12 +18827,12 @@ function rbFinished(){
    pace, with what each pace would cost and spare by the term's end
    (rbProject). */
 function rbTrackRowsHTML(R){
-  const endT=rbEndTurn(), left=Math.max(0,endT-GAME.turn+1);
+  const endT=rbGoalTurn()>=GAME.turn?rbGoalTurn():rbEndTurn(), left=Math.max(0,endT-GAME.turn+1);
   return Object.keys(RB_TRACKS).map(k=>{
     const T=RB_TRACKS[k], v=R[k], ok=v>=RB_GOAL, q=rbQuartersTo(k,RB_GOAL), at=rbAtTermEnd(k);
     const when=ok?(v>=100?"Fully rebuilt":"At the goal")
       :q<=left?"Reaches "+RB_GOAL+"% "+(q===1?"as this quarter ends":"in "+q+" quarters")
-      :"Reaches "+Math.round(at)+"% by the term's end at this pace";
+      :"Reaches "+Math.round(at)+"% by "+(R.goalT!=null?turnLabel(endT):"the term's end")+" at this pace";
     return `<div class="rb-row${ok?" ok":(q>left?" short":"")}"><span class="rb-n">${ico(T.icon)} ${T.name}</span><b class="rb-v">${Math.round(v)}%</b>
       <span class="rb-bar"><i style="width:${clamp(v,0,100)}%"></i><u style="left:${RB_GOAL}%"></u></span>
       <span class="rb-s">${v>=100?"":"+"+rbStep(k).toFixed(1)+" a quarter · "}${when}</span></div>`;
@@ -18832,6 +18841,12 @@ function rbTrackRowsHTML(R){
 function rbAidLeft(){ return GAME.activeSituations.fedDisasterAid?Math.max(1,eventLength(SITUATIONS.fedDisasterAid)-(GAME.situationAge.fedDisasterAid||0)):0; }
 function rbGoalHTML(R){
   const endT=rbEndTurn();
+  if(R.goalT!=null){
+    const fin=`Finishing the rebuild, every track at 100%, adds ${RB_DONE_MANDATE} to your mandate and ${RB_DONE_CAPITAL} political capital.`;
+    if(R.met!=null)return `<div class="rb-goal met">${ico('check')} Goal met in ${turnLabel(R.met)}: +${RB_GOAL_MANDATE} mandate, +${RB_GOAL_CAPITAL} political capital.</div>`+(rbDone(R)?"":`<div class="rb-goal">${fin}</div>`);
+    if(GAME.turn>R.goalT)return `<div class="rb-goal">The goal, every track at ${RB_GOAL}% and fewer than ${RB_DISPLACED_GOAL.toLocaleString("en-US")} displaced by ${turnLabel(R.goalT)}, was missed. ${fin}</div>`;
+    return `<div class="rb-goal">The rebuild's goal: every track at ${RB_GOAL}% and fewer than ${RB_DISPLACED_GOAL.toLocaleString("en-US")} Oregonians displaced as ${turnLabel(R.goalT)} ends. Meeting it adds ${RB_GOAL_MANDATE} to your mandate and ${RB_GOAL_CAPITAL} political capital.</div>`;
+  }
   return R.met!=null
     ? `<div class="rb-goal met">${ico('check')} Goal met in ${turnLabel(R.met)}: +${RB_GOAL_MANDATE} mandate, +${RB_GOAL_CAPITAL} political capital.</div>`
     +(GAME.term>=2?`<div class="rb-goal">Goal for your second term: finish the rebuild, every track at 100%, before ${turnLabel(endT)} ends. Finishing adds ${RB_DONE_MANDATE} to your mandate and ${RB_DONE_CAPITAL} political capital. The scenario ends then.</div>`:"")
@@ -18969,7 +18984,7 @@ function rbTollHTML(sel,split){
     ["Rebuilt against what voters expect", p=>pct(p.avg)+" / "+pct(p.exp), "As the term ends"],
     ["Every group's mood from the pace", p=>rbSigned(p.mood,1), "Points with every voter group, from how the rebuild compares with what they expected"],
     ["Your mandate from the rebuild", p=>rbSigned(p.mandate,0), "The anniversaries, and the goal if it is met"],
-    ["The term's goal", p=>R.met!=null?"Met":p.met==null?"Missed":"Met in "+turnLabel(p.met)],
+    [R.goalT!=null?"The rebuild's goal":"The term's goal", p=>R.met!=null?"Met":p.met==null?"Missed":"Met in "+turnLabel(p.met)],
     ["The emergency ends", p=>p.emergEnd==="over"?"Already over":when(p.emergEnd)],
     ["Chance of a contracting scandal", p=>R.fraud!=null&&R.fraud!==false?"Already broke":Math.round(p.fraud*100)+"%", "Fraud grows with the money moving fast"],
     ["Money"],
@@ -19235,7 +19250,7 @@ function rbProject(spend,split){
       if(q>=2&&rbAvg(P)<RB_GOAL&&Math.abs(g)>=1)mood+=g>0?-RB_PATIENCE_K*g:RB_PATIENCE_K/2*(-g);
       if(q>0&&q%4===0&&q/4<=RB_YEARS.length)o.mandate+=Math.round(clamp(-gap*0.35,-6,4));
       if(on&&rbAvg(P)>=RB_GOAL&&age0+(t-T0)>=RB_MIN_LEN)o.emergEnd=t;
-      if(o.met==null&&rbGoalMet(P)){ o.met=t; o.mandate+=RB_GOAL_MANDATE; }
+      if(o.met==null&&rbGoalMet(P)&&(P.goalT==null||t<=P.goalT)){ o.met=t; o.mandate+=RB_GOAL_MANDATE; }
       if(o.done==null&&rbDone(P)){ o.done=t; o.mandate+=RB_DONE_MANDATE; }
       for(const M of RB_MILESTONES)if(!M.own&&rbMileAt(M,R)==null&&o.mile[M.k]==null&&M.test(P)){ o.mile[M.k]=t; o.mandate+=RB_MILE_MANDATE; }
       for(const k of svcK){ const v=rbServiceOpen(k,P), A=o.svcAt[k]; if(A[50]==null&&v>=50)A[50]=t; if(A[90]==null&&v>=90)A[90]=t; }
@@ -19254,8 +19269,9 @@ function rbProject(spend,split){
 }
 /* the rebuild at the election */
 function rbElectionHTML(){
-  if(GAME.scenario!=="bigOne"||!GAME.rebuild)return "";
+  if(!GAME.rebuild)return "";
   const R=GAME.rebuild, met=R.met!=null;
+  if(!met&&R.goalT!=null&&GAME.turn<R.goalT)return `<div class="eg-sub eg-rb"><b>The rebuild's goal is due as ${turnLabel(R.goalT)} ends</b>. Homes ${Math.round(R.homes)}%, bridges and roads ${Math.round(R.bridges)}%, hospitals and clinics ${Math.round(R.hospitals)}%, and ${rbDisplaced().toLocaleString("en-US")} Oregonians still displaced. ${(R.left||0).toLocaleString("en-US")} have left the state.</div>`;
   return `<div class="eg-sub eg-rb ${met?"win":"lose"}"><b>${met?"The rebuild's goal was met":"The rebuild's goal was missed"}</b>${met?" in "+turnLabel(R.met):""}. Homes ${Math.round(R.homes)}%, bridges and roads ${Math.round(R.bridges)}%, hospitals and clinics ${Math.round(R.hospitals)}%, and ${rbDisplaced().toLocaleString("en-US")} Oregonians still displaced. ${(R.left||0).toLocaleString("en-US")} have left the state.</div>`;
 }
 /* Greater Idaho: each May primary another county votes on a measure that
@@ -19313,7 +19329,7 @@ function recordEvent(kind,key,text,extra){
 }
 function startSituation(sid){
   if(scenSitOff(sid))return;   // left out of this scenario's Oregon
-  { const H=(SCENARIOS[GAME.scenario]||{}).sitsHeld; if(H&&H[sid])GAME.heldStartT=GAME.turn; }
+  if(rbHeldFor(sid))GAME.heldStartT=GAME.turn;
   const s=SITUATIONS[sid];
   if(sid==="cascadiaQuake")GAME.quakeMit=null;   // read fresh, then held for the emergency below
   if(sid==="cascadiaQuake"||sid==="fiscalCrisis")creditState().force=true;   // the rating agency reviews at once
@@ -19358,7 +19374,8 @@ function startSituation(sid){
     const qmit=sitMitigation("cascadiaQuake"), borrowed=+(3.5*qmit).toFixed(2);
     GAME.quakeMit=qmit; GAME.quakeTurn=GAME.turn;
     rbStart();
-    if(GAME.scenario==="bigOne"&&!GAME.activeSituations.quakeRally)startSituation("quakeRally");
+    if(rbOn()&&!GAME.activeSituations.quakeRally)startSituation("quakeRally");
+    scenLaws();
     if(rbOn()&&!GAME.activeSituations.rbFuel)startSituation("rbFuel");
     GAME.structuralDebt=+((GAME.structuralDebt||0)+borrowed).toFixed(2);
     GAME.deficitStreak=(GAME.deficitStreak||0)+1;
@@ -22402,7 +22419,7 @@ function voteForecast(){
   const key=[GAME.turn,GAME.startId,sum.toFixed(3),mem.toFixed(3),g.economic.toFixed(4),g.social.toFixed(4),
     GAME.opposition?GAME.opposition.momentum:25, C.term+"/"+C.nominee, !!(POLICIES.rankedChoice&&POLICIES.rankedChoice.enabled), centreRuns(),
     turnoutMobilization(), !!POLICIES.motorVoter, electionAccessFactor(),
-    GAME.rebuild&&GAME.scenario==="bigOne"?[GAME.rebuild.left||0,rbDisplaced(),rbVoteRule(),rbEastNow()].join("/"):"",
+    GAME.rebuild?[GAME.rebuild.left||0,rbDisplaced(),rbVoteRule(),rbEastNow()].join("/"):"",
     JSON.stringify([GAME.ground,GAME.countyCamp,(GAME.campaign||{}).effort,(GAME.grudges||[]).length])].join("|");
   if(key===_voteFcKey&&_voteFc)return _voteFc;
   const out={share:0,opp:0,thL:0,thR:0,thC:0,turnout:0,blocTurnout:{}};
@@ -31302,7 +31319,7 @@ function prPartyFull(pid){ return "the "+prParty(pid).name+" Party"; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.6";
+const GAME_VERSION="16.7";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -31423,6 +31440,7 @@ const VERSION_HISTORY=[
   ["16.4","December 31, 2026","The Big One's rebuild has named milestones, each with the quarter it was reached or is expected, and each adds 1 to your mandate. The building trades can take on only so much work: dollars past what the crews can do buy a third of the speed and raise prices and fraud, and training grows the crews."],
   ["16.5","December 31, 2026","The Big One's rebuild goes region by region: the metro, the valley and the coast each have their own tracks and displaced, shown on a shaded map. Putting a region first sends it half again its share of the crews, and a region left well behind turns on you."],
   ["16.6","December 31, 2026","In The Big One you choose where the displaced live: temporary units, paid for mostly by FEMA while the declaration lasts, and stipends for families who host them. Those left in shelters, motels and cars are the likeliest to leave Oregon and push homelessness and health the wrong way, and the last shelter closing is a milestone."],
+  ["16.7","December 31, 2026","The rebuild now comes with the Cascadia quake in any game, not only in After the Big One: the board, its cards, its laws, the rally and a goal 14 quarters after the quake. The regular game keeps its milder quake, without the scenario's readiness card, larger federal share or end after two terms."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -39240,7 +39258,7 @@ function renderBoard(){
   // legend for the graph node types — sits between the key metrics and the map
   h+=`<div class="boardlegend">
       <span class="blg"><svg width="20" height="20"><rect x="2" y="2" width="16" height="16" rx="4" ry="4" fill="var(--paper)" stroke="var(--slate-blue)" stroke-width="2.2"/></svg>Policy / agency — your levers</span>
-      ${scenLawsHere()?`<span class="blg"><svg width="20" height="20"><rect x="2" y="2" width="16" height="16" rx="4" ry="4" fill="var(--tint-scen)" stroke="var(--scen)" stroke-width="2.2"/></svg>A law only in ${SCENARIOS[GAME.scenario].name}</span>`:""}
+      ${scenLawsHere()?`<span class="blg"><svg width="20" height="20"><rect x="2" y="2" width="16" height="16" rx="4" ry="4" fill="var(--tint-scen)" stroke="var(--scen)" stroke-width="2.2"/></svg>A law only ${(()=>{ for(const id in POLICIES)if(POLICIES[id]&&POLICIES[id].scen&&POLICIES[id].enacted!==false)return scenLawWhere(POLICIES[id]); return "in this scenario"; })()}</span>`:""}
       <span class="blg"><svg width="20" height="20"><circle cx="6.5" cy="10" r="4.5" fill="var(--tint-good)" stroke="var(--moss)" stroke-width="1.8"/><circle cx="15" cy="10" r="4.5" fill="var(--tint-warn)" stroke="var(--warn)" stroke-width="1.8"/></svg><span>Statistic, an outcome you shape (<b style="color:var(--moss)">green</b> = healthy, <b style="color:var(--warn-ink)">amber</b> = struggling)</span></span>
       <span class="blg"><svg width="20" height="20"><circle cx="10" cy="10" r="8" fill="var(--tint-bad)" stroke="var(--bad)" stroke-width="3.5" stroke-dasharray="5 3"/></svg>Active crisis (red, dashed)</span>
       <span class="blg"><svg width="20" height="20"><circle cx="10" cy="10" r="8" fill="var(--tint-good)" stroke="var(--good)" stroke-width="3.5" stroke-dasharray="5 3"/></svg>Bright spot</span>
@@ -40562,7 +40580,7 @@ function renderPolicies(){
   // a temporary law on offer because of a crisis: said at the top, not left in a folded section
   if(CATALOG.portRecruitment&&GAME.activeSituations&&GAME.activeSituations.portExodus)
     h+=`<div class="pendbanner">${ico('truck')} <span>While the container lines are gone from the Port of Portland, <b>Terminal 6 Carrier Recruitment</b> is on offer: a temporary law that brings a regular service back and expires when it does.</span> <button class="fcard-btn" data-polsec-open="portRecruitment">Show it</button></div>`;
-  if(avail.some(id=>CATALOG[id]&&CATALOG[id].scen))h+=`<div class="scen-key"><i></i><span>Shaded laws exist only in ${SCENARIOS[GAME.scenario]?SCENARIOS[GAME.scenario].name:"this scenario"}.</span></div>`;
+  if(avail.some(id=>CATALOG[id]&&CATALOG[id].scen))h+=`<div class="scen-key"><i></i><span>Shaded laws exist only ${scenLawWhere(CATALOG[avail.find(id=>CATALOG[id]&&CATALOG[id].scen)])}.</span></div>`;
   if(!avail.length){ main.innerHTML=h+`<div class="empty">No new policies available — all enacted.</div>`; wireBackBtn(); wirePolSearch(); return; }
   const renderCard=(id)=>{
     const p=CATALOG[id], net=policyNetCost(p);
@@ -40584,7 +40602,7 @@ function renderPolicies(){
       ${beaten?`<div class="cat-beaten">${ico('ban')} Defeated on the floor — it cannot be brought back for ${back} more quarter${back===1?'':'s'}.</div>`:''}
       <div class="cat-desc">${descHTML(p.desc)}</div>${rbHoldNote(p)}
       ${MEASURE_VARIANTS[id]?`<div class="prv-note">${ico('columns')} Comes in ${Object.keys(MEASURE_VARIANTS[id]).length} forms: you choose which on the floor.</div>`:""}
-      ${p.scen&&SCENARIOS[p.scen]?`<div class="prv-note cat-scen">${ico('star')} Only in ${SCENARIOS[p.scen].name}.</div>`:""}
+      ${p.scen&&SCENARIOS[p.scen]?`<div class="prv-note cat-scen">${ico('star')} Only ${scenLawWhere(p)}.</div>`:""}
       <div class="cat-meta"><span class="pill ${isRevPol?'rev':'spend'}">${costLabel}</span>${publicSupportPill(publicSupport(id,"enact"))}
         ${floorPol
           ? `<span class="pill cap">${floorMin===null?'No version of this can pass the floor'
@@ -44517,12 +44535,21 @@ const _scenLawStash={};
    Big One's, the quake), and until its own when[id] test does. Once on, it
    stays on (GAME.scenLawOpen records the quarter). */
 const RB_LAW_LEFT=20000, RB_LAW_EAST=1000, RB_LAW_RETRO=60, RB_LAW_NEWS=2;
+/* the laws this game has: its scenario's, and the quake's in any other game
+   the quake has struck (each of the quake's waiting on the quake, and on
+   its own test, as in the scenario; the scenario's laws.off stays its own) */
+function scenLawSpec(){
+  const own=(SCENARIOS[GAME.scenario]||{}).laws||{};
+  if(rbScen()||!GAME.rebuild)return own;
+  const Q=SCENARIOS.bigOne.laws;
+  return {add:(own.add||[]).concat(Q.add.filter(id=>(own.add||[]).indexOf(id)<0)), off:own.off||{}, when:Object.assign({},own.when||{},Q.when), from:own.from, quake:Q.add, quakeFrom:Q.from};
+}
 function scenLawOpen(id){
-  const L=(SCENARIOS[GAME.scenario]||{}).laws||{}; if(!L.from&&!L.when)return true;
+  const L=scenLawSpec(), from=L.quake&&L.quake.indexOf(id)>=0?L.quakeFrom:L.from; if(!from&&!L.when)return true;
   if(POLICIES[id])return true;
   GAME.scenLawOpen=GAME.scenLawOpen||{}; if(GAME.scenLawOpen[id]!=null)return true;
   const W=(L.when||{})[id]; let ok=false;
-  try{ ok=(!L.from||!!L.from())&&(!W||!!W[0]()); }catch(e){ ok=false; }
+  try{ ok=(!from||!!from())&&(!W||!!W[0]()); }catch(e){ ok=false; }
   if(!ok)return false;
   GAME.scenLawOpen[id]=GAME.turn;
   const D=SCEN_LAWS[id];
@@ -44532,12 +44559,12 @@ function scenLawOpen(id){
 }
 /* the laws newly on the table, for the rebuild card */
 function scenLawNewsText(){
-  const L=(SCENARIOS[GAME.scenario]||{}).laws||{}, W=L.when||{}, O=GAME.scenLawOpen||{};
+  const L=scenLawSpec(), W=L.when||{}, O=GAME.scenLawOpen||{};
   return Object.keys(W).filter(id=>O[id]!=null&&GAME.turn-O[id]<RB_LAW_NEWS&&CATALOG[id])
     .map(id=>`New on the table: <b>${SCEN_LAWS[id].name}</b>, now that ${W[id][1]}. It is on New Policies.`).join(" ");
 }
 function scenLaws(){
-  const L=(SCENARIOS[GAME.scenario]||{}).laws||{}, add=L.add||[], off=L.off||{};
+  const L=scenLawSpec(), add=L.add||[], off=L.off||{};
   // another scenario's laws go, unless this game has enacted them
   for(const id in SCEN_LAWS)if(add.indexOf(id)<0&&CATALOG[id])delete CATALOG[id];
   for(const id of add)if(SCEN_LAWS[id]&&!CATALOG[id]&&!POLICIES[id]&&!scenLawSpent(id)&&scenLawOpen(id)){ CATALOG[id]=JSON.parse(JSON.stringify(SCEN_LAWS[id])); CATALOG[id]._id=id; }
@@ -44549,7 +44576,7 @@ function scenLaws(){
 /* The temporary laws follow their crisis: offered while it runs, and an
    enacted one expires when it ends, with no repeal and no backlash. */
 function scenLawSitSync(){
-  const add=((SCENARIOS[GAME.scenario]||{}).laws||{}).add||[], act=GAME.activeSituations||{};
+  const add=scenLawSpec().add||[], act=GAME.activeSituations||{};
   for(const id of add){ const D=SCEN_LAWS[id]; if(!D)continue;
     if(!scenLawOpen(id)){ if(CATALOG[id]&&!POLICIES[id])delete CATALOG[id]; continue; }
     if(!D.whileSit){ if(D.sunsetAfter&&scenLawSunset(id,D))continue; if(!CATALOG[id]&&!POLICIES[id]&&!(GAME.fading&&GAME.fading[id])&&!scenLawSpent(id)){ CATALOG[id]=JSON.parse(JSON.stringify(D)); CATALOG[id]._id=id; } continue; }
@@ -44585,17 +44612,22 @@ function scenLawRetire(id){
 function scenLawsHere(){ for(const id in POLICIES)if(POLICIES[id]&&POLICIES[id].scen&&POLICIES[id].enacted!==false)return true; return false; }
 /* A scenario can leave crises out of its Oregon (sitsOff, each with its
    reason): they do not start the game and cannot begin during it. */
+/* held while the quake's emergency lasts: the scenario's list, or the Big One's in a game the quake has struck */
+function rbHeldFor(sid){ const S=SCENARIOS[GAME.scenario]||{}; if(S.sitsHeld&&S.sitsHeld[sid])return true;
+  return !rbScen()&&!!GAME.rebuild&&!!SCENARIOS.bigOne.sitsHeld[sid]; }
 function scenSitOff(sid){ if(GAME.sitsBack&&GAME.sitsBack[sid])return false; const S=SCENARIOS[GAME.scenario]||{}, o=S.sitsOff;
   // the world is calibrated with the crises that come back (bootWorld)
   if(GAME._calibBack&&S.sitsBack&&S.sitsBack[sid])return false;
   // held (sitsHeld) until a year after the Big One's emergency, then one a quarter
-  if(S.sitsHeld&&S.sitsHeld[sid]&&!rbHeldOpen())return true;
+  if(rbHeldFor(sid)&&!rbHeldOpen())return true;
   return !!(o&&o[sid]); }
 /* After the Big One's quake is worse than the regular game's, to make up for
    the crises it leaves out: every part of its damage (the budget, the
    statistics, the scars, the borrowing) is QUAKE_BIGONE_X of what it would be. */
 const QUAKE_BIGONE_X=1.4;
 function quakeScenX(){ return GAME.scenario==="bigOne"?QUAKE_BIGONE_X:1; }
+/* where a scenario's law is said to belong: the Big One's are the quake's in any other game */
+function scenLawWhere(p){ if(!p||!p.scen)return ""; if(p.scen==="bigOne"&&!rbScen())return "after the Cascadia quake"; return SCENARIOS[p.scen]?"in "+SCENARIOS[p.scen].name:"in this scenario"; }
 function scenLawName(id){ const p=CATALOG[id]||POLICIES[id]||_scenLawStash[id]||SCEN_LAWS[id]; return p?p.name:id; }
 const IDAHO_ALIENATION=16, WALK_IDAHO_HEAT=0.34, WALK_IDAHO_FROM=2, DEFICIT_GAP=-2.3;
 /* Severe Recession's reserves as the game opens: enough for a quarter or two of the slump */
