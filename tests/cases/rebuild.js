@@ -109,19 +109,30 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   window.rbPg=function(){ currentView="board"; detailKey=null; render(); return $(".rbpage"); };
   var d=rbPg();
   ok(d&&d.querySelectorAll("[data-rbpace]").length===3&&d.querySelector('[data-rbpace="allOut"].on')&&/Oregonians still displaced/.test(d.textContent)&&/Goal for the term/.test(d.textContent)&&/half of the rebuild line/.test(d.textContent),"the rebuild's page is missing: "+(d?d.textContent.slice(0,300):"none"));
-  ok(d.querySelectorAll(".rb-rows .rb-row").length===3&&d.querySelector(".rb-bar u"),"the page does not show three tracks against the goal");
+  ok(d.querySelectorAll(".rb-top .rb-rows .rb-row").length===3&&d.querySelector(".rb-bar u"),"the page does not show three tracks against the goal");
   d.querySelector('[data-rbpace="steady"]').click();
   ok(GAME.rebuild.pace==="steady"&&$('.rbpage [data-rbpace="steady"].on')&&currentView==="board"&&!detailKey,"a pace button does not set the pace, or leaves the board");
   // where the repairs go first: a track faster, the region warmer, the others cooler
   ok(rbPrio()==="even"&&R.prio==="even"&&d.querySelectorAll("[data-rbprio]").length===4,"the rebuild does not start with the repairs spread evenly, or the card has no choice");
   var bs0=rbStep("bridges"), hs0=rbStep("homes"); $('.rbpage [data-rbprio="metro"]').click();
-  ok(R.prio==="metro"&&$('.rbpage [data-rbprio="metro"].on')&&currentView==="board"&&!detailKey&&near(rbStep("bridges"),bs0*1.15,0.001)&&near(rbStep("homes"),hs0*0.95,0.001),"putting the metro first does not speed the bridges: "+[R.prio,rbStep("bridges"),bs0].join(" "));
+  ok(R.prio==="metro"&&$('.rbpage [data-rbprio="metro"].on')&&currentView==="board"&&!detailKey&&near(rbStep("bridges"),bs0*rbPrioM("bridges",R),0.001)&&rbPrioM("bridges",R)>1&&rbPrioM("homes",R)>1&&rbCrew("homes",R).metro>RB_REG_W.homes.metro*1.2,"putting the metro first does not send it more crews and speed the state: "+[R.prio,rbStep("bridges"),bs0,rbPrioM("bridges",R)].join(" "));
   var pm=countyGrudge("Multnomah"), pc=countyGrudge("Clatsop"), pr=countyGrudge("Harney"), pt=JSON.stringify(R);
   rbPrioTick(); rbPrioTick();
   var mg=GAME.grudges.filter(function(g){ return g.target==="c_Multnomah"&&/first$/.test(g.label); });
   ok(mg.length===1&&near(countyGrudge("Multnomah")-pm,2*RB_PRIO_UP,0.05)&&countyGrudge("Clatsop")<pc-1&&countyGrudge("Harney")===pr,"the metro first does not warm the metro and cool the coast, or reaches the east: "+[countyGrudge("Multnomah")-pm,countyGrudge("Clatsop")-pc,countyGrudge("Harney")-pr,mg.length].join(" "));
-  rbSetPrio("coast"); ok(near(rbStep("hospitals"),RB_TRACKS.hospitals.rate*1.15*rbSeasonX()*rbFuelX()*rbAuthorityX()*rbPowersX()*R.mods.hospitals*RB_PACE[R.pace].x*rbLinkStepX(),0.001),"the coast first does not speed the hospitals");
+  rbSetPrio("coast"); ok(near(rbStep("hospitals"),RB_TRACKS.hospitals.rate*rbPrioM("hospitals",R)*rbSeasonX()*rbFuelX()*rbAuthorityX()*rbPowersX()*R.mods.hospitals*RB_PACE[R.pace].x*rbLinkStepX(),0.001)&&rbPrioSpeed("coast")<1&&rbPrioSpeed("metro")>1&&near(rbPrioSpeed("even"),1,0.0001),"the coast first does not cost the state speed, or the metro first gain it");
+  // region by region: the coast first pulls the coast ahead of where it would be
+  var Rc=JSON.parse(JSON.stringify(R)), Re=JSON.parse(JSON.stringify(R)); Re.prio="even";
+  for(var qq=0;qq<4;qq++){ ["homes","bridges","hospitals"].forEach(function(k){ Rc[k]=rbRegStep(Rc,k,rbStep(k,Rc)); Re[k]=rbRegStep(Re,k,rbStep(k,Re)); }); }
+  ok(rbRegAvg("coast",Rc)>rbRegAvg("coast",Re)+2&&rbRegAvg("metro",Rc)<rbRegAvg("metro",Re)&&rbRegAvg("coast",Re)<rbAvg(Re),"the coast first does not pull the coast ahead, or the coast does not lag on its own: "+[rbRegAvg("coast",Rc),rbRegAvg("coast",Re),rbRegAvg("metro",Rc),rbRegAvg("metro",Re)].join(" "));
+  var wm=0; ["metro","valley","coast"].forEach(function(r){ wm+=RB_REG_W.homes[r]*rbRegVal(r,"homes",Re); }); ok(near(wm,Re.homes,0.2),"the regions do not average to the state: "+wm+" "+Re.homes);
+  var Rx=JSON.parse(JSON.stringify(Re)); Rx.bridges=95; Rx.reg.metro.bridges=100; Rx.reg.valley.bridges=100; Rx.reg.coast.bridges=-233.33; var b0=Rx.bridges, nb=rbRegStep(Rx,"bridges",3); ok(near(nb,Math.min(100,b0+3),0.15),"crews that finish a region do not move on: "+nb);
+  var dr=rbRegDisplaced(Re), ds=dr.metro+dr.valley+dr.coast; ok(Math.abs(ds-rbDisplaced(Re))<=200&&dr.coast>0,"the regions' displaced do not add up: "+JSON.stringify(dr));
+  var lagR=JSON.parse(JSON.stringify(R)); GAME.rebuild=lagR; lagR.homes=lagR.bridges=lagR.hospitals=50; lagR.reg={coast:{homes:-60,bridges:-60,hospitals:-60}}; rbRegionTick(); GAME.rebuild=R;
+  ok(GAME.grudges.some(function(g){ return g.target==="c_Clatsop"&&/left the coast behind/.test(g.label)&&g.value<0; })&&!GAME.grudges.some(function(g){ return g.target==="c_Multnomah"&&/left .* behind/.test(g.label); }),"a region left behind does not turn on you");
+  GAME.grudges=GAME.grudges.filter(function(g){ return !/^The rebuild left/.test(g.label); });
   rbSetPrio("even"); ok(rbStep("bridges")===bs0,"spreading the repairs evenly does not restore the pace");
+  var rg=rbPg(); ok(rg.querySelector(".rb-regsvg")&&rg.querySelectorAll(".rb-regsvg path").length===36&&rg.querySelectorAll(".rb-reg .rb-regrow").length===3&&/Region by region/.test(rg.textContent)&&/state as a whole rebuilds [0-9]+% faster/.test(rg.textContent)&&!/NaN|undefined/.test(rg.innerHTML),"the board has no region map, rows or honest priority: "+(rg.querySelector(".rb-prio")||{}).textContent);
   var gN=GAME.grudges.length; rbPrioTick(); ok(GAME.grudges.length===gN,"spreading the repairs evenly still moves the counties");
   // the pace as dollars: the slider, and what each pace costs and spares
   ok(near(rbPaceX({spend:0.6}),0.55)&&near(rbPaceX({spend:1.5}),1)&&near(rbPaceX({spend:3}),1.6)&&near(rbPaceX({spend:2.25}),1.3),"the pace's speed does not follow the presets' line");
