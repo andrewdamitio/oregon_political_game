@@ -568,6 +568,7 @@
   .cm-line{font-size:12px;color:var(--muted-3)}
   .cch-l{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted-2);align-self:center;margin:0 2px 0 6px}
   .cch-l:first-child{margin-left:0}
+  .pf-roster{max-height:min(52vh,460px);overflow-y:auto;margin-bottom:10px} .pf-roster .crow{cursor:default} .pf-roster .crow:hover{background:none}
   .croster{border-top:1px solid var(--ink);margin-top:2px}
   .crow{display:grid;grid-template-columns:52px minmax(0,1.2fr) minmax(0,1.5fr) 34px;gap:8px;align-items:center;padding:7px 6px;border-bottom:1px solid var(--line-faint);cursor:pointer;font-size:13.5px}
   .crow:hover,.crow.on{background:var(--hover-bg)}
@@ -2637,6 +2638,7 @@
   .coal-btn{font-family:var(--font-display);font-size:12.5px;letter-spacing:.05em;text-transform:uppercase;
     border:1px solid var(--rule);border-radius:4px;padding:3px 8px;color:var(--muted-1)}
   .coal-p.on .coal-btn{border-color:var(--moss);color:var(--moss)}
+  .coal-look{margin-top:7px;padding:7px 10px;font-size:13px;line-height:1.5;color:var(--muted-1);border:1px solid var(--rule);border-radius:5px;background:var(--paper)} .coal-look.bad{border-color:var(--clay)} .coal-look.bad b{color:var(--clay)}
   .coal-price{margin-top:7px;font-size:13.5px;color:var(--muted-1)}
   .coal-price ul{margin:4px 0 0;padding-left:16px}
   .coal-price li{margin:3px 0}
@@ -22828,8 +22830,8 @@ function drawCoalition(next){
       else if(d.kind==="gavel"){ st="handed over when you sign; taking it back breaks the agreement"; cls="held"; }
       else if(d.kind==="pledge"){ st="on your platform for the whole term, and it cannot come off"; cls="held"; }
       else if(d.kind==="deadline"){ st="due "+COAL_DEADLINE+" quarters after you sign; missing it counts double"; cls="due"; }
-      else { const ok=(()=>{ try{ return !!d.met(d.snap()); }catch(e){ return true; } })();
-             st=ok?"true today":"✗ broken today: it counts against you from the first quarter until you fix it"; cls=ok?"held":"owed"; }
+      else { const ok=coalTermToday(d); let nw=""; try{ nw=d.now?d.now():""; }catch(e){}
+             st=ok?"true today":"not true today"+(nw?" ("+nw+")":"")+". They can still sign, and their trust in you runs about "+coalTermWeight(p.id,ids,d)+" points lower until it is"; cls=ok?"held":"owed"; }
       return '<li class="pick '+cls+(inn?' in':'')+'" data-coalitem="'+p.id+'|'+d.id+'" title="'+String(d.why||"").replace(/"/g,"&quot;")+'">'
         +'<span class="coal-val">+'+d.value+'</span><b>'+(inn?'☑ ':'☐ ')+d.label+(d.red?'<i class="coal-red" title="They will not sign without this one">must have</i>':'')
         +(!inn&&sug.indexOf(d.id)>=0?'<i class="coal-sug">Suggested</i>':'')+'</b>'
@@ -22842,13 +22844,17 @@ function drawCoalition(next){
     else if(redBy)ask='They will not sign without “'+S.red.label+'”, and it contradicts what you have promised '+prParty(redBy).name+'.';
     else ask=(S.redOk?'Short by '+Math.ceil(-S.total)+'.':'Nothing happens without “'+S.red.label+'”.')
       +(coalSuggest(p.id,S)?' The terms marked Suggested would close it.':' Nothing left on their list closes it.');
+    const look=coalOfferOutlook(p.id,ids,S.total);
+    const brk=!look.broken?"":'<div class="coal-look'+(look.walk?" bad":"")+'"><b>'+(look.broken===1?"One promise here is":look.broken+" promises here are")+' not true today.</b> '
+      +(look.walk?"Left as it is, they would leave in about "+look.walk+" quarter"+(look.walk===1?"":"s")+": their trust in you would start at "+look.start+" and fall past "+COAL_WALK+", where a party leaves."
+        :"They would not leave over it. Their trust in you would start at "+look.start+" and head for "+look.settle+". "+(look.settle<COAL_GOOD?"Below "+COAL_GOOD+" they stop voting with you, and below "+COAL_WALK+" they leave.":"They vote with you at "+COAL_GOOD+" or above and leave below "+COAL_WALK+"."))+'</div>';
     const terms=S.agree
       ? '<ul>'+menuV.filter(d=>ids.indexOf(d.id)>=0).map(item).join("")+'</ul>'
         +(menuV.some(d=>ids.indexOf(d.id)<0)?det("more_"+p.id,'Other terms ('+menuV.filter(d=>ids.indexOf(d.id)<0).length+')','<ul>'+menuV.filter(d=>ids.indexOf(d.id)<0).map(item).join("")+'</ul>',"coal-more"):'')
       : '<ul>'+menuV.map(item).join("")+'</ul>';
     rows+='<div class="coal-p on'+(S.agree?' agreed':' short')+(GAME._coalJustAgreed===p.id?' just-agreed':'')+'">'+head+meter
       +'<div class="coal-ask'+(S.agree?' ok':'')+'">'+ask+(sug.length&&!S.agree?' <button class="coal-sugbtn" data-coalsug="'+p.id+'">Add the suggested terms</button>':'')+'</div>'
-      +'<div class="coal-price">Their terms'+terms+'</div></div>';
+      +brk+'<div class="coal-price">Their terms'+terms+'</div></div>';
   }
   const keep=[modal.scrollTop, card.scrollTop];
   card.innerHTML='<div class="sectionhdr">'+ico('handshake')+' Forming a Government</div>'
@@ -22874,9 +22880,9 @@ function drawCoalition(next){
       ? ''
       : '<div class="fnote" style="margin-top:6px;color:var(--clay)">You can refuse to deal. A minority governor keeps the veto and the executive order and passes almost nothing else.</div>'))
     +'<div class="fnote" style="margin:12px 0 2px">Invite a party, then build its offer. A party signs once its support reaches 0 with its must-have included.</div>'
-    +det("how",'How a deal works','<div class="fnote">Each promise adds support. A term marked in red is broken today: sign it and it counts against you until you put it right. '
+    +det("how",'How a deal works','<div class="fnote">Each promise adds support. A term marked in red is not true today. You can still sign it, and it holds their trust in you down until you put it right. '
     +'Every promise except a payment up front is a standing condition, checked each quarter for the rest of the term. Keep them and partners whip their benches and pay you capital. '
-    +'Break them and the partnership sours until they leave, with no second negotiation before the next election. A pledged law has a deadline, and missing it counts double. '
+    +'Their trust in you moves up to 11 points a quarter toward what your record with them justifies: they vote with you at '+COAL_GOOD+' or above, and leave below '+COAL_WALK+'. One broken promise among several lowers it without ending the deal. Break most of them and they go, with no second negotiation before the next election. A pledged law has a deadline, and missing it counts double. '
     +'Promises cannot contradict each other: promise one party a tax rise and you cannot promise another no new taxes, and the same goes for tax cuts and new programs. The first promise holds.'
     +(GAME._coalPlatform?' A pledge to run on goes onto the platform you set next and stays on it all term.':'')+'</div>',"coal-how")
     +rows
@@ -29274,11 +29280,12 @@ const PR_DEMANDS={
     coalPostDemand("centre"),
     {id:"balance", label:"Balance the budget and keep it balanced",
      why:"We were elected by people who think both of you are unserious about money.",
-     snap:()=>0,
+     snap:()=>0, now:()=>"structural debt is "+fmtB(GAME.structuralDebt||0,1)+", and has to be under "+fmtB(2,1),
      met:()=>(GAME.structuralDebt||0)<2.0},
     {id:"overhead", label:"Administrative overhead under 70",
      why:"A government that cannot process a form is not entitled to a bigger one.",
      snap:()=>0,
+     now:()=>"it is "+Math.round(INDICATORS.adminOverhead.value),
      met:()=>INDICATORS.adminOverhead.value<70},
     {id:"biz", label:"Do not wreck the business climate",
      why:"Whatever you two are arguing about, somebody has to employ people.",
@@ -29305,10 +29312,12 @@ const PR_DEMANDS={
     {id:"cutTax", label:"The tax burden comes down, not sideways",
      why:"We did not join a government to hold the line. Hold it and we leave.",
      snap:()=>METRICS.taxBurden.value,
+     now:()=>"it has to fall from "+METRICS.taxBurden.value.toFixed(1)+" to "+(METRICS.taxBurden.value-1.5).toFixed(1),
      met:v=>METRICS.taxBurden.value<=v-1.5},
     {id:"overhead", label:"Administrative overhead under 68",
      why:"Every point of it is a person paid to stand between Oregonians and their own money.",
      snap:()=>0,
+     now:()=>"it is "+Math.round(INDICATORS.adminOverhead.value),
      met:()=>INDICATORS.adminOverhead.value<68},
     {id:"noNew", label:"Not one new program",
      why:"Not a small one. Not a pilot. Not this term.",
@@ -29774,6 +29783,19 @@ function coalitionTarget(pid,rows){
   const kept=rows.filter(r=>r.ok).reduce((a,r)=>a+(r.d.weight||1),0), tot=Math.max(1,rows.reduce((a,r)=>a+(r.d.weight||1),0));
   return clamp(8+84*(kept/tot)+(partyTrust(pid)-50)*0.5, 4, 96);
 }
+/* The same for an offer not yet signed: each term as it would stand on the
+   first day (an appointment, a gavel, a pledge or a law with a deadline is
+   kept until you break it), where their trust would start and settle, and the
+   quarters until they stop voting with you or leave if nothing changes. */
+function coalTermToday(d){ if(d.kind!=="standing")return true; try{ return !!d.met(d.snap()); }catch(e){ return true; } }
+function coalOfferOutlook(pid,ids,support){
+  const rows=coalMenu(pid).filter(d=>ids.indexOf(d.id)>=0&&d.kind!=="upfront").map(d=>({d, ok:coalTermToday(d)}));
+  const start=coalitionStartMood(pid,support), settle=coalitionTarget(pid,rows); let m=start, walk=null, quiet=null;
+  for(let q=1;q<=12;q++){ m=clamp(m+clamp(settle-m,-11,11),0,100); if(quiet==null&&m<COAL_GOOD)quiet=q; if(m<COAL_WALK){ walk=q; break; } }
+  return {rows, broken:rows.filter(r=>!r.ok).length, start:Math.round(start), settle:Math.round(settle), walk, quiet};
+}
+/* how far one broken term holds their trust down, in this offer */
+function coalTermWeight(pid,ids,d){ const w=coalMenu(pid).filter(x=>x.kind!=="upfront"&&(x.id===d.id||ids.indexOf(x.id)>=0)).reduce((a,x)=>a+(x.weight||1),0); return Math.round(84*(d.weight||1)/Math.max(1,w)); }
 /* If nothing changes: the trust a quarter at a time, with every pledged law
    still unpassed breaking on its deadline. Returns the quarters until they
    walk (null if they would not within three years) and where trust settles. */
@@ -32901,7 +32923,7 @@ function prPartyFull(pid){ return "the "+prParty(pid).name+" Party"; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.30";
+const GAME_VERSION="16.31";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -33046,6 +33068,7 @@ const VERSION_HISTORY=[
   ["16.28","January 1, 2027","Severe Recession's recession now lasts about three years and ends six months to a year before you face re-election, and a recovery follows it. The scenario has an ending of its own: your verdict as the headline, unemployment and the budget charted over all eight years, and what the special sessions cost, with the vote for your successor below. Your Record has the charts too. Elections now show the year they are held, 2026, 2028, 2030 and 2032, instead of the year after."],
   ["16.29","January 1, 2027","After the Big One: the quarterly report follows the four marks of bringing Oregon back, and says when one is reached, slipping or lost. The rebuild chart no longer ends in a flat stretch that looked like a stalled quarter, and a second term is no longer told its next ballot is your re-election."],
   ["16.30","January 1, 2027","After the Big One: a crisis that starts once the quake has hit now has a name, a cause and a story from the disaster, and is listed on the rebuild's board. Major aftershocks are gone, and the three choices about building codes move Infrastructure Strain further instead. The quarterly report no longer warns of crises that cannot start yet. Severe Recession is closed while it is being worked on, though a saved game in it still opens, and both it and After the Big One are stamped as works in progress."],
+  ["16.31","January 1, 2027","Coalition talks say what a promise that is not true today would do: where that party's trust in you would start and settle, and whether they would leave over it. \"See their members\" on a party's profile now works during the talks."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -33108,7 +33131,7 @@ function prLineLawsTip(pid,i){
 /* The record, newest first, for a panel. */
 function partyLogHTML(pid,n,partner){
   const L=((GAME.partyLog||{})[pid]||[]).filter(e=>GAME.turn-e.t<=8).slice(-(n||6)).reverse();
-  if(!L.length)return `<div class="plog-none">Nothing in the last two years has moved them much either way.</div>`;
+  if(!L.length)return `<div class="plog-none">${GAME.turn===0?"Nothing yet: you have only just won.":"Nothing in the last two years has moved them much either way."}</div>`;
   return `<div class="plog">`+L.map(e=>{ const up=e.d>0;
     const what=e.kind==="law"?"their voters' view of you ":e.kind==="term"?"pulls trust ":"trust ";
     return `<div class="plog-r"><span class="plog-t">${caucusQ(e.t)}</span><span class="plog-x">${e.txt}</span><b class="${up?"up":"dn"}">${what}${up?"+":"−"}${Math.abs(e.d).toFixed(1)}</b></div>`; }).join("")+`</div>`;
@@ -33167,7 +33190,26 @@ function openPartyProfile(pid){
   card.querySelectorAll("[data-pfclose]").forEach(b=>b.onclick=close);
   modal.onclick=ev=>{ if(ev.target===modal)close(); };
   const mb=card.querySelector("[data-pfmembers]");
-  if(mb)mb.onclick=()=>{ close(); const gov=pid===mine||partners.indexOf(pid)>=0; window._prTab=gov?"gov":"opp"; window._prParty=pid; window._prSel=null; window._prRosterScroll=true; currentView="caucus"; detailKey=null; render(); };
+  // over another screen (the coalition talks, a briefing) the page behind is covered, so the members are listed here
+  if(mb)mb.onclick=()=>{ if([...document.querySelectorAll(".modal:not(.hidden)")].some(x=>x!==modal)){ partyMembersPopup(pid); return; }
+    close(); const gov=pid===mine||partners.indexOf(pid)>=0; window._prTab=gov?"gov":"opp"; window._prParty=pid; window._prSel=null; window._prRosterScroll=true; currentView="caucus"; detailKey=null; render(); };
+}
+/* A party's members, in its profile's popup. */
+function partyMembersPopup(pid){
+  const modal=document.getElementById("partyModal"), card=document.getElementById("partyCard"), P=GAME.pr, p=prParty(pid), mine=pid===prMyParty();
+  const list=(P.lists[pid]||[]).map(id=>P.m[id]).filter(m=>m&&m.seat);
+  card.innerHTML=`<button class="apx" data-pfclose aria-label="Close">×</button>
+    <div class="prop-kicker">${ico('columns')} ${p.name}</div>
+    <h2 class="prop-who"><span class="coal-sw" style="background:${p.col};width:16px;height:16px"></span> ${list.length===1?"Their one member":"Their "+list.length+" members"}</h2>
+    <div class="dilemma-text">In the order they stand on the party's list. The number is their loyalty to ${mine?"you":"their own leadership"}, out of 100, and the views are the ones that break with the party's line.</div>
+    <div class="croster pf-roster">${list.map((m,i)=>{ const br=prBreaks(m);
+      return `<div class="crow"><span class="cr-code">#${i+1}</span><span class="cr-who"><b>${m.n}</b><i>${!mine&&i===0?'<b class="cr-fac">Party leader</b> · ':""}${prFlank(m.wing||0)}${m.f?" · "+prFacName(m.f):""}</i></span>
+        <span class="cr-views">${br.length?br.slice(0,2).map(x=>`<span class="cchip">${caucusViewLabel(x,m.v[x].pos)}</span>`).join(""):'<span class="cm-line">Party line</span>'}</span>
+        <span class="cr-loy" style="color:${caucusColor({p:mine?"mine":"opp",L:m.L})}">${Math.round(m.L)}</span></div>`; }).join("")}</div>
+    <div class="apanel-act"><button class="fcard-btn" data-pfback>‹ Back to the party</button><button class="fcard-btn" data-pfclose>Close</button></div>`;
+  card.scrollTop=0; modal.scrollTop=0;
+  card.querySelectorAll("[data-pfclose]").forEach(b=>b.onclick=()=>modal.classList.add("hidden"));
+  card.querySelector("[data-pfback]").onclick=()=>openPartyProfile(pid);
 }
 document.addEventListener("click",ev=>{ const t=ev.target.closest&&ev.target.closest("[data-pprof]"); if(!t||!prOn())return; ev.stopPropagation(); ev.preventDefault(); openPartyProfile(t.dataset.pprof); },true);
 function prMemberAt(seat){ const P=GAME.pr; if(!P||!P.seatOf)return null; const id=P.seatOf[seat]; return id?P.m[id]:null; }
