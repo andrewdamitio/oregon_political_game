@@ -61,9 +61,9 @@ setTimeout(function(){ var acc=JSON.parse(localStorage.getItem("__slotAcc")||"{\
     localStorage.setItem("__slotStage","2"); keep(); location.reload(); return;
   }
   if(stage==="2"){
-    // both full: the most recent first, saying Continue, the other Resume
+    // both full: the most recent first, and both say Continue
     var cs2=saves().querySelectorAll("[data-rslot]");
-    ok(cs2.length===2&&cs2[0].dataset.rslot==="2"&&/Continue/.test(cs2[0].textContent)&&/Resume/.test(cs2[1].textContent),"the title screen does not put the most recent save first with Continue");
+    ok(cs2.length===2&&cs2[0].dataset.rslot==="2"&&/Continue/.test(cs2[0].textContent)&&/Continue/.test(cs2[1].textContent),"the title screen does not put the most recent save first with Continue");
     // New Game goes into the save left longest, says so, and can take the other
     box("new").click();
     ok(!shown()&&GAME.saveSlot===1&&/replaces the game in Save 1/.test(slotNote()),"New Game with both full does not say it replaces Save 1: "+slotNote());

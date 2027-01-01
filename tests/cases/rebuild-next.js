@@ -1,0 +1,85 @@
+// After the Big One, what comes next: each region opens for a plan once it is
+// nearly rebuilt, one of two plans runs at a pace with a price, what it does
+// grows with it and holds once finished, each brings one question, people
+// move with the two that move them, and the board, map, marks and record all
+// say where the plans stand.
+window.addEventListener("error",function(e){ window.__terr=(window.__terr||[]).concat(e.message+" @"+e.lineno); });
+setTimeout(function(){ var out=[], bad=0, n=0;
+ var ok=function(x,why){ n++; if(!x){ bad++; out.push("BAD "+why); } };
+ var $=function(s){ return document.querySelector(s); };
+ var near=function(a,b,e){ return Math.abs(a-b)<(e||0.011); };
+ var badText=/NaN|undefined|Infinity|  \S/;
+ var shut=function(){ document.querySelectorAll(".modal").forEach(function(m){ if(m.id!=="titleModal")m.classList.add("hidden"); }); };
+ var quiet=function(){ GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null; GAME.pendingDilemma=null; shut(); };
+ var grudge=function(t,l){ var g=GAME.grudges.find(function(x){ return x.target===t&&x.label===l; }); return g?g.value:0; };
+ try{
+  shut(); localStorage.setItem("sc_scenario","bigOne"); bootWorld("liberal"); GAME.tutorial=null; quiet(); document.documentElement.classList.remove("resume-first");
+  GAME.turn=0; rollEvents(); if(!GAME.rebuild){ GAME.quakeTurn=0; startSituation("cascadiaQuake"); } quiet(); var R=GAME.rebuild; ok(!!R,"no rebuild to test");
+  GAME.turn=6; var rs=Object.keys(RB_NEXT), setAll=function(v){ R.homes=R.bridges=R.hospitals=v; R.reg=null; };
+  ok(rs.join()==="metro,valley,coast,east"&&rs.every(function(r){ return Object.keys(RB_NEXT[r].plans).length===2; }),"each region does not have two plans");
+  // nothing opens early, and nothing can be started
+  setAll(50); R.emergEnd=null; ok(!rbNextOpens(R).length&&!rbNextStart("metro","jobs")&&!R.next&&rbNextCost()===0&&rbNextBackX(R)===1,"a plan can start in a half-rebuilt region");
+  RB_VIEW.lens="next"; ok(rbLens()==="rebuilt"&&rbLensBtnsHTML().indexOf("What comes next")<0,"the plans' map shading shows before there is a plan to choose"); RB_VIEW.lens=null;
+  ok(!/What comes next/.test(rbNextWaitHTML(R))&&rbNextHTML("metro",R).indexOf("data-rbnext")<0,"a plan is offered too early");
+  // the east opens with the end of the emergency, the others at 90
+  R.emergEnd=6; ok(rbNextOpens(R).join()==="east","the east does not open when the emergency ends: "+rbNextOpens(R)); setAll(RB_NEXT_AT); ok(rbNextOpens(R).length===4,"a region at 90% does not open");
+  quiet(); rbNextTick(); ok(Object.keys(R.nextOpen).length===4&&JSON.stringify([GAME.lastDilemmaResult,GAME.splashNext,GAME.splashLater]).indexOf("What Comes Next")>0,"the plans open without a word");
+  quiet(); rbNextTick(); ok(!GAME.lastDilemmaResult&&!GAME.splashNext,"the plans are announced twice");
+  setAll(100); R.done=6; R.left=60000; R.leftCoast=15000; R.perm=11000; R.eastStay=3000; R.lost=[RB_LOST_TOWNS[0][1],RB_LOST_TOWNS[1][1]]; R.towns=null;
+  ok(rbLens()==="next"&&/are ready for a plan/.test(rbNextWaitHTML(R)),"a finished board does not ask for plans");
+  // every plan: priced, described, and finished when it says
+  rs.forEach(function(r){ Object.keys(RB_NEXT[r].plans).forEach(function(k){
+    R.next=null; var P=RB_NEXT[r].plans[k]; ok(P.marks.length&&P.say&&P.title&&P.desc.length>120&&!badText.test(P.desc),k+" is half written");
+    ok(rbNextStart(r,k)&&rbNextPlan(r)===k&&rbNextOn(r)===k,k+" does not start"); var h=rbNextHTML(r,R); ok(h.indexOf('data-rbnext="'+r+":"+k+'" aria-pressed="true"')>0&&!badText.test(h.replace(/<[^>]*>/g,"|")),k+" reads badly: "+h.replace(/<[^>]*>/g,"|").match(badText));
+    [1,2,3].forEach(function(p){ rbNextPaceSet(r,p); ok(near(rbNextCost(),RB_NEXT_PACE[p].cost*RB_NEXT[r].cost)&&near((spendingByArea().rebuild||0)-rbSpend(),rbNextCost(),0.05),k+" is not on the budget at pace "+p+": "+(spendingByArea().rebuild||0)); });
+    rbNextPaceSet(r,0); ok(rbNextCost()===0&&rbNextBy(r,k,0)===null,k+" costs money while it waits"); rbNextPaceSet(r,2);
+    for(var m in P.m)ok(METRICS[m],k+" moves no such statistic: "+m); for(m in P.i)ok(INDICATORS[m],k+" moves no such gauge: "+m); for(m in P.v)ok(SIMULANTS[m],k+" moves no such voters: "+m);
+  }); });
+  var tot=[1,2,3].map(function(p){ return 100/RB_NEXT_PACE[p].rate*RB_NEXT_PACE[p].cost/4; }); ok(tot[0]<tot[1]&&tot[1]<tot[2],"a faster pace is cheaper in all: "+tot);
+  // the quarter it says is the quarter it finishes, and what it does holds
+  GAME.turn=16; R.next=null; GAME.grudges=[]; rbNextStart("metro","homes"); rbNextPaceSet("metro",3); var by=rbNextBy("metro","homes",3), md=GAME.mandateShock||0, guard=0;
+  ok(!GAME.grudges.length,"choosing a plan moves voters before any work is done"); rbNextStart("metro","jobs"); rbNextStart("metro","homes"); ok(!GAME.grudges.length&&rbNextCost()>0,"changing your mind in the same quarter does something");
+  rbNextTick(); ok(grudge("v_renters","Build more homes than it lost")===3&&near(grudge("m_homelessness","Build more homes than it lost"),-0.5),"the first quarter's work does not land: "+grudge("m_homelessness","Build more homes than it lost"));
+  GAME.turn++; while(rbNextOn("metro")&&guard++<40){ rbNextTick(); if(rbNextOn("metro"))GAME.turn++; }
+  ok(GAME.turn===by&&R.next.metro.done.homes===by,"the plan finishes in "+GAME.turn+", not "+by); ok(near((GAME.mandateShock||0)-md,RB_NEXT_MANDATE),"a finished plan does not pay: "+((GAME.mandateShock||0)-md));
+  quiet(); GAME.turn++; rbNextTick(); ok(near(grudge("m_homelessness","Build more homes than it lost"),-5)&&near(grudge("i_housingAffordability","Build more homes than it lost"),1.5)&&rbNextCost()===0&&near((GAME.mandateShock||0)-md,RB_NEXT_MANDATE),"a finished plan fades, costs, or pays twice");
+  ok(near(rbNextBackX(R),1.25)&&/Finished/.test(rbNextHTML("metro",R)),"a finished plan does not bring people home");
+  // the other plan can follow it, free; a plan dropped midway costs, and keeps what is built
+  GAME.capital=20; ok(rbNextStart("metro","jobs")&&GAME.capital===20,"following a finished plan costs capital"); rbNextTick(); ok(rbNextPts("metro","homes")===100&&rbNextPts("metro","jobs")===10,"the second plan undoes the first"); ok(!rbNextStart("metro","homes"),"a finished plan can be started again");
+  rbNextStart("valley","care"); rbNextTick(); ok(rbNextStart("valley","makers")&&GAME.capital===20-RB_NEXT_SWITCH&&rbNextPts("valley","care")===7&&rbNextPts("valley","makers")===0,"changing course midway is priced or kept wrong");
+  rbNextTick(); GAME.capital=1; ok(!rbNextStart("valley","care")&&/disabled/.test(rbNextHTML("valley",R)),"a plan can be changed with no capital");
+  GAME.capital=40;
+  // people move: the coast's come back and its towns reopen, the east's go west
+  quiet(); R.next=null; R.perm=10000; R.left=60000; R.retreat="rebuild"; ok(near(rbNextRate("coast","home",2),7*RB_NEXT_HEAD)&&near(rbNextRate("coast","uphill",2),7),"the coast's old decision gives no head start"); R.retreat=null;
+  rbNextStart("coast","home"); rbNextPaceSet("coast",3); var px=rbPermX(R); for(var q=0;q<10;q++){ rbNextTick(); quiet(); }
+  ok(R.perm===5000&&R.left===55000&&!R.lost.length&&R.towns.length===2,"bringing the towns back brings back the wrong number: "+[R.perm,R.left,R.lost,R.towns]); ok(near(rbPermX(R),px*(1-RB_NEXT_STAY)),"as many settle away for good after it");
+  R.perm=40000; rbLostTowns(); ok(R.lost.indexOf(RB_LOST_TOWNS[0][1])<0&&R.lost.indexOf(RB_LOST_TOWNS[1][1])<0,"a town that came back empties again"); quiet(); R.perm=5000;
+  R.eastStay=3000; rbNextStart("east","west"); rbNextPaceSet("east",1); for(q=0;q<25;q++){ rbNextTick(); quiet(); } ok(R.eastStay===900&&rbNextPts("east","west")===100,"the newcomers do not go home: "+R.eastStay);
+  // the questions: one a region, while its plan is under way, each priced and written
+  GAME.dilemmaDone={}; ok(RB_NEXT_CARDS.length===8&&RB_NEXT_CARDS.every(function(C){ return RB_NEXT[C.r].plans[C.k]&&DILEMMAS[C.id]&&DILEMMAS[C.id].once&&DILEMMAS[C.id].influence()<0&&C.o.length===3; }),"the plans' questions are not all there");
+  RB_NEXT_CARDS.forEach(function(C){ var g=RB_CARDS.find(function(c){ return c[0]===C.id; }); GAME.dilemmaDone={}; R.next={}; R.next[C.r]={plan:C.k,pace:2,pts:{},was:{}}; R.next[C.r].pts[C.k]=RB_NEXT_MID-5; ok(g&&g[3]&&!g[2](),C.id+" comes too early"); R.next[C.r].pts[C.k]=RB_NEXT_MID; ok(g[2](),C.id+" never comes");
+    GAME.dilemmaDone[RB_NEXT_CARDS.find(function(x){ return x.r===C.r&&x.id!==C.id; }).id]=3; ok(!g[2](),"a region asks twice"); ok(C.text.length>120&&!badText.test(C.text.replace(/\n\n/g," ")),C.id+" reads badly");
+    C.o.forEach(function(o,i){ var D=DILEMMAS[C.id].options[i], tx=D.text(); R.next={}; R.next[C.r]={plan:C.k,pace:2,pts:{},was:{}}; R.next[C.r].pts[C.k]=50; GAME.capital=40; GAME.structuralDebt=1; GAME.grudges=[]; D.apply();
+      ok(tx.length>70&&!badText.test(tx)&&!/\.\./.test(tx),C.id+" "+i+" reads badly: "+tx); for(var v in o.v)ok(SIMULANTS[v]&&grudge("v_"+v,C.title)===o.v[v],C.id+" "+i+" does not move "+v);
+      ok(GAME.capital===40-(o.cap||0)&&near(GAME.structuralDebt,1+(o.debt||0))&&rbNextPts(C.r,C.k)===50+(o.pts||0)&&near(rbNextX(C.r,C.k),o.x||1),C.id+" "+i+" does not do what it says"); quiet(); }); });
+  GAME.dilemmaDone={}; R.next={metro:{plan:"jobs",pace:2,pts:{jobs:40},was:{jobs:0}}}; GAME.turn=20; GAME.pendingDilemma=null; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbNxMetroJobs","the question waits behind the schedule: "+GAME.pendingDilemma); quiet(); GAME.dilemmaDone={};
+  // a card that finishes a plan finishes it properly
+  R.next={metro:{plan:"jobs",pace:2,pts:{jobs:90},was:{jobs:0}}}; DILEMMAS.rbNxMetroJobs.options[0].apply(); ok(rbNextPts("metro","jobs")===100&&R.next.metro.done.jobs===20,"a card that finishes a plan does not finish it"); quiet();
+  // the board: the section on each card, the state's list, the marks, the map and clicks
+  R.next=null; R.emergEnd=8; RB_VIEW.reg="all"; RB_VIEW.sec=null; RB_VIEW.lens=null; currentView="board"; detailKey=null; render();
+  ok(document.querySelectorAll("[data-rbnext]").length===8&&!!$('#rbp_next')&&document.querySelectorAll('#rbp_next [data-rbreg]').length===4,"the board does not offer eight plans: "+document.querySelectorAll("[data-rbnext]").length);
+  ok(/Would help/.test(rbBackRowsHTML(R,true))&&!/Would help/.test(rbBackRowsHTML(R)),"the marks do not name the plans that help"); $('#rbMap path[data-rbreg="metro"]').dispatchEvent(new MouseEvent("click",{bubbles:true})); $('[data-rbnext="metro:homes"]').click();
+  ok(rbNextPlan("metro")==="homes"&&!$('[data-rbpanel="metro"]').hidden&&$('[data-rbnext="metro:homes"]').getAttribute("aria-pressed")==="true","a click does not choose a plan"); $('[data-rbnextp="metro:3"]').click(); ok(R.next.metro.pace===3&&$('[data-rbnextp="metro:3"]').classList.contains("on"),"a click does not set the pace");
+  ok(/plans for what comes next cost \$0\.65B a year/.test($("#rbBoard").textContent)&&/Working on it/.test(rbBackRowsHTML(R,true)),"the board does not say what the plans cost");
+  var f0=$('#rbMap path[data-rbreg="metro"]').getAttribute("fill"); R.next.metro.pts={homes:80}; render(); ok($('#rbMap path[data-rbreg="metro"]').getAttribute("fill")!==f0&&document.querySelectorAll("#rbMap .rb-pin").length===0,"the map does not follow the plans");
+  // the record, the verdict and the save
+  R.next.metro.pts={homes:100}; R.next.metro.done={homes:18}; R.next.valley={plan:"care",pace:2,pts:{care:42},was:{care:0}}; var rec=rbRecordHTML("end"); ok(/Build more homes than it lost, finished/.test(rec)&&/everyone, 42% built/.test(rec)&&!/NaN|undefined/.test(rec),"the record leaves the plans out: "+rec.replace(/<[^>]*>/g,"|").slice(-400));
+  ok(/One region's plan for what comes next was finished/.test(rbVerdict()),"the verdict leaves the plans out: "+rbVerdict()); GAME.saveSlot=1; saveGame(); var sv=saveSlotRead(1); ok(sv&&sv.game.rebuild.next.valley.pts.care===42,"a save does not keep the plans");
+  // a regular game's quake has them too, with no end date, and a game without one has nothing
+  GAME.scenario=null; ok(rbNextEnd()===null&&!badText.test(rbNextHTML("valley",R).replace(/<[^>]*>/g,"|")),"a regular game's plans read badly");
+  localStorage.setItem("sc_scenario",""); bootWorld("liberal"); ok(rbNextCost()===0&&!rbNextOpens().length&&rbNextStart("metro","jobs")===false,"a game with no quake has plans"); localStorage.removeItem("sc_scenario");
+ }catch(e){ out.push("ERR "+e.message+" "+(e.stack||"").split("\n")[1]); bad++; }
+ out.push("rebuild-next checks: "+n+", problems: "+bad);
+ out.push("errors: "+JSON.stringify(window.__terr||[]));
+ var t=document.createElement("textarea"); t.id="__dom"; t.textContent=out.join("\n"); document.body.appendChild(t);
+},3000);
