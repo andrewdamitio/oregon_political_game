@@ -289,6 +289,26 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   rbPg(); $('.rbpage [data-detail="rbs_universities"]').click(); var cr=$('#main [data-detail="np_campusRecovery"]');
   ok(cr&&/Campus Recovery Fund/.test(cr.textContent)&&$('#main [data-detail="np_cascadiaAuthority"]'),"a law on offer is not among the ways to reopen a service");
   cr.click(); ok(currentView==="policies"&&GAME.polSearch==="Campus Recovery Fund"&&/Campus Recovery Fund/.test($("#main").textContent),"a law on offer does not open on New Policies"); GAME.polSearch="";
+  // rows that link look like it, the quake's own laws are shaded, and regular ones are not
+  openDetail("rbs_courts"); var rw=function(k){ return $('#main .rbs-go[data-detail="'+k+'"]'); };
+  ok(rw("np_cascadiaAuthority")&&rw("np_cascadiaAuthority").classList.contains("scen")&&rw("np_mobileServices").classList.contains("scen")&&rw("np_infraBank")&&!rw("np_infraBank").classList.contains("scen")&&getComputedStyle(rw("np_infraBank").querySelector(".rbs-n")).textDecorationLine==="underline"&&/Shaded laws exist only after the Cascadia quake/.test($("#main").textContent),"the ways to reopen a service do not read as links, or the quake's laws are not shaded");
+  GAME.polScen="bigOne"; rw("np_infraBank").click(); ok(currentView==="policies"&&!GAME.polScen&&/Infrastructure Capital Program/.test($("#main .catcard").textContent),"a regular law opened from a service is hidden by the filter");
+  // New Policies can list only the quake's laws
+  GAME.polSearch=""; render(); var nq=Object.keys(CATALOG).filter(function(id){ return CATALOG[id].scen==="bigOne"; }).length;
+  ok($('[data-polscen=""]').getAttribute("aria-pressed")==="true"&&!document.querySelector("#main .catcard.scen"),"New Policies does not open on every law"); $('[data-polscen="bigOne"]').click();
+  ok(nq>5&&document.querySelectorAll("#main .catcard").length===nq&&document.querySelectorAll("#main .catcard.scen").length===nq&&$('[data-polscen="bigOne"]').getAttribute("aria-pressed")==="true","the filter does not list the quake's laws alone: "+nq+" "+document.querySelectorAll("#main .catcard").length);
+  GAME.polSearch="bridges"; render(); ok(document.querySelectorAll("#main .catcard").length>0&&document.querySelectorAll("#main .catcard:not(.scen)").length===0,"a search leaves the filter"); GAME.polSearch="";
+  render(); $('[data-polscen=""]').click(); ok(!GAME.polScen&&document.querySelectorAll("#main .polsec").length>3,"the filter does not come off");
+  // the rally's page says what it is worth, and for how long
+  { var ra=GAME.situationAge.quakeRally, rt=(currentView="detail",detailKey="s_quakeRally",render(),$("#main").textContent), rl=eventLength(SITUATIONS.quakeRally);
+    ok(rt.indexOf("Quarter "+(ra+1)+" of "+rl)>=0&&rt.indexOf("+"+rallyCapitalIn(0).toFixed(1)+" as this quarter ends")>=0&&/It lasts 8 quarters in all/.test(rt)&&!/persists at least|None directly|NaN|undefined/.test(rt),"the rally's page does not say what it gives: "+rt.slice(0,900));
+    ok(document.querySelectorAll("#main .rb-toll tbody tr").length===rl-ra,"the rally's table does not run to its end: "+document.querySelectorAll("#main .rb-toll tbody tr").length+" of "+(rl-ra)+" "+document.querySelectorAll("#main .rb-toll").length);
+    var next=rallyCapitalIn(0); GAME.situationAge.quakeRally++; ok(near(rallyCapital(),next),"the rally's page promises "+next+" and it pays "+rallyCapital()); GAME.situationAge.quakeRally=rl-1; ok(rallyCapitalIn(0)===0&&/Ends/.test((render(),$("#main").textContent)),"the rally's last quarter promises capital: "+rallyCapitalIn(0)+" "+$("#main").textContent.slice(0,200)); GAME.situationAge.quakeRally=ra; }
+  // the quake's laws in the Issue Web and the Focus Chart
+  { var had=!!POLICIES.cascadiaAuthority; if(!had){ POLICIES.cascadiaAuthority=JSON.parse(JSON.stringify(CATALOG.cascadiaAuthority)); POLICIES.cascadiaAuthority.enacted=true; }
+    currentView="board"; detailKey=null; render(); var nd=$('#boardSvg [data-node="p_cascadiaAuthority"] .bn-ring'), od=$('#boardSvg [data-node="p_stateSchoolFund"] .bn-ring');
+    ok(nd&&nd.getAttribute("fill")==="var(--fill-scen)"&&od.getAttribute("fill")==="var(--paper-2)","the quake's laws are not purple in the Issue Web");
+    window._fw.id="p_cascadiaAuthority"; fwRender(); ok($("#fwCenter").classList.contains("scen"),"the quake's laws are not purple in the Focus Chart"); window._fw.id=null; if(!had)delete POLICIES.cascadiaAuthority; }
   currentView="board"; detailKey=null; render();
   // the recovery beyond the tracks
   ok(rbSeasonX(0)===0.85&&rbSeasonX(1)===1.15&&rbSeasonX(2)===1.15&&rbSeasonX(3)===0.85&&rbRainy(3)&&!rbRainy(2),"the seasons are wrong");

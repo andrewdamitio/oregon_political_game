@@ -275,7 +275,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var fb=budgetBalance().balance; SR.forEach(function(i){ _applyEnact(i); POLICIES[i].eff=1; });
   ok(near(policyNetCost(POLICIES.stateFurloughs),-0.35,0.001)&&near(policyNetCost(POLICIES.uiExtension),0.5,0.001)&&sectionFor("evictionMoratorium")==="welfare"&&sectionFor("stateFurloughs")==="pubservices","the recession laws cost the wrong amounts or sit in the wrong sections");
   go("board"); var wn=document.querySelector('.boardnode[data-node="p_workShare"] .bn-ring'), rn=document.querySelector('.boardnode[data-node="p_incomeTax"] .bn-ring')||document.querySelector('.boardnode.policy:not([data-node="p_workShare"]) .bn-ring');
-  ok(wn&&/tint-scen/.test(wn.getAttribute("fill"))&&/--scen/.test(wn.getAttribute("stroke"))&&rn&&!/scen/.test(rn.getAttribute("fill")+rn.getAttribute("stroke"))&&/A law only in Severe Recession/.test(document.querySelector(".boardlegend").textContent),"a scenario law is not shaded on the map");
+  ok(wn&&/fill-scen/.test(wn.getAttribute("fill"))&&/--scen/.test(wn.getAttribute("stroke"))&&rn&&!/scen/.test(rn.getAttribute("fill")+rn.getAttribute("stroke"))&&/A law only in Severe Recession/.test(document.querySelector(".boardlegend").textContent),"a scenario law is not shaded on the map");
   endSituation("recession");
   ok(!POLICIES.evictionMoratorium&&!POLICIES.uiExtension&&!CATALOG.evictionMoratorium&&POLICIES.workShare&&POLICIES.stateFurloughs&&GAME.log.some(function(l){ return /Eviction Moratorium expires now that the recession is over/.test(l); }),"the temporary laws do not expire with the recession");
   startSituation("recession"); ok(CATALOG.evictionMoratorium&&CATALOG.uiExtension,"a new recession does not offer the temporary laws again");
