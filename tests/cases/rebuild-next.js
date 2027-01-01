@@ -102,6 +102,21 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(/One region's plan for what comes next was finished/.test(rbVerdict()),"the verdict leaves the plans out: "+rbVerdict()); GAME.saveSlot=1; saveGame(); var sv=saveSlotRead(1); ok(sv&&sv.game.rebuild.next.valley.pts.care===42,"a save does not keep the plans");
   // a regular game's quake has them too, with no end date, and a game without one has nothing
   GAME.scenario=null; ok(rbNextEnd()===null&&!badText.test(rbNextHTML("valley",R).replace(/<[^>]*>/g,"|")),"a regular game's plans read badly");
+  { var ks=[R.left,R.done,R.emergEnd]; R.done=20; R.emergEnd=null; R.left=20000; ok(rbVerdictText().good,"a good rebuild is not praised"); R.left=250000; ok(!rbVerdictText().good&&/too late/.test(rbVerdictText().head),"a rebuild that lost a quarter of a million people is praised"); R.left=ks[0]; R.done=ks[1]; R.emergEnd=ks[2]; }
+  // ---- the rebuild played back, and After the Big One's last screen
+  GAME.scenario="bigOne"; var fr=function(t,v,l,s){ return {t:t,r:[v,v,v],v:v,d:1000*(100-v),a:500,s:s||0,l:l||[]}; };
+  R.film=[fr(0,0),fr(2,20,["Waldport"],1),fr(9,60,["Waldport"],1),fr(18,100,[],1)]; R.hist=[{t:0,h:0,b:0,p:0},{t:5,h:10,b:10,p:10}];
+  ok(rbFilm(R).length===4&&/aftershock/.test(JSON.stringify(rbFilmEvents(R.film,1,R)))&&/Waldport empties/.test(JSON.stringify(rbFilmEvents(R.film,1,R)))&&/Waldport comes back/.test(JSON.stringify(rbFilmEvents(R.film,3,R)))&&/second term begins/.test(JSON.stringify(rbFilmEvents(R.film,3,R)))&&/Finished: Build more homes/.test(JSON.stringify(rbFilmEvents(R.film,3,R))),"the playback leaves out what happened: "+JSON.stringify(rbFilmEvents(R.film,3,R)));
+  var box=document.createElement("div"); box.innerHTML=rbFilmHTML(R); document.body.appendChild(box); var el=box.querySelector("[data-rbfilm]"), p0=el.querySelector('[data-rfc="Multnomah"]').getAttribute("fill"), sl=el.querySelector("[data-rfpos]"); sl.value=1; sl.dispatchEvent(new Event("input",{bubbles:true}));
+  ok(el.querySelector('[data-rfc="Multnomah"]').getAttribute("fill")!==p0&&/20%/.test(el.querySelector("[data-rfside]").textContent)&&el.querySelector('[data-rfr="0"]').textContent==="20%","the slider does not move the map");
+  el.querySelector("[data-rfplay]").click(); ok(!!el._rf&&/Stop/.test(el.querySelector("[data-rfplay]").textContent),"the playback does not start"); el.querySelector("[data-rfplay]").click(); ok(!el._rf,"the playback does not stop"); box.remove();
+  var ff=R.film; R.film=null; ok(rbFilm(R).length===2&&rbFilm(R)[1].v===10&&!/NaN|undefined/.test(rbFilmHTML(R)),"an older save cannot be played back"); R.film=[fr(4,8),fr(6,12)]; ok(rbFilm(R).length===3,"an older save's first quarters are lost or doubled"); R.film=ff;
+  GAME.turn=19; rbFilmMark(R); rbFilmMark(R); ok(R.film.length===5&&R.film[4].t===19,"a quarter leaves two frames");
+  ok(/data-rbfilm/.test(rbRecordHTML("now"))&&!/data-rbfilm/.test(rbRecordHTML("mid"))&&!/rb-verdict/.test(rbRecordHTML("ended")),"the record has the wrong parts");
+  GAME.term=2; GAME.turn=30; document.documentElement.dataset.motion="reduce"; doTermLimitEnd(); var ec=$("#electionCard"), tx=ec.textContent, hd=ec.querySelector(".re-head");
+  ok(hd&&hd.textContent===rbVerdictText().head&&ec.querySelectorAll(".re-reg").length===4&&ec.querySelectorAll(".re-marks .rb-t").length===4&&ec.querySelectorAll("[data-rbfilm]").length===1&&hd.compareDocumentPosition(ec.querySelector(".eg-result"))&4,"the last screen does not open on Oregon");
+  ok(!/NaN|undefined/.test(tx)&&!ec.querySelector(".rb-verdict")&&/verdict is above/.test(tx),"the last screen reads badly"); shut(); GAME.gameOver=false;
+  if(window._elecKey){ document.removeEventListener("keydown",window._elecKey,true); window._elecKey=null; }
   localStorage.setItem("sc_scenario",""); bootWorld("liberal"); ok(rbNextCost()===0&&!rbNextOpens().length&&rbNextStart("metro","jobs")===false,"a game with no quake has plans"); localStorage.removeItem("sc_scenario");
  }catch(e){ out.push("ERR "+e.message+" "+(e.stack||"").split("\n")[1]); bad++; }
  out.push("rebuild-next checks: "+n+", problems: "+bad);
