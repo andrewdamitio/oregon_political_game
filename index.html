@@ -19107,8 +19107,10 @@ function rbRecordHTML(mode){
     +tile(Math.round(biz)+"%","Businesses open","",biz>=RB_MEASURES.business.goal?"ok":"")
     +tile(String(R.shocks||0),"Major aftershocks",R.code==="current"?"Rebuilt to the current code":R.code==="old"?"Rebuilt to the old codes":"","")
     +`</div>`;
-  const C=GAME.rbChoices||{}, names=rbChoiceNames(), ids=Object.keys(names).filter(id=>C[id]);
-  const ch=ids.length?`<div class="rb-ph">The choices you made</div><ul class="rb-choices">${ids.map(id=>`<li><span>${names[id]}</span><b>${C[id]}</b></li>`).join("")}</ul>`:"";
+  const C=GAME.rbChoices||{}, names=rbChoiceNames(), rows=Object.keys(names).filter(id=>C[id]).map(id=>[names[id],C[id]]);
+  for(const r in RB_REGIONS)if(rbFirst(r,R))rows.push([rbRegName(r),RB_TRACKS[rbFirst(r,R)].name+" first"]);
+  for(const r in RB_SPECIAL)if(rbSpecState(r,R)==="done")rows.push([RB_SPECIAL[r].name,"Finished "+turnLabel(R.spec[r].done)]);
+  const ch=rows.length?`<div class="rb-ph">The choices you made</div><ul class="rb-choices">${rows.map(x=>`<li><span>${x[0]}</span><b>${x[1]}</b></li>`).join("")}</ul>`:"";
   const note=R.goalT!=null&&R.met==null&&GAME.turn<=R.goalT&&mode!=="now"?`The rebuild averages ${Math.round(rbAvg())}%, and the goal is due as ${turnLabel(R.goalT)} ends.`:mode==="now"?`The rebuild averages ${Math.round(rbAvg())}%, and voters expect ${Math.round(rbExpected())}% by now.`:mode==="mid"?`Halfway through the term the rebuild averages ${Math.round(rbAvg())}%, and voters expected ${Math.round(rbExpected())}% by now.`
     :R.done!=null?`The rebuild was finished in ${turnLabel(R.done)}: every home, bridge and hospital the quake brought down is standing again.`
     :R.met!=null?`The goal was met in ${turnLabel(R.met)}.`:`The goal, every track at ${RB_GOAL}% and fewer than ${RB_DISPLACED_GOAL.toLocaleString("en-US")} displaced, was not met.`;
@@ -19722,8 +19724,8 @@ function rbRegMapHTML(R){
   const lost=(R.lost||[]).map(t=>RB_LOST_TOWNS.find(x=>x[1]===t)).filter(Boolean).map(t=>t[1]);
   const Z=RB_LENSES[L], lg=L==="left"?cmapShades("quake").legend:L==="standing"?cmapShades("approval").legend:null;
   return `<svg class="rb-regsvg" viewBox="${OR_MAP_VIEWBOX}" role="img" aria-label="${Z.name}, by region. The same figures are on the region buttons beside the map.">${a}${o}${b}${pins}</svg>
-    ${lg?`<div class="rb-regkey">${lg.map(x=>`<u style="background:${x.c}"></u><span>${x.label}</span>`).join("")}</div>`:`<div class="rb-regkey rb-ramp"><i style="background:linear-gradient(90deg,${Z.ramp.join(",")})"></i>${Z.legend.map(x=>`<span>${x}</span>`).join("")}</div>`}
-    <div class="rb-regkey2">${Z.note}${lost.length?" Coast towns that did not come back: "+lost.join(", ")+".":""}</div>`;
+    ${lg?`<div class="rb-regkey">${lg.map(x=>`<u style="background:${x.c};box-shadow:0 0 0 1px rgba(0,0,0,.45)"></u><span>${x.label}</span>`).join("")}</div>`:`<div class="rb-regkey rb-ramp"><i style="background:linear-gradient(90deg,${Z.ramp.join(",")})"></i>${Z.legend.map(x=>`<span>${x}</span>`).join("")}</div>`}
+    <div class="rb-regkey2">${Z.note}${lost.length?" Coast towns that did not come back: "+rbAnd(lost)+".":""}</div>`;
 }
 function rbRegBtnsHTML(R){ return ["all","metro","valley","coast","east"].map(r=>`<button class="rb-rb${RB_VIEW.reg===r?" on":""}" data-rbreg="${r}" aria-pressed="${RB_VIEW.reg===r}"><b>${rbRegShort(r)}</b><span>${rbLensVal(r,R)}</span></button>`).join(""); }
 function rbLensBtnsHTML(){ return Object.keys(RB_LENSES).map(k=>`<button class="rb-ln${rbLens()===k?" on":""}" data-rblens="${k}" aria-pressed="${rbLens()===k}">${RB_LENSES[k].name}</button>`).join(""); }
@@ -19738,6 +19740,12 @@ const RB_REG_ABOUT={
   valley:"The Willamette Valley, and the Umpqua and the Rogue south of it, down to Medford. I-5, Salem's offices and the universities are here. Its bridges reconnect the state, and until then your laws and agencies deliver only part of their effect.",
   coast:"The hardest to reach: the same crews get less done here, and its homes and hospitals go slower still until its own bridges are back. The longer it waits, the more of its people settle elsewhere for good."
 };
+/* and once it is rebuilt: what came back, and what did not */
+function rbRegAfter(r,R){ const gone=rbGroupAway(RB_REGIONS[r].counties), few=gone>=0.02;
+  return r==="metro"?"Rebuilt, and its businesses are open again."+(few?" Some of the workers they want have not come home.":"")
+    :r==="valley"?"Rebuilt, and I-5 is open from Portland to Medford. Salem's offices and the universities are back in their own buildings."
+    :"Rebuilt, and Highway 101 is open from Astoria to Brookings."+((R.perm||0)>=1000?" Many of the people it was rebuilt for have settled somewhere else.":""); }
+function rbAnd(a){ return a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a[a.length-1]; }
 const RB_REG_LAWS={metro:["reopenGrants","rebuildCredit"], valley:["campusRecovery","tempBridges"], coast:["coastComeback","rightToReturn"], east:["hostFund"]};
 /* what each of those laws does, in a line: its page has the rest */
 const RB_LAW_SAY={
@@ -19805,12 +19813,12 @@ function rbRegPanelHTML(r,R){
   const D=rbRegDisplaced(R), lag=rbAvg(R)-rbRegAvg(r,R), avg=rbRegAvg(r,R), p=done?null:rbProjNow(), at=p&&p.regAt?p.regAt[r]:null, gone=rbRegFig("left",r,R).replace(" gone","");
   const rows=Object.keys(RB_TRACKS).map(k=>{ const v=rbRegVal(r,k,R); return `<div class="rb-row${v>=RB_GOAL?" ok":""}" style="--tk:var(${RB_TRACKS[k].col})"><span class="rb-n">${ico(RB_TRACKS[k].icon)} ${RB_TRACKS[k].name}</span><b class="rb-v">${Math.round(v)}%</b><span class="rb-bar"><i style="width:${clamp(v,0,100)}%"></i><u style="left:${clamp(R[k],0,100)}%" title="The state's average"></u></span></div>`; }).join("");
   const say=[]; if(r==="metro"&&rbTaxLost()>0.005)say.push("Those who have left Oregon take $"+rbTaxLost().toFixed(2)+"B a year in taxes with them.");
-  if(r==="coast"&&(R.lost||[]).length)say.push(R.lost.join(", ")+(R.lost.length===1?" has":" have")+" emptied."); if(!done&&lag>=RB_LAG_AT)say.push(`<span class="rb-lag">It is ${Math.round(lag)} points behind the state, and its counties are turning on you.</span>`);
+  if(r==="coast"&&(R.lost||[]).length)say.push(rbAnd(R.lost)+(R.lost.length===1?" has":" have")+" emptied."); if(!done&&lag>=RB_LAG_AT)say.push(`<span class="rb-lag">It is ${Math.round(lag)} points behind the state, and its counties are turning on you.</span>`);
   const own=r==="metro"?tile(Math.round(rbBusiness(R))+"%","Of businesses open")
     :r==="valley"?tile(Math.round(rbLink(R))+"%","Of Oregon reconnected")
     :tile((R.perm||0).toLocaleString("en-US"),"Gone for good",(R.perm||0)>=10000?"bad":"");
   return box(rbRegHeadHTML(rbRegName(r),done?"Rebuilt":Math.round(avg)+"% rebuilt")
-    +`<div class="rb-how">${RB_REG_ABOUT[r]}</div><div class="rb-ph">How it is recovering ${done?"":"<span>The mark on each bar is the state's average</span>"}</div><div class="rb-rows">${rows}</div>
+    +`<div class="rb-how">${done?rbRegAfter(r,R):RB_REG_ABOUT[r]}</div><div class="rb-ph">${done?"Since the quake":"How it is recovering <span>The mark on each bar is the state's average</span>"}</div>${done?"":`<div class="rb-rows">${rows}</div>`}
     <div class="rb-rec">${done?"":tile(D[r].toLocaleString("en-US"),"Displaced")+tile(avg>=RB_GOAL?"Now":at!=null?turnLabel(at):"Not by "+turnLabel(rbEndTurn()),"At "+RB_GOAL+"% rebuilt",avg>=RB_GOAL?"ok":at==null?"bad":"")}${tile(gone,"Of its voters gone",parseFloat(gone)>=10?"bad":"")}${tile(stand,"Your standing there",low)}${own}</div>
     <div class="rb-svc">${RB_REG_SVC[r].map(k=>rbSvcTileHTML(k,R)).join("")}</div>
     ${say.length?`<div class="rb-how">${say.join(" ")}</div>`:""}`
@@ -19873,6 +19881,13 @@ function rbGoalLine(R){
   const p=rbProjNow(), by=rbGoalTurn(); if(!p||GAME.turn>by)return `The goal was missed.${go("See the goals")}`;
   return `<b>Goal:</b> every track at ${RB_GOAL}% and fewer than ${RB_DISPLACED_GOAL.toLocaleString("en-US")} displaced by the end of ${turnLabel(by)}. At these settings you ${p.met!=null?"meet it in "+turnLabel(p.met):"miss it"}.${go("See the goals")}`;
 }
+/* a law newly on the table: its page, or the card of the region it helps */
+function rbLawNewsHTML(){ const W=scenLawSpec().when||{}; let h=scenLawNewsText(); if(!h)return "";
+  for(const id in W){ const n=SCEN_LAWS[id].name; if(h.indexOf("<b>"+n+"</b>")<0)continue;
+    const r=Object.keys(RB_REG_LAWS).find(x=>RB_REG_LAWS[x].indexOf(id)>=0), tail=`now that ${W[id][1]}. It is on New Policies.`;
+    h=h.replace("<b>"+n+"</b>",()=>`<b><span class="sf-l" data-detail="np_${id}">${n}</span></b>`);
+    if(r)h=h.replace(tail,()=>`now that ${W[id][1]}. <button class="rb-link" data-rbreg="${r}">See ${rbRegShort(r).replace(/^The /,"the ").replace(/^the rest$/,"the rest of Oregon")}</button>`); }
+  return h; }
 function rbNarrow(){ return window.matchMedia&&matchMedia("(max-width:900px)").matches; }
 function rbPageHTML(){
   const R=GAME.rebuild;
@@ -19885,7 +19900,7 @@ function rbPageHTML(){
     const tile=(v,l,cls,sub)=>`<div class="rb-t${cls?" "+cls:""}"><b>${v}</b><span>${l}</span>${sub?`<i>${sub}</i>`:""}</div>`, fed=rbFedMatch(), net=Math.max(0,rbSpend()-fed);
     let h=`<div class="wdesk-h">${ico('wrench')} ${done?"The rebuild is finished":"The rebuild"}</div>`;
     if(done)h+=`<div class="wdesk-t">Every home, bridge and hospital that came down has been rebuilt${R.met!=null?", and the goal was met in "+turnLabel(R.met):""}. The state no longer pays for the rebuild itself.${rbLawsLeftText()}</div>`;
-    const nw=done?"":scenLawNewsText(); if(nw)h+=`<div class="rb-goal">${nw}</div>`;
+    const nw=done?"":rbLawNewsHTML(); if(nw)h+=`<div class="rb-goal">${nw}</div>`;
     h+=`<div class="rb-tiles">`+(done?"":tile(d.toLocaleString("en-US"),"Oregonians still displaced",d<RB_DISPLACED_GOAL?"ok":"bad"))
       +tile(avg+"%",done?"Rebuilt":"Rebuilt; voters expect "+exp+"%",avg>=exp?"ok":"bad")
       +tile((R.left||0).toLocaleString("en-US"),"Have left Oregon",(R.left||0)>=50000?"bad":"",(R.leftQ||R.backQ)?(R.leftQ||0).toLocaleString("en-US")+" left and "+(R.backQ||0).toLocaleString("en-US")+" came home last quarter":"")
@@ -32315,7 +32330,7 @@ const VERSION_HISTORY=[
   ["16.18","January 1, 2027","Washington sends more after the Big One. It pays 75% of the rebuild until the work is finished, more of the Oregon Health Plan for two years, and lends the state half of the taxes the quake cost it. Congress also passes a recovery package you choose how to spend, and the Federal Assistance tab shows all of it."],
   ["16.19","January 1, 2027","The rebuild's map has a full range of colors: each county shades from ruins through heavy and light damage to rebuilt, by how hard it was hit, and the displaced have a scale of their own. Its icons are redrawn, each track in its own color, and Douglas, Josephine and Jackson counties are now part of the quake zone."],
   ["16.20","January 1, 2027","The Big One: click a region on the map and its card opens, with how it is recovering and what you can do there, including the laws that help it, sent to the floor from the card. The tabs are gone: the decisions for the whole state are listed in the card for all of Oregon."],
-  ["16.21","January 1, 2027","The Big One: each region has its own decisions. Choose what it fixes first, how much temporary housing stands there, and one special project: reopen the Port of Portland early, build a temporary I-5 crossing, reopen Highway 101, or pay the towns hosting the displaced."],
+  ["16.21","January 1, 2027","The Big One: each region has its own decisions. Choose what it fixes first, how much temporary housing stands there, and one special project: reopen the Port of Portland early, build a temporary I-5 crossing, reopen Highway 101, or pay the towns hosting the displaced. Your record lists the projects you finished, and a finished region's card says what came back and what did not."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
