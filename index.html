@@ -1268,6 +1268,14 @@
   :root[data-theme="dark"] .rb-map{--rb-sea:#17242d;--rb-none:#37424a;--rb-noneline:#566570;--rb-key:#d8d4c6}
   .rb-ml{font-family:var(--font-body);font-size:10.5px;font-weight:600;fill:#1c1a17;stroke:#fffdf7;stroke-opacity:.82;stroke-width:2.6px;stroke-linejoin:round;paint-order:stroke;pointer-events:none}
   .rb-ml .f{font-size:11.5px;font-weight:700} .rb-ml.sea,.rb-ml.none{fill:var(--rb-key);stroke:none} .rb-ml.none{font-weight:500} .rb-ml.none .f{font-weight:500}
+  .rq-sum{font-size:13.5px;line-height:1.5;margin:0 0 10px}
+  .rq{display:grid;grid-template-columns:230px minmax(0,1fr);gap:16px;align-items:start} .rq.wide{grid-template-columns:270px minmax(0,1fr)}
+  .rq-map svg{display:block;width:100%;height:auto} .rq-map .rb-ml{font-size:13px} .rq-map .rb-ml .f{font-size:15px} .rq.wide .rb-ml .f{font-size:22px}
+  .rq-rows{display:flex;flex-direction:column;gap:11px} .rq-t{display:flex;justify-content:space-between;gap:10px;font-size:14px} .rq-t b{font-weight:600} .rq-t span{font-family:var(--font-data);font-size:13px}
+  .rq-bar{display:flex;height:9px;border-radius:5px;overflow:hidden;background:rgba(127,127,127,.28);margin:4px 0 3px} .rq-bar i{display:block;height:100%;background:var(--muted-2)} .rq-bar .up{background:#2f8f88} .rq-bar .dn{background:var(--bad)}
+  .rq-s{font-size:12.5px;line-height:1.35;color:var(--muted-2)}
+  .rq-n{list-style:none;margin:2px 0 0;padding:9px 0 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:5px;font-size:13px} .rq-n li{display:flex;gap:8px;align-items:flex-start} .rq-n .ico{width:15px;height:15px;flex:none;margin-top:2px}
+  @media (max-width:560px){ .rq,.rq.wide{grid-template-columns:minmax(0,1fr)} .rq-map{width:100%;max-width:280px;margin:0 auto} .rq.wide .rq-map{max-width:none} }
   .rb-left{position:sticky;top:10px;min-width:0}
   .rb-evs{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;overflow:hidden}
   .rb-ev{font:inherit;color:inherit;text-align:left;display:flex;gap:10px;padding:7px 11px;background:var(--paper);border:0;border-top:1px solid var(--line);border-left:4px solid var(--bad);cursor:pointer} .rb-ev:first-child{border-top:0} .rb-ev.good{border-left-color:var(--good)}
@@ -20184,6 +20192,77 @@ function rbLawNewsHTML(){ const W=scenLawSpec().when||{}; let h=scenLawNewsText(
     h=h.replace("<b>"+n+"</b>",()=>`<b><span class="sf-l" data-detail="np_${id}">${n}</span></b>`);
     if(r)h=h.replace(tail,()=>`now that ${W[id][1]}. <button class="rb-link" data-rbreg="${r}">See ${rbRegShort(r).replace(/^The /,"the ").replace(/^the rest$/,"the rest of Oregon")}</button>`); }
   return h; }
+/* THE RECOVERY IN THE QUARTERLY REPORT. rbQuarterMark notes where each region
+   stands just before a quarter's rebuilding, and the report draws what moved:
+   a map shaded by the points each region gained or lost, a bar for each, and
+   what happened. The quarter the quake strikes it draws the damage instead.
+   Once the rebuild is done it follows the regions' plans. The figures are
+   kept (GAME.rbRep) so a reopened report says what it said; the drawing is
+   made as the report opens (rbRepFill) and is never in the save. */
+const RB_REP_MAX=10, RB_REP_UP=["#dfe3d3","#9cc3a8","#3f8f8a","#1d6a73"], RB_REP_DOWN=["#f0cdb8","#cc4d2e"];
+function rbRepSnap(R){ const o={t:GAME.turn, avg:rbAvg(R), disp:rbDisplaced(R), shocks:R.shocks||0, done:rbDone(R), reg:{}, plan:{}}, D=rbRegDisplaced(R);
+  for(const r in RB_REGIONS){ o.reg[r]={d:D[r], a:rbRegAvg(r,R)}; for(const k in RB_TRACKS)o.reg[r][k]=rbRegVal(r,k,R); }
+  for(const r in RB_NEXT){ const k=rbNextPlan(r,R); if(k)o.plan[r]={k, v:rbNextPts(r,k,R)}; }
+  return o; }
+function rbQuarterMark(){ if(rbOn())GAME.rebuild.qWas=rbRepSnap(GAME.rebuild); }
+function rbRepBuild(){
+  if(!rbOn()){ GAME.rbRep=null; return; }
+  if(GAME.rbRep&&GAME.rbRep.at===GAME.turn)return;
+  const R=GAME.rebuild, W=R.qWas, now=rbRepSnap(R), first=GAME.turn-GAME.quakeTurn<=1&&(!W||W.t<=GAME.quakeTurn);
+  if(!W&&!first){ GAME.rbRep=null; return; }   // a save from before the report kept count
+  const P={at:GAME.turn, first, now, was:first?null:W, left:R.leftQ||0, back:R.backQ||0, exp:Math.round(rbExpected()), notes:[]};
+  if(!first){
+    if(now.shocks>W.shocks)P.notes.push(["warning","A major aftershock knocked every track back."]);
+    if(rbFuelX(W.t)<1)P.notes.push(["fuel","The fuel shortage slowed every track by "+Math.round((1-RB_FUEL_X)*100)+"%."]);
+    for(const M of RB_MILESTONES)if(rbMileAt(M,R)===W.t)P.notes.push([M.icon,"Milestone reached: "+M.name+"."]);
+    for(const r in RB_REGIONS)if(W.reg[r].a<99.95&&now.reg[r].a>=99.95&&!now.done)P.notes.push(["check",rbRegName(r)+(r==="valley"?" are":" is")+" fully rebuilt."]);
+    for(const r in now.plan)if(now.plan[r].v>=100&&W.plan[r]&&W.plan[r].k===now.plan[r].k&&W.plan[r].v<100)P.notes.push(["sparkle",RB_NEXT[r].plans[now.plan[r].k].name+", the plan for "+rbRepName(r)+", is finished."]);
+  }
+  GAME.rbRep=P;
+}
+function rbRepName(r){ return rbRegShort(r).replace(/^The rest$/,"the rest of Oregon").replace(/^The /,"the ").replace(/^Portland/,"the Portland"); }
+/* the rows: what each region's bar runs from and to. Plans once the rebuild was already done as the quarter began */
+function rbRepRows(P){
+  const A=[], n=x=>x.toLocaleString("en-US"), plan=!P.first&&P.was.done;
+  if(plan){ for(const r in RB_NEXT){ const p=P.now.plan[r]; if(!p||!RB_NEXT[r].plans[p.k])continue; const w=P.was.plan[r], v=w&&w.k===p.k?w.v:0;
+      if(v>=100)continue;
+      A.push({r, a:v, b:p.v, say:RB_NEXT[r].plans[p.k].name}); }
+    return A; }
+  for(const r in RB_REGIONS){ const b=P.now.reg[r];
+    if(P.first){ A.push({r, a:b.a, b:b.a, say:n(b.d)+" displaced", fig:n(b.d)}); continue; }
+    const a=P.was.reg[r], mv=Object.keys(RB_TRACKS).map(k=>[{homes:"Homes",bridges:"bridges",hospitals:"hospitals"}[k],Math.round(b[k])-Math.round(a[k])]), d=a.d-b.d;
+    A.push({r, a:a.a, b:b.a, say:a.a>=99.95?"Fully rebuilt":mv.map(x=>x[0]+"\u00a0"+(x[1]>0?"+"+x[1]:x[1]<0?"\u2212"+-x[1]:"0")).join(", ")+(d>0?" \u00b7 "+n(d)+" fewer displaced":d<0?" \u00b7 "+n(-d)+" more displaced":"")}); }
+  return A;
+}
+function rbRepSign(a,b){ const d=Math.round(b)-Math.round(a); return d>0?"+"+d:d<0?"\u2212"+-d:"0"; }
+function rbRepHTML(){
+  const P=GAME.rbRep; if(!P||!P.now)return "";
+  const A=rbRepRows(P); if(!A.length)return "";
+  const n=x=>x.toLocaleString("en-US"), plan=!P.first&&P.was.done, by={}; A.forEach(x=>by[x.r]=x);
+  let lost=false, map="", labs="";
+  for(const c of OR_COUNTIES){ const r=rbRegOf(c[0]), x=by[r]; let fill=RB_MAP_NONE;
+    if(x&&P.first)fill=rbRamp(RB_LENSES.rebuilt.ramp,rbCtyDown(c[0],x.b));
+    else if(x){ const d=x.b-x.a; if(d<-0.05)lost=true; fill=d<-0.05?rbRamp(RB_REP_DOWN,-d/RB_REP_MAX):rbRamp(RB_REP_UP,d/RB_REP_MAX); }
+    map+=`<path d="${c[2]}" fill="${fill}" stroke="${fill===RB_MAP_NONE?"var(--rb-noneline)":"#fffaf0"}" stroke-width=".8"><title>${c[0]} County: ${x?rbRegShort(r)+", "+(P.first?x.fig+" displaced":rbRepSign(x.a,x.b)+" points"):"barely touched by the quake"}</title></path>`; }
+  // the west fills the frame unless a plan in the east is drawn too
+  const wide=plan;
+  for(const x of A){ const [lx,ly,an]=RB_MAP_LAB[x.r];
+    labs+=`<text class="rb-ml${x.r==="coast"?" sea":""}" x="${lx}" y="${ly}" text-anchor="${an||"middle"}">${wide?"":`<tspan>${x.r==="metro"?"Portland":rbRegShort(x.r)}</tspan>`}<tspan class="f" x="${lx}" dy="${wide?0:15}">${P.first?x.fig:rbRepSign(x.a,x.b)}</tspan></text>`; }
+  const rows=A.map(x=>{ const lo=clamp(Math.min(x.a,x.b),0,100), hi=clamp(Math.max(x.a,x.b),0,100), dn=x.b<x.a-0.05;
+    return `<div class="rq-row"><div class="rq-t"><b>${x.r==="east"?"The rest of Oregon":rbRegShort(x.r)}</b><span>${P.first?x.fig:Math.round(x.a)===Math.round(x.b)?Math.round(x.b)+"%":Math.round(x.a)+"% to "+Math.round(x.b)+"%"}</span></div>
+      ${P.first?"":`<div class="rq-bar"><i style="width:${lo.toFixed(1)}%"></i><i class="${dn?"dn":"up"}" style="width:${(hi-lo).toFixed(1)}%"></i></div><div class="rq-s">${x.say}</div>`}</div>`; }).join("");
+  const a=P.first?0:Math.round(P.was.avg), b=Math.round(P.now.avg), fewer=P.first?0:P.was.disp-P.now.disp;
+  const sum=P.first?`The quake has displaced ${n(P.now.disp)} Oregonians, counted here by region. From the next report on, this map shows what each region gains or loses in a quarter.`
+    :plan?"The rebuild is done. This is how far each region's plan went this quarter."
+    :`The rebuild ${b>a?"went from "+a+"% to "+b+"%":b<a?"fell from "+a+"% to "+b+"%":"stayed at "+b+"%"}. ${b>=100?"Every region is rebuilt.":"Voters expected "+P.exp+"%."} ${fewer>0?n(fewer)+" fewer people are displaced.":fewer<0?n(-fewer)+" more people are displaced.":""}${P.left||P.back?` ${P.left?n(P.left):"No"} Oregonians left the state, and ${P.back?n(P.back):"none"} came home.`:""}`;
+  const key=P.first?["In ruins","Rebuilt",[...RB_LENSES.rebuilt.ramp].reverse()]:["No change","+"+RB_REP_MAX+" points or more",RB_REP_UP];
+  return `<div class="rsec-h">${ico("wrench")} ${P.first?"The damage":"The recovery this quarter"}</div><div class="rq-sum">${sum}</div>
+    <div class="rq${wide?" wide":""}"><div class="rb-map rq-map"><svg viewBox="${wide?"-20 -2 422 297":"-48 -2 232 297"}" role="img" aria-label="${A.map(x=>rbRegShort(x.r)+" "+(P.first?x.say:rbRepSign(x.a,x.b)+" points")).join(", ")}">${map}${labs}</svg>
+      <div class="rb-regkey rb-ramp"><i style="background:linear-gradient(90deg,${key[2].join(",")})"></i><span>${key[0]}</span><span>${key[1]}</span></div>${lost?`<div class="rb-regkey"><u style="background:${RB_REP_DOWN[1]}"></u><span>Lost ground</span></div>`:""}</div>
+      <div class="rq-rows">${rows}${P.notes.length?`<ul class="rq-n">${P.notes.map(x=>`<li>${ico(x[0])}<span>${x[1]}</span></li>`).join("")}</ul>`:""}</div></div>`;
+}
+/* the report's body holds an empty section, filled as it opens */
+function rbRepFill(card){ const e=card.querySelector("[data-rbrep]"); if(!e)return; const h=rbRepHTML(); if(h)e.innerHTML=h; else e.remove(); }
 /* RIGHT NOW. The quake's own events (the emergency, federal aid, the fuel
    shortage, a winter in the shelters, people leaving) are listed under the
    map while the rebuild is on the board, and not among the other crises
@@ -20660,7 +20739,7 @@ function endSituation(sid,solved){
 function rollScenarioBeats(){
   // After the Big One: a quarter of rebuilding, and of extraordinary politics
   // (first, so the declaration below states the money as the quarter leaves it)
-  rbTick(); rallyTick(); srTick();
+  rbQuarterMark(); rbTick(); rallyTick(); srTick();
   // After the Big One: an aftershock, and winter in the shelters
   if(rbOn()&&GAME.activeSituations.cascadiaQuake){
     const q=rbQ(), R=GAME.rebuild;
@@ -25112,6 +25191,20 @@ function platformReviseOpen(){
    as you take office, no amending them at the midterm, nothing to judge at
    the election. Voters judge the rebuild instead. */
 function promisesOff(){ return GAME.scenario==="bigOne"; }
+/* NO BALLOT MEASURES AFTER THE BIG ONE. Nobody gathers signatures, and the
+   legislature refers nothing, in a state that is digging out: none at all in
+   the scenario, and none in any other game from the quake until the rebuild
+   is finished. Elections and recalls go on. Whatever was headed for a ballot
+   when the quake struck is withdrawn. */
+function ballotsShut(){ return GAME.scenario==="bigOne"||(rbOn()&&!rbDone()); }
+function ballotsShutWhy(){ return GAME.scenario==="bigOne"?"Oregon holds no ballot measures after the quake":"Oregon holds no ballot measures until the rebuild from the quake is finished"; }
+function ballotsWithdraw(){
+  const B=GAME.ballot; if(!B||!ballotsShut())return;
+  GAME.pendingBallotNotice=null;
+  const n=(B.pending||[]).length; if(!n)return;
+  GAME.log.push(ico('ballot')+" "+(n===1?"The measure headed for the next ballot is":"The "+n+" measures headed for the next ballot are")+" withdrawn: "+ballotsShutWhy());
+  B.pending=[];
+}
 /* what follows a platform being set: a new term opens with a briefing if
    anything is waiting from the election quarter */
 function platformSetNext(){
@@ -25248,6 +25341,7 @@ function reopenQuarterReport(){
   } else {
     const m=GAME.lastReportHead||{};
     card.innerHTML=`<div class="rhead"><h2>Quarterly Report</h2><div class="sectionsub">Q${m.qtr} ${m.yr} · Term ${m.term}, quarter ${m.into} of ${GAME.termLengthTurns} — as briefed at the start of the quarter.</div></div>${GAME.lastReportBody}<button id="reportContinue" class="enactbtn">Close</button>`;
+    rbRepFill(card);
   }
   modal.classList.remove("hidden");
   card.scrollTop=0;                       // always open at the top of the digest
@@ -25520,7 +25614,9 @@ function showQuarterReport(quiet,next){
       return `<div class="rrow"><span class="rlabel" style="color:var(--clay)">${e.name}</span><span class="rval" style="font-size:12.5px">${e.nm} <b>${cv}</b> → triggers at <b>${tv}</b></span></div>`;
     }).join("")
     +`<div class="rforecast" style="font-size:12px;margin-top:4px">Not active yet, but at the edge or closing in.</div></div>`:"";
+  rbRepBuild();
   const body=`<div class="rgrid">${rows}</div>
+    ${GAME.rbRep&&rbRepRows(GAME.rbRep).length?'<div class="rsection" data-rbrep></div>':""}
     ${recallReportHTML()}
     ${climateBlock}
     ${budgetBlock}
@@ -25536,6 +25632,7 @@ function showQuarterReport(quiet,next){
     ${body}
     <label class="rskip"><input type="checkbox" id="rskipChk"> Skip these reports for the rest of the term</label>
     <button id="reportContinue" class="enactbtn">Continue ▸</button>`;
+  rbRepFill(card);
   const modal=document.getElementById("reportModal");
   modal.classList.remove("hidden");
   card.scrollTop=0;                       // always open at the top of the digest
@@ -28989,9 +29086,9 @@ function coalPass(id,value,why){
   return {id:"pass_"+id, kind:"deadline", value, weight:2, why,
     get label(){ const p=CATALOG[id]||POLICIES[id], nm=p?p.name:id;
       return ((CATALOG[id]&&CATALOG[id].reform)?"Put "+nm+" to the voters":"Pass "+nm)+" within "+COAL_DEADLINE+" quarters"; },
-    avail:()=>!!CATALOG[id]&&!POLICIES[id],
+    avail:()=>!!CATALOG[id]&&!POLICIES[id]&&!(CATALOG[id].reform&&ballotsShut()),
     snap:()=>GAME.turn,
-    met:v=>!!POLICIES[id]||!!pendingMeasure(id)||((GAME.enactedAt||{})[id]>=(v||0))||GAME.turn<(v||0)+COAL_DEADLINE,
+    met:v=>!!POLICIES[id]||!!pendingMeasure(id)||(ballotsShut()&&!!(CATALOG[id]||{}).reform)||((GAME.enactedAt||{})[id]>=(v||0))||GAME.turn<(v||0)+COAL_DEADLINE,
     note:v=>(POLICIES[id]||pendingMeasure(id))?"":GAME.turn<(v||0)+COAL_DEADLINE?` (due in ${(v||0)+COAL_DEADLINE-GAME.turn}q)`:" (missed)"};
 }
 // a law you promise not to pass
@@ -30208,7 +30305,10 @@ function idahoConvoyAt(){ return 3+Math.floor(caucusRng((window.RUN_SEED||"")+"|
 function floorFrozen(){ return Math.max(0, GAME.floorFreeze||0, capitolOccupied()?1:0); }
 /* Shut for THIS change? A walkout shuts everything; an occupation shuts
    everything except giving the occupiers what they came for. */
+function ballotShutFor(key,dir){ if((dir!=="enact"&&dir!=="repeal")||!/^p_/.test(key||"")||!ballotsShut())return false;
+  const id=key.slice(2), p=dir==="repeal"?POLICIES[id]:CATALOG[id]; return !!(p&&p.reform); }
 function floorShutFor(key,dir){
+  if(ballotShutFor(key,dir))return true;   // an amendment, with no ballot to send it to
   if((GAME.floorFreeze||0)>0)return true;
   if(!capitolOccupied())return false;
   const S=GAME.activeSituations||{};
@@ -30222,6 +30322,7 @@ function floorShutFor(key,dir){
    when it is open. With no key it asks about the floor as a whole. */
 function floorLockWord(key,dir){
   if(key?!floorShutFor(key,dir):!floorFrozen())return "";
+  if(!floorFrozen())return ico('lock')+" Locked: no ballot measures";
   return ico('lock')+((GAME.floorFreeze||0)>0?" Locked: walkout":" Locked: Capitol occupied");
 }
 /* THE WALKOUT DECISION. Their price is WALK_PRICE concessions at once, taken
@@ -32513,7 +32614,7 @@ function prPartyFull(pid){ return "the "+prParty(pid).name+" Party"; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.25";
+const GAME_VERSION="16.26";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -32653,6 +32754,7 @@ const VERSION_HISTORY=[
   ["16.23","January 1, 2027","After the Big One, each part of the state gets a plan for what comes next once it is nearly rebuilt: two to choose from, at a pace you set and pay for, with one question along the way. Each plan helps with a different part of bringing Oregon back. The Damage map no longer has icons on it, and both saves on the title screen say Continue."],
   ["16.24","January 1, 2027","Severe Recession opens with about a year of reserves, and you choose whether they protect schools, health care or jobs. The legislature comes back when the reserves run low or when you call it, for a short list of cuts and taxes each time in place of one large package. The goal now asks for unemployment below 6.5% for a full year."],
   ["16.25","January 1, 2027","After the Big One: the quake's own events, from the fuel shortage to federal aid, are listed under the recovery map in place of cards among the other crises, and a chart shows where today's settings lead. The map names each region with its figure and has a dark version, and the sidebar's small map shows the damage. Severe Recession opens with $5B in reserves."],
+  ["16.26","January 1, 2027","After the Big One: the quarterly report opens on the recovery, with a map and a bar for what each region gained or lost. Oregon holds no ballot measures after the quake; in other games they return once the rebuild is finished."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -35492,6 +35594,7 @@ function drawSurplusFloor(){
 function showFloor(id, dir){
   const pol=(dir==="repeal")?POLICIES[id]:CATALOG[id];
   if(!pol)return;
+  if(!floorFrozen()&&ballotShutFor("p_"+id,dir)){ GAME.log.push("✗ "+pol.name+" needs the voters, and "+ballotsShutWhy()); render(); return; }
   if(floorShutFor("p_"+id,dir)){ showFloorShut(pol.name); return; }
   GAME.pendingFloor={id, dir, narrowed:1, cushion:0};
   drawFloor();
@@ -37362,10 +37465,11 @@ function doEndTurn(){
   // roughly four quarters out, citizens put their own measures on the coming
   // ballot — generated once per cycle, entirely independent of you
   {
-    if(!GAME.ballot.lawSnap)GAME.ballot.lawSnap=lawSnapshot();   // what referendums measure from
+    ballotsWithdraw();
+    if(!GAME.ballot.lawSnap||ballotsShut())GAME.ballot.lawSnap=lawSnapshot();   // what referendums measure from: not from before the quake
     const nb=nextBallotInfo();
     const key=GAME.term+"|"+nb.kind;
-    if(nb.quartersAway>=1 && nb.quartersAway<=4 && GAME.ballot.citizenGenKey!==key){
+    if(!ballotsShut() && nb.quartersAway>=1 && nb.quartersAway<=4 && GAME.ballot.citizenGenKey!==key){
       GAME.ballot.citizenGenKey=key;
       const created=refreshCitizenBallot();
       if(created.length)GAME.pendingBallotNotice={measures:created, nb, kind:"qualified"};
@@ -38747,12 +38851,12 @@ function campHQBodyHTML(){
   let h="";
   // ---- two campaigns run out of one office and one pool of energy: your own
   //      re-election, and any amendment you have put before the voters ----
-  const tab=(GAME.campTab==="recall"&&recallActive())?"recall":(GAME.campTab==="ballot")?"ballot":(GAME.campTab==="legis")?"legis":"reelect";
+  const tab=(GAME.campTab==="recall"&&recallActive())?"recall":(GAME.campTab==="ballot"&&!ballotsShut())?"ballot":(GAME.campTab==="legis")?"legis":"reelect";
   const nPend=(GAME.ballot&&GAME.ballot.pending?GAME.ballot.pending.length:0);
   // the same folder tabs as Legislators, Voters and the Budget
   h+=`<div class="ctabs" role="tablist">
     <button role="tab" aria-selected="${tab==="reelect"}" class="${tab==="reelect"?"on":""}" data-camptab="reelect"><b>${ico('people')} ${prParliament()?"Your Party's Campaign":"Your Re-election"}</b><span>Energy, groups and counties</span></button>
-    <button role="tab" aria-selected="${tab==="ballot"}" class="${tab==="ballot"?"on":""}" data-camptab="ballot"><b>${ico('ballot')} Ballot Measures</b><span>${nPend?nPend+" on the next ballot":"Measures you can back"}</span></button>
+    ${ballotsShut()?"":`<button role="tab" aria-selected="${tab==="ballot"}" class="${tab==="ballot"?"on":""}" data-camptab="ballot"><b>${ico('ballot')} Ballot Measures</b><span>${nPend?nPend+" on the next ballot":"Measures you can back"}</span></button>`}
     <button role="tab" aria-selected="${tab==="legis"}" class="${tab==="legis"?"on":""}" data-camptab="legis"><b>${ico('columns')} The Legislature</b><span>Seats, boosts and primaries</span></button>
     ${recallActive()?`<button role="tab" aria-selected="${tab==="recall"}" class="ctab-recall ${tab==="recall"?"on":""}" data-camptab="recall"><b>${ico('ballot')} The Recall</b><span>${GAME.recall.drive?"Fight the signatures":"Win the vote"}</span></button>`:""}
   </div>`;
@@ -38878,7 +38982,7 @@ function wireCampHQ(root){
    persist to GAME state and show up in the End-Quarter popup. */
 function renderCampaignHQ(){
   let h=`${BACK_BTN_HTML}<div class="sectionhdr">${ico('ballot')} Campaign HQ</div>
-    <div class="sectionsub">Everything aimed at the next ballot, in three folders. <b>${prParliament()?"Your Party's Campaign":"Your Re-election"}</b> holds ${prParliament()?"":"the governor's race, "}your platform and the work with voter groups and counties; <b>Ballot Measures</b>, the measures you referred and the citizens' initiatives; <b>The Legislature</b>, the seat forecast, primaries and boosts for your party's candidates. Campaign energy refills each quarter and is shared among them.</div>${rulesBox(`Campaign energy refills each quarter. Spend it on voter groups or counties in <b>Your Re-election</b>, or on a measure in <b>Ballot Measures</b>. <b>The Legislature</b> forecasts the next legislative election, and once the primaries have picked the nominees, campaign energy can boost your party's campaigns there, with one extra point of energy each quarter until the election.`)}`;
+    <div class="sectionsub">Everything aimed at the next ${ballotsShut()?"election, in two":"ballot, in three"} folders. <b>${prParliament()?"Your Party's Campaign":"Your Re-election"}</b> holds ${prParliament()?"":"the governor's race, "}${promisesOff()?"and ":"your platform and "}the work with voter groups and counties;${ballotsShut()?"":" <b>Ballot Measures</b>, the measures you referred and the citizens' initiatives;"} <b>The Legislature</b>, the seat forecast, primaries and boosts for your party's candidates. Campaign energy refills each quarter and is shared among them.</div>${rulesBox(`Campaign energy refills each quarter. Spend it on voter groups or counties in <b>Your Re-election</b>${ballotsShut()?"":", or on a measure in <b>Ballot Measures</b>"}. <b>The Legislature</b> forecasts the next legislative election, and once the primaries have picked the nominees, campaign energy can boost your party's campaigns there, with one extra point of energy each quarter until the election.`)}`;
   h+=campHQBodyHTML();
   main.innerHTML=h;
   wireBackBtn();
@@ -41925,7 +42029,7 @@ function renderPolicies(){
       // is not something you discover by pressing the button
       const nb=nextBallotInfo();
       const nPend=(GAME.ballot&&GAME.ballot.pending?GAME.ballot.pending.length:0);
-      h+=`<div class="reformnote">
+      h+=ballotsShut()?`<div class="reformnote"><div class="rn-h">${ico('ballot')} No ballot measures</div><div class="rn-b">These change the constitution, so only the voters can pass or repeal them. ${ballotsShutWhy()}.</div></div>`:`<div class="reformnote">
         <div class="rn-h">${ico('ballot')} These are not yours to pass</div>
         <div class="rn-b">These change the constitution, so <b>only the voters can pass them</b>. You cannot.
         <br><br>What you can do is ask the legislature to put one on the ballot. That is a floor vote like any other, but an <b>easy</b> one — a simple majority${threeFifthsRule()?", never three-fifths":""}, and members are only voting to let the voters decide. That is a much simpler thing to defend at home, so referrals often carry with votes from the other side.
@@ -44133,7 +44237,7 @@ function untappedRevenueHTML(){
   const hardest=(c,atTier)=>{ const be=(atTier&&c.tierBlocEffects)?(c.tierBlocEffects[c.tiers.indexOf(atTier)]||{}):(c.blocEffect||{});
     return Object.keys(be).filter(k=>SIMULANTS[k]&&be[k]<0).sort((a,b)=>be[a]-be[b]).slice(0,2).map(k=>SIMULANTS[k].name); };
   const route=(id,c)=>{ const ec=policyEnactCost(c);
-    if(c.reform)return "A floor vote to refer it, then the voters decide";
+    if(c.reform)return ballotsShut()?ballotsShutWhy():"A floor vote to refer it, then the voters decide";
     return goesToFloor(c,"enact")?"A floor vote":"Goes to the voters, ◈ "+ec+" to refer"; };
   const taxes=[], reforms=[];
   for(const id in CATALOG){
@@ -46388,7 +46492,7 @@ function bootWorld(startId){
   GAME.mandateShock=0; GAME.changeAppetite=0; GAME.uturnCount=0; GAME.protestCrackdowns=0;
   GAME.scenario=activeScenario(); GAME.scenShift=null; GAME.scenLawSpent=null;
   scenLaws();   // the scenario's own laws in, the ones it takes off out
-  GAME.prepBuilt=0; GAME.quakeMit=null; GAME.quakeTurn=null; GAME.rebuild=null; GAME.splashNext=null; GAME.rbChoices=null; GAME.sr=null; GAME.srChoices=null; GAME.idahoVotes=null; GAME._stimShown=false; GAME.credit=null; GAME.pendingCreditNews=[];
+  GAME.prepBuilt=0; GAME.quakeMit=null; GAME.quakeTurn=null; GAME.rebuild=null; GAME.rbRep=null; GAME.splashNext=null; GAME.rbChoices=null; GAME.sr=null; GAME.srChoices=null; GAME.idahoVotes=null; GAME._stimShown=false; GAME.credit=null; GAME.pendingCreditNews=[];
   GAME.floorFail={}; GAME.cmte={}; GAME.cmteHeld={}; GAME.cmtePaid={}; GAME.enactedAt={}; GAME.senateClass=0; GAME.serviceDisrupt=0;
   GAME.pendingKicker=0; GAME.kickerStimulus=0; GAME.corpKickerToK12=0; GAME.apptDiscount={};
   GAME.loggingLocked=null; GAME.pendingProposal=null; GAME.lastProposalTurn=-9; GAME.disasterAsked={}; GAME.agencyEventsDone={}; GAME.enactedVia={}; GAME.pendingSurplus=null; GAME.surplusPool=null; GAME.surplusOut=0; GAME.pendingSurplusBill=null; GAME.elliottResolved=false; GAME.sportsBook=null; GAME.dilemmaDone={}; GAME.offshoreLeased=false;

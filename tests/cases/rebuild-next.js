@@ -15,6 +15,15 @@ setTimeout(function(){ var out=[], bad=0, n=0;
  try{
   shut(); localStorage.setItem("sc_scenario","bigOne"); bootWorld("liberal"); GAME.tutorial=null; quiet(); document.documentElement.classList.remove("resume-first");
   GAME.turn=0; rollEvents(); if(!GAME.rebuild){ GAME.quakeTurn=0; startSituation("cascadiaQuake"); } quiet(); var R=GAME.rebuild; ok(!!R,"no rebuild to test");
+  // ---- no ballot measures after the quake, and the quarterly report's recovery map
+  ok(ballotsShut()&&floorLockWord("p_kickerReform","enact")&&!floorLockWord("p_hostFund","enact")&&campHQBodyHTML().indexOf('data-camptab="ballot"')<0,"an amendment can still go to the ballot after the quake");
+  GAME.ballot.pending=[{id:"kickerReform",dir:"enact",name:"Kicker Reform",icon:"ballot",kind:"midterm",energy:0}]; ballotsWithdraw(); ok(!GAME.ballot.pending.length&&/withdrawn/.test(GAME.log[GAME.log.length-1]),"a pending measure is not withdrawn");
+  GAME.scenario=null; ok(ballotsShut(),"a regular game holds ballots mid-rebuild"); var h0=[R.homes,R.bridges,R.hospitals]; R.homes=R.bridges=R.hospitals=100; ok(!ballotsShut()&&!floorShutFor("p_kickerReform","enact"),"ballots do not return once the rebuild is finished"); R.homes=h0[0]; R.bridges=h0[1]; R.hospitals=h0[2]; GAME.scenario="bigOne";
+  var rc=$("#reportCard"), rep=function(){ GAME.rbRep=null; showQuarterReport(false); var e=rc.querySelector("[data-rbrep]"); shut(); return e; };
+  GAME.turn=GAME.quakeTurn+1; var r0=rep(); ok(r0&&/The damage/.test(r0.textContent)&&!r0.querySelector(".rq-bar")&&!/NaN|undefined/.test(r0.innerHTML),"the first report does not map the damage: "+(r0&&r0.textContent.slice(0,200)));
+  rbQuarterMark(); rbTick(); GAME.turn++; var r1=rep(); ok(r1&&r1.querySelectorAll(".rq-row").length===3&&r1.querySelectorAll(".rq-map path").length===OR_COUNTIES.length&&/went from/.test(r1.textContent)&&!/NaN|undefined/.test(r1.innerHTML),"the report does not map the quarter: "+(r1&&r1.textContent.slice(0,300)));
+  ok(GAME.lastReportBody.length<12000&&!/<path/.test(GAME.lastReportBody),"the map is in the save"); var tx=r1.textContent; R.homes=50; reopenQuarterReport(); ok(rc.querySelector("[data-rbrep]").textContent===tx,"a reopened report has changed"); shut();
+  rbQuarterMark(); for(var kk in RB_TRACKS)R[kk]=Math.max(0,R[kk]-5); R.shocks=(R.shocks||0)+1; GAME.turn++; var r2=rep(); ok(r2.querySelector(".rq-bar .dn")&&/aftershock/.test(r2.textContent)&&/Lost ground/.test(r2.textContent),"an aftershock's losses are not in the report"); R.shocks--; R.qWas=null; GAME.rbRep=null; quiet();
   GAME.turn=6; var rs=Object.keys(RB_NEXT), setAll=function(v){ R.homes=R.bridges=R.hospitals=v; R.reg=null; };
   ok(rs.join()==="metro,valley,coast,east"&&rs.every(function(r){ return Object.keys(RB_NEXT[r].plans).length===2; }),"each region does not have two plans");
   // nothing opens early, and nothing can be started
