@@ -16,6 +16,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
  var answer=function(i){ resolveDilemma(i); GAME.pendingDilemma=null; GAME.lastDilemmaResult=null; GAME.splashNext=null; };
  var grudge=function(t,why){ return GAME.grudges.some(function(g){ return g.target===t&&g.label===why; }); };
  try{
+  SCENARIOS.deficit.locked=false;   // closed to players for now, and still kept working
   start("deficit"); window.SANDBOX=true;
   var R=GAME.sr;
   ok(GAME.scenario==="deficit"&&R&&near(R.u0,METRICS.unemployment.value,0.05)&&R.met==null&&R.sessions===0&&/Your goal: unemployment below 6.5% for a full year/.test(GAME.log.join(" ")),"Severe Recession does not open with its goal");

@@ -358,19 +358,16 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.lastDilemmaResult=null; rbAnniversary(4); ok(GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="Four Years After the Quake","the fourth anniversary does not take stock"); GAME.lastDilemmaResult=null;
   rbAnniversary(3); ok(GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="Three Years After the Quake"&&/^Three years ago/.test(GAME.lastDilemmaResult.desc),"the third anniversary does not take stock: "+(GAME.lastDilemmaResult||{}).title);
   GAME.lastDilemmaResult=null; GAME.mandateShock=ms;
-  // aftershocks, softened by the current code and worsened by the old
-  R.homes=R.bridges=R.hospitals=40; R.shocks=0; R.code=null; startSituation("rbAftershock");
-  var ash=GAME.lastDilemmaResult||{};
-  ok(R.homes===40-RB_SHOCK_HIT&&R.shocks===1&&ash.title==="Major Aftershock"&&ash.fx.filter(function(x){ return x.kind==="r"; }).length===3,"an aftershock does not knock the rebuild back: "+JSON.stringify(R)+" "+JSON.stringify(ash));
-  endSituation("rbAftershock"); GAME.lastDilemmaResult=null; R.code="current"; startSituation("rbAftershock"); endSituation("rbAftershock");
-  ok(near(R.homes,40-RB_SHOCK_HIT-RB_SHOCK_HIT*0.6,0.01),"the current code does not soften an aftershock: "+R.homes);
-  GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null;
+  // there are no aftershocks, and the code choices move Infrastructure Strain
+  ok(!SITUATIONS.rbAftershock&&typeof RB_SHOCK_P==="undefined","an aftershock can still strike");
+  { var gs=function(i){ var n=GAME.grudges.length, r0=JSON.stringify(GAME.rebuild); DILEMMAS.rbCode.options[i].apply(); var v=GAME.grudges.slice(n).filter(function(x){ return x.target==="i_infraStrain"; })[0]; GAME.grudges.length=n; GAME.rebuild=JSON.parse(r0); R=GAME.rebuild; return v.value; };
+    var c0=gs(0), c1=gs(1); ok(c0===-7&&c1===6&&/by 7 points/.test(DILEMMAS.rbCode.options[0].text)&&/by 6 points/.test(DILEMMAS.rbCode.options[1].text)&&(CATALOG.seismicCode||POLICIES.seismicCode).indicatorEffects.infraStrain===-5,"the code choices do not move Infrastructure Strain as they say: "+c0+" "+c1); }
   // winter in the shelters
   R.homes=0; R.sites=false; var wx=rbWinterX(); R.sites=true;
   ok(near(rbWinterX(),wx*0.5)&&near(sitMitigation("rbShelterWinter"),rbWinterX()),"temporary housing sites do not soften the winter");
-  R.sites=false; GAME.activeSituations.rbShelterWinter=false; GAME.turn=6; GAME.activeSituations.rbAftershock=true; rollScenarioBeats();
+  R.sites=false; GAME.activeSituations.rbShelterWinter=false; GAME.turn=6; rollScenarioBeats();
   ok(GAME.activeSituations.rbShelterWinter&&eventLength(SITUATIONS.rbShelterWinter)===2,"winter in the shelters does not come as the summer ends");
-  endSituation("rbShelterWinter"); delete GAME.activeSituations.rbAftershock;
+  endSituation("rbShelterWinter");
   GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null;
   GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=tn;
   // public services close with the quake and reopen with the rebuild
@@ -874,10 +871,10 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // the Big One's newer laws: the rent freeze only during the emergency, and what each does to the rebuild
   ok(CATALOG.quakeRentFreeze&&CATALOG.tempHousing&&CATALOG.seismicCode&&GAME.activeSituations.cascadiaQuake,"the Big One's laws are not on offer during the emergency");
   ["quakeRentFreeze","tempHousing","seismicCode"].forEach(function(i){ var p=CATALOG[i]; ok(p.scen==="bigOne"&&p.desc.length>200&&!/  |NaN|undefined/.test(p.desc),i+" reads badly"); });
-  ok(/half as bad/.test(CATALOG.quakeRentFreeze.desc)&&new RegExp(Math.round(RB_FREEZE_SLOW*100)+"% slower").test(CATALOG.quakeRentFreeze.desc)&&new RegExp(Math.round(RB_TEMP_STAY*100)+"% fewer").test(CATALOG.tempHousing.desc)&&new RegExp(Math.round(RB_CODE_SHOCK*100)+"% less damage").test(CATALOG.seismicCode.desc)&&new RegExp(Math.round(RB_CODE_COST*100)+"% more").test(CATALOG.seismicCode.desc),"a Big One law's page does not match what it does");
-  var rx0=rbRentX(), cx0=rbCostX(), sx0=rbShockX(), st0=rbStep("homes"), sb0=rbStep("bridges"); Rh.d0=150000; var hm=Rh.homes; Rh.homes=10; var wx0=rbWinterX();
+  ok(/half as bad/.test(CATALOG.quakeRentFreeze.desc)&&new RegExp(Math.round(RB_FREEZE_SLOW*100)+"% slower").test(CATALOG.quakeRentFreeze.desc)&&new RegExp(Math.round(RB_TEMP_STAY*100)+"% fewer").test(CATALOG.tempHousing.desc)&&new RegExp(-CATALOG.seismicCode.indicatorEffects.infraStrain+" points lower").test(CATALOG.seismicCode.desc)&&new RegExp(Math.round(RB_CODE_COST*100)+"% more").test(CATALOG.seismicCode.desc),"a Big One law's page does not match what it does");
+  var rx0=rbRentX(), cx0=rbCostX(), st0=rbStep("homes"), sb0=rbStep("bridges"); Rh.d0=150000; var hm=Rh.homes; Rh.homes=10; var wx0=rbWinterX();
   ["quakeRentFreeze","tempHousing","seismicCode"].forEach(function(i){ _applyEnact(i); POLICIES[i].eff=1; });
-  ok(near(rbRentX(),rx0*(1-RB_FREEZE_RENT))&&near(rbStep("homes"),st0*(1-RB_FREEZE_SLOW),0.001)&&near(rbStep("bridges"),sb0,0.001)&&near(rbWinterX(),wx0*0.5)&&near(rbShockX(),sx0*(1-RB_CODE_SHOCK))&&near(rbCostX(),cx0*(1+RB_CODE_COST)),"the Big One's laws do not do what they say: "+[rbRentX(),rx0,rbStep("homes"),st0,rbWinterX(),wx0,rbShockX(),sx0,rbCostX(),cx0].join(" "));
+  ok(near(rbRentX(),rx0*(1-RB_FREEZE_RENT))&&near(rbStep("homes"),st0*(1-RB_FREEZE_SLOW),0.001)&&near(rbStep("bridges"),sb0,0.001)&&near(rbWinterX(),wx0*0.5)&&near(rbCostX(),cx0*(1+RB_CODE_COST)),"the Big One's laws do not do what they say: "+[rbRentX(),rx0,rbStep("homes"),st0,rbWinterX(),wx0,rbCostX(),cx0].join(" "));
   Rh.homes=hm; endSituation("cascadiaQuake");
   ok(!POLICIES.quakeRentFreeze&&!CATALOG.quakeRentFreeze&&POLICIES.tempHousing&&POLICIES.seismicCode&&GAME.log.some(function(l){ return /Emergency Rent Freeze expires now that the quake emergency is over/.test(l); }),"the rent freeze does not expire with the emergency");
   delete POLICIES.tempHousing; delete POLICIES.seismicCode; GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null;

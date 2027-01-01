@@ -20,7 +20,11 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(GAME.scenario===""&&base.rainy>1.5&&base.bal>-1.8,"today's Oregon is not the default: "+GAME.scenario+" "+base.bal.toFixed(2));
   ok(titleUp(),"the page does not open on the title screen");
   $('[data-title="scen"]').click(); ok(document.querySelectorAll("#titlePage [data-tscen]").length===scenVisible().length&&scenVisible().length===4&&!$('#titlePage [data-tscen="idaho"]')&&!$('#titlePage [data-tscen="downturn"]')&&!$('#titlePage [data-tscen="blackout"]')&&$(".title-screen").classList.contains("paged"),"Play Scenario does not open a page of the four scenarios on view");
-  ok(document.querySelectorAll("#titlePage [data-tscen] .ts-wipb").length===0&&document.querySelectorAll("#titlePage .ts-wipnote .ts-wipb").length===1&&!/Under construction/i.test($("#titleModal").textContent),"the scenario list does not say once, at the top, that the scenarios are a work in progress");
+  // the two being worked on are stamped, and Severe Recession can be seen and not played
+  { var cd=function(k){ return $('#titlePage [data-tscen="'+k+'"]'); }, st=[].map.call(document.querySelectorAll("#titlePage .ts-stamp"),function(x){ return x.closest("[data-tscen]").dataset.tscen; }).join(); cd("deficit").click();
+    ok(st==="deficit,bigOne"&&cd("deficit")&&cd("deficit").disabled&&!cd("bigOne").disabled&&!/Where it starts/.test(cd("deficit").textContent)&&!/Work in progress/i.test($('[data-title="scen"]').textContent),"the stamps are wrong, or Severe Recession opens: "+st);
+    titleScreen("scenOne",{scen:"deficit"}); ok(!!cd("deficit")&&!$("#titlePage [data-tsplay]"),"Severe Recession's page can still be reached"); scenPick("deficit"); scenGo(1); ok(titleUp()&&GAME.scenario!=="deficit","Severe Recession can still be started"); window._scenPick=null;
+    SCENARIOS.deficit.locked=false; titleScreen("scen"); }   // opened for the checks below
   ok(SCENARIOS.deficit.name==="Severe Recession"&&/Severe Recession/.test($("#titlePage").textContent)&&!/Deficit Session/.test($("#titlePage").textContent),"the deficit scenario is not called Severe Recession");
   // the cards carry the drawings, and every card keeps the same space for one
   ok(document.querySelectorAll("#titlePage .ts-scen .ts-thumb").length===4&&$('#titlePage [data-tscen="bigOne"] .ts-thumb svg.quake-map')&&$('#titlePage [data-tscen="deficit"] .ts-thumb img[src*="revenue"]')&&$('#titlePage [data-tscen="propOregon"] .ts-thumb img[src*="hemicycle"]')&&$('#titlePage [data-tscen="legisChooses"] .ts-thumb img[src*="chamber"]'),"the scenario cards do not show their drawings");
@@ -268,6 +272,9 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // --- Severe Recession's own laws: on offer only there, two of them only while the recession runs, shaded on New Policies and the map
   localStorage.setItem("sc_scenario","deficit"); bootWorld("liberal"); var SR=["evictionMoratorium","uiExtension","workShare","bridgeLoans","stateFurloughs"];
   ok(SR.every(function(i){ return CATALOG[i]&&CATALOG[i].scen==="deficit"&&SCENARIOS.deficit.laws.add.indexOf(i)>=0; })&&GAME.activeSituations.recession,"Severe Recession does not offer its laws: "+SR.map(function(i){ return !!CATALOG[i]; }).join(" "));
+  // closed to new games, a saved one still opens with its laws
+  { SCENARIOS.deficit.locked=true; GAME.turn=3; saveGame(); var dv=saveSlotRead(GAME.saveSlot||1); localStorage.setItem("sc_scenario",""); bootWorld("liberal"); var n0=SR.filter(function(i){ return CATALOG[i]; }).length; resumeSave(dv); ok(n0===0&&srOn()&&GAME.turn===3&&SR.every(function(i){ return CATALOG[i]; }),"a saved Severe Recession game does not resume: "+GAME.scenario+" "+GAME.turn);
+    SCENARIOS.deficit.locked=false; localStorage.setItem("sc_scenario","deficit"); bootWorld("liberal"); }
   SR.forEach(function(i){ var p=CATALOG[i]; ok(p.desc.length>200&&p.blurb&&!/  |NaN|undefined/.test(p.desc)&&/approve/.test(p.desc),i+" reads badly"); });
   GAME.polSearch="Eviction Moratorium"; go("policies"); var cc=document.querySelector(".catcard.scen");
   ok(cc&&/Eviction Moratorium/.test(cc.textContent)&&/Only in Severe Recession/.test(cc.textContent)&&document.querySelector(".scen-key"),"a scenario law is not shaded on New Policies");
