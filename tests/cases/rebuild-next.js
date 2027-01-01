@@ -103,6 +103,17 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // a regular game's quake has them too, with no end date, and a game without one has nothing
   GAME.scenario=null; ok(rbNextEnd()===null&&!badText.test(rbNextHTML("valley",R).replace(/<[^>]*>/g,"|")),"a regular game's plans read badly");
   { var ks=[R.left,R.done,R.emergEnd]; R.done=20; R.emergEnd=null; R.left=20000; ok(rbVerdictText().good,"a good rebuild is not praised"); R.left=250000; ok(!rbVerdictText().good&&/too late/.test(rbVerdictText().head),"a rebuild that lost a quarter of a million people is praised"); R.left=ks[0]; R.done=ks[1]; R.emergEnd=ks[2]; }
+  // ---- the chart ends on last quarter's figures once, and not on a flat copy of them
+  { var hs=R.hist, gt=GAME.turn, hm=R.homes; R.hist=[{t:0,h:0,b:0,p:0},{t:1,h:5,b:5,p:5},{t:2,h:10,b:10,p:10}]; GAME.turn=3; var H1=rbHistory(R); ok(H1.length===3&&H1[2].t===2&&H1[2].h===R.homes&&R.hist[2].h===10,"the chart repeats the last quarter: "+JSON.stringify(H1)); GAME.turn=5; ok(rbHistory(R).length===4&&rbHistory(R)[3].t===4,"a quarter the election skipped is left off the chart"); R.hist=hs; GAME.turn=gt; }
+  // ---- the marks in the report: holding, slipping, lost and reached, and the log when one is lost
+  { var U=METRICS.unemployment, u0=U.value, Mj=RB_MARKS[1], eE=R.emergEnd, gd=GAME.grudges, bk=R.back, rp=GAME.rbRep, hd=R.held, mt=metricTarget, lg=GAME.log; R.emergEnd=R.emergEnd==null?1:R.emergEnd; GAME.grudges=[]; var g=Mj.goal();
+    var say=function(was,now,to){ U.value=was; rbQuarterMark(); U.value=now; metricTarget=function(k){ return k==="unemployment"?to:mt(k); }; GAME.rbRep=null; rbRepBuild(); var d=document.createElement("div"); d.innerHTML=rbRepHTML(); metricTarget=mt; return [].filter.call(d.querySelectorAll(".rq-m"),function(x){ return /Unemployment/.test(x.textContent); }).map(function(x){ return x.textContent; })[0]||"none"; };
+    var s1=say(g-1,g-1,g-1), s2=say(g-1,g-1,g+2), s3=say(g-1,g+1,g+1), s4=say(g+1,g-1,g-1), s5=say(g+2,g+1,g+1);
+    ok(/Holding/.test(s1)&&/Slipping: heading for/.test(s2)&&/Lost this quarter/.test(s3)&&/Reached this quarter/.test(s4)&&/The mark is .* or lower/.test(s5),"the report does not follow the marks: "+[s1,s2,s3,s4,s5].join(" | "));
+    R.back={jobs:1}; R.held={jobs:true}; U.value=g+1; GAME.log=[]; rbBackTick(); var l1=GAME.log.join(" "); U.value=g-1; GAME.log=[]; rbBackTick(); ok(/unemployment has slipped past its mark/.test(l1)&&/unemployment is back at its mark/.test(GAME.log.join(" ")),"losing a mark is not news: "+l1);
+    U.value=u0; R.emergEnd=eE; GAME.grudges=gd; R.back=bk; R.held=hd; GAME.rbRep=rp; GAME.log=lg; GAME.lastDilemmaResult=null; GAME.splashNext=null; shut(); }
+  // ---- a second term that cannot run again is not told about a re-election
+  { var gt=GAME.turn, gm=GAME.term, en=GAME.enforceTermLimit; GAME.enforceTermLimit=true; GAME.term=2; GAME.turn=GAME.termLengthTurns+GAME.midtermTurn+2; var l2=nextBallotInfo().label; GAME.term=1; GAME.turn=GAME.midtermTurn+2; var l1=nextBallotInfo().label; GAME.term=gm; GAME.turn=gt; GAME.enforceTermLimit=en; ok(!/re-election/.test(l2)&&/re-election/.test(l1),"the next ballot is misnamed: "+l1+" / "+l2); }
   // ---- the rebuild played back, and After the Big One's last screen
   GAME.scenario="bigOne"; var fr=function(t,v,l,s){ return {t:t,r:[v,v,v],v:v,d:1000*(100-v),a:500,s:s||0,l:l||[]}; };
   R.film=[fr(0,0),fr(2,20,["Waldport"],1),fr(9,60,["Waldport"],1),fr(18,100,[],1)]; R.hist=[{t:0,h:0,b:0,p:0},{t:5,h:10,b:10,p:10}];

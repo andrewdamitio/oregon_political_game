@@ -384,7 +384,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(SITUATIONS.rbCampusClosed.trigger()&&/students transfer/.test(SITUATIONS.rbCampusClosed.desc)&&rbStudentsLeaving()>0,"closed campuses are not a crisis that sends students away");
   // reopening is news, the universities' a bright spot, once each
   GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null; R.homes=R.bridges=R.hospitals=60; GAME.turn=5; GAME.log=[]; rbServicesTick();
-  ok(R.svcOpen.universities===5&&GAME.activeSituations.rbCampusOpen&&allS().some(function(r){ return r.title==="The Universities Reopen"; })&&/courts are hearing cases/.test(GAME.log.join(" ")),"reopenings are not news: "+JSON.stringify(R.svcOpen)+" "+GAME.log.join(" | "));
+  ok(R.svcOpen.universities===5&&GAME.activeSituations.rbCampusOpen&&!GAME.activeSituations.rbCampusClosed&&allS().some(function(r){ return r.title==="The Universities Reopen"; })&&/courts are hearing cases/.test(GAME.log.join(" ")),"reopenings are not news: "+JSON.stringify(R.svcOpen)+" "+GAME.log.join(" | "));
   ok(SITUATIONS.rbCampusClosed.clear()&&rbStudentsLeaving()===0,"the campus crisis does not end when they reopen");
   endSituation("rbCampusOpen"); GAME.log=[]; rbServicesTick(); ok(!GAME.activeSituations.rbCampusOpen&&!GAME.log.length,"a service reopens twice");
   // the shelter card's campus option holds the universities back
