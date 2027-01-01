@@ -16,9 +16,9 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var vis=function(id){ var e=document.getElementById(id); return !!e&&!e.classList.contains("hidden"); };
   var pmUp=vis("platformModal"), seqUp=[].some.call(document.querySelectorAll("body > *"),function(e){ return /START OF/i.test(e.innerText||"")&&getComputedStyle(e).display!=="none"; })||vis("dilemmaModal")||vis("reportModal");
   shut();
-  // no platform in the Big One: no pledges as you take office, and the quarter's briefing opens instead
+  // no platform in the Big One: no pledges as you take office, and nothing waits before the quake
   ok(!pmUp&&promisesOff()&&!(GAME.activePromises||[]).length,"the Big One asks for a platform");
-  ok(seqUp||GAME.pendingDilemma==="rbReady","with no platform the game does not open on its first quarter");
+  ok(!GAME.pendingDilemma&&!DILEMMAS.rbReady,"a card waits before the quake: "+GAME.pendingDilemma);
   GAME.reviseWindow={term:GAME.term, until:GAME.turn+1}; ok(!platformReviseOpen(),"the midterm offers to amend a platform the Big One does not have"); GAME.reviseWindow=null;
   ok(promiseScorecardHTML()==="","the ballot scorecard shows pledges in the Big One");
   currentView="camphq"; detailKey=null; render(); var hq=document.getElementById("main").textContent;
@@ -49,7 +49,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(QUAKE_X>1&&near(sitMitigation("cascadiaQuake"),QUAKE_X),"After the Big One's quake does not hit at full strength");
   var hm0=honeymoonLift(); ok(hm0>0,"a new governor has no honeymoon before the quake");
   GAME.capital=50; GAME.mandateShock=0;
-  ok(GAME.pendingDilemma==="rbReady","the readiness card is not waiting as the game opens"); GAME.pendingDilemma=null; GAME.turn=0; rollEvents(); ok(GAME.quakeTurn===0,"the quake does not strike as the first quarter ends: "+GAME.quakeTurn);
+  GAME.pendingDilemma=null; GAME.turn=0; rollEvents(); ok(GAME.quakeTurn===0,"the quake does not strike as the first quarter ends: "+GAME.quakeTurn);
   var R=GAME.rebuild;
   // extraordinary politics: capital, a lift to the mandate, and an opposition ready to work with you
   ok(GAME.activeSituations.quakeRally&&eventLength(SITUATIONS.quakeRally)===RALLY_LEN&&rallyStrength()===1&&GAME.capital>50&&GAME.mandateShock>0,"the quake does not bring extraordinary politics: capital "+GAME.capital+" mandate "+GAME.mandateShock);
@@ -713,16 +713,22 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.lastDilemmaResult=null; endSituation("fedDisasterAid"); GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null;
   GAME.rebuild=null; GAME.scenario=""; ok(!rbOn()&&rbDeskHTML()===""&&rbElectionHTML()===""&&!scenSitOff("businessExodus"),"a regular game with no quake has the rebuild");
   GAME.activeSituations={}; GAME.situationAge={}; GAME.turn=0;
-  // the quarter before: the readiness card, and what it buys when the quake strikes
-  localStorage.setItem("sc_scenario","bigOne"); bootWorld("liberal"); GAME.turn=0;
-  ok(GAME.pendingDilemma==="rbReady"&&/Emergency Management/.test(DILEMMAS.rbReady.text()),"the game does not open on the readiness card: "+GAME.pendingDilemma);
-  var dbt=GAME.structuralDebt||0; resolveDilemma(0); shut(); GAME.lastDilemmaResult=null;
-  ok(GAME.rbReady==="stock"&&near(GAME.structuralDebt-dbt,RB_READY_DEBT,0.01),"stockpiling does not cost money");
-  GAME.turn=0; rollEvents(); var Rr=GAME.rebuild;
-  ok(Rr&&Rr.fuelLen===RB_FUEL_STOCK&&Rr.powerBoost===RB_READY_POWER&&rbPower()===RB_POWER0+RB_READY_POWER&&eventLength(SITUATIONS.rbFuel)===2&&rbFuelX(3)===1,"the stockpile does not shorten the fuel shortage: "+JSON.stringify(Rr));
-  GAME.turn=1; maybeFireDilemma(); ok(GAME.pendingDilemma!=="rbReady","the readiness card comes twice");
-  bootWorld("liberal"); GAME.turn=0; GAME.rbReady="drill"; rollEvents();
-  ok(GAME.rebuild&&GAME.rebuild.d0===Math.round(Math.round(RB_DISPLACED0*GAME.quakeMit/QUAKE_X/1000)*1000*(1-RB_READY_DRILL)/1000)*1000&&GAME.rebuild.hospitals===RB_READY_HOSP,"the drill does not leave fewer displaced: "+JSON.stringify(GAME.rebuild));
+  // the first 72 hours: three choices on the quake's own screens, each moving where the rebuild starts
+  localStorage.setItem("sc_scenario","bigOne"); bootWorld("liberal"); GAME.turn=0; GAME.pendingDilemma=null; rollEvents();
+  var Rr=GAME.rebuild, base=JSON.stringify(Rr), gr0=GAME.grudges.slice(), rbhTry=function(i,o){ GAME.rebuild=JSON.parse(base); GAME.grudges=gr0.slice(); rbHourPick(i,o); return GAME.rebuild; };
+  ok(RB_HOURS.length===3&&RB_HOURS.every(function(H){ return H.options.length===3&&H.options.every(function(o){ var x=typeof o.text==="function"?o.text():o.text; return x.length>80&&!/NaN|undefined|  /.test(x); }); }),"the first 72 hours read badly");
+  var R0=JSON.parse(base); RB_HOURS.forEach(function(H,i){ H.options.forEach(function(o,k){ var R1=rbhTry(i,k); ok(JSON.stringify(R1)!==base||GAME.grudges.length>gr0.length,H.id+" "+k+" does nothing"); ["homes","bridges","hospitals"].forEach(function(t){ var s=0; for(var r in RB_REGIONS)s+=RB_REG_W[t][r]*rbRegVal(r,t,R1); ok(near(s,R1[t],0.1),H.id+" "+k+" leaves the regions and the state apart on "+t+": "+s+" "+R1[t]); }); }); });
+  ok(near(rbhTry(0,2).hospitals,R0.hospitals+RBH_HOSP,0.1)&&rbhTry(1,1).fuelLen===RBH_FUEL&&eventLength(SITUATIONS.rbFuel)===RBH_FUEL+1,"the hospitals or the passes do not do what they say");
+  var Rc=rbhTry(1,2); ok(near(rbRegVal("coast","bridges",Rc)-rbRegVal("coast","bridges",R0),RBH_101,0.3)&&near(rbRegVal("metro","bridges",Rc),rbRegVal("metro","bridges",R0),0.3),"the coast's roads do not open on the coast: "+rbRegVal("coast","bridges",Rc));
+  var Rb0=rbhTry(2,0); ok(Rb0.d0===R0.d0-RBH_BUS&&Rb0.left===(R0.left||0)+RBH_BUS&&Rb0.leftCoast>0,"the buses do not carry people out of the state");
+  var Rs=rbhTry(2,1); ok(near(rbSvcMod("schools",Rs),-RBH_SCHOOL)&&near(Rs.leaveX,1-RBH_STAY,0.001)&&near(rbhTry(2,2).mods.homes,1+RBH_HOMES,0.001),"the schools or the tents do not do what they say");
+  // and on the screen: three choices, no key passes one, then the start of the rebuild
+  GAME.rebuild=JSON.parse(base); GAME.grudges=gr0.slice(); GAME.rbChoices=null; GAME.pendingQuake={}; var nx=0; showQuakeScreen(function(){ nx++; }); $("#quakeContinue").click();
+  for(var hi=0;hi<3;hi++){ ok($("#midtermCard").querySelectorAll("[data-opt]").length===3&&$("#midtermCard").textContent.indexOf(RB_HOURS[hi].title)>=0&&!nx,"hour screen "+hi+" does not show");
+    document.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true})); document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})); ok($("#midtermCard").textContent.indexOf(RB_HOURS[hi].title)>=0&&!$("#midtermModal").classList.contains("hidden"),"a key passes hour "+hi);
+    $('#midtermCard [data-opt="'+hi+'"]').click(); }
+  ok(/The rebuild begins/.test($("#midtermCard").textContent)&&!/NaN|undefined/.test($("#midtermCard").textContent),"the 72 hours do not end on where the rebuild starts"); $("#quakeHoursOk").click();
+  ok(nx===1&&$("#midtermModal").classList.contains("hidden")&&RB_HOURS.every(function(H,i){ return GAME.rbChoices[H.id]===H.options[i].label; })&&rbRecordHTML("now").indexOf("Where the search teams go")>0,"the 72 hours do not hand back to the quarter, or are not on the record");
   // when the rally ends behind what voters expect, the opposition holds hearings
   GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null; GAME.turn=8; var Rb=GAME.rebuild; Rb.homes=Rb.bridges=Rb.hospitals=20;
   var om=GAME.opposition.momentum=30, cb=GAME.capital=40; endSituation("quakeRally");
@@ -741,8 +747,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(GAME.scenario==="bigOne"&&POLICIES.cascadiaAuthority&&POLICIES.cascadiaAuthority.enacted&&CATALOG.rebuildBonds&&!CATALOG.highSpeedRail&&!CATALOG.jordanCoveLNG,"a resumed After the Big One save does not have its laws: "+[GAME.scenario,!!POLICIES.cascadiaAuthority,!!CATALOG.rebuildBonds,!!CATALOG.highSpeedRail].join(" "));
   // the rebuild's history, its chart and the record of choices
   localStorage.setItem("sc_scenario","bigOne"); bootWorld("liberal"); GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null;
-  GAME.turn=0; GAME.pendingDilemma="rbReady"; resolveDilemma(1); shut(); GAME.lastDilemmaResult=null;
-  GAME.turn=0; rollEvents(); var Rh=GAME.rebuild;
+  GAME.turn=0; rollEvents(); var Rh=GAME.rebuild; rbHourPick(0,0);
   ok(Rh&&Rh.hist&&Rh.hist.length===1&&Rh.hist[0].t===0,"the quake does not start the rebuild's history: "+JSON.stringify(Rh&&Rh.hist));
   ok(rbChartHTML()===""&&rbRecordHTML("now").indexOf("rb-chart")<0,"a chart is drawn with one quarter to show");
   for(var th=2;th<=4;th++){ GAME.turn=th; rbTick(); GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null; }
@@ -750,7 +755,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var chh=rbChartHTML(); ok(/<svg/.test(chh)&&(chh.match(/<polyline/g)||[]).length===4&&(chh.match(/class="rbc-hit"/g)||[]).length===4&&/What voters expect/.test(chh)&&!/NaN|undefined/.test(chh),"the rebuild chart is wrong: "+chh.slice(0,200));
   ok(/rb-chart/.test(rbDeskHTML()),"the rebuild on the board has no chart");
   GAME.pendingDilemma="rbPowers"; var pl=DILEMMAS.rbPowers.options[1].label; resolveDilemma(1); shut(); GAME.lastDilemmaResult=null;
-  ok(GAME.rbChoices&&GAME.rbChoices.rbReady===DILEMMAS.rbReady.options[1].label&&GAME.rbChoices.rbPowers===pl,"the rebuild choices are not recorded: "+JSON.stringify(GAME.rbChoices));
+  ok(GAME.rbChoices&&GAME.rbChoices.rbhSearch===RB_HOURS[0].options[0].label&&GAME.rbChoices.rbPowers===pl,"the rebuild choices are not recorded: "+JSON.stringify(GAME.rbChoices));
   var rec=rbRecordHTML("end");
   ok(/The choices you made/.test(rec)&&rec.indexOf(pl)>0&&rec.indexOf(DILEMMAS.rbPowers.title)>0&&/rb-chart/.test(rec)&&/was not met|was met/.test(rec)&&!/NaN|undefined/.test(rec),"the rebuild record is wrong: "+rec.slice(0,300));
   ok(/Halfway through the term/.test(rbRecordHTML("mid"))&&/voters expect/.test(rbRecordHTML("now")),"the rebuild record's note is wrong");
