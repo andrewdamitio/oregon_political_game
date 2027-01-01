@@ -104,6 +104,10 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   currentView="board"; detailKey=null; render(); var bd=$("#rbBoard");
   ok(bd&&bd.classList.contains("rbpage")&&!bd.dataset.wlink&&bd.querySelector("[data-rbpace]")&&bd.querySelector(".rb-chart")&&bd.querySelector("#rbSpend")&&!$(".rbdesk[data-wlink=rebuild]"),"the board does not carry the whole rebuild: "+(bd?bd.textContent.slice(0,300):"none"));
   var cc=$(".crisis-card"); ok(!cc||(bd.compareDocumentPosition(cc)&Node.DOCUMENT_POSITION_FOLLOWING),"the rebuild does not sit above the crises");
+  // what you set comes before what there is to read, which is folded and stays as you left it
+  var fo=bd.querySelectorAll(".rb-fold"), af=function(a,b){ return !!(a&&b&&(a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING)); };
+  ok(fo.length>=5&&![].some.call(fo,function(x){ return x.open; })&&["[data-rbpace]","[data-rbsplit]","[data-rbprio]","[data-rbunits]",".rb-notes"].every(function(s){ var e=bd.querySelector(s); return e&&!e.closest(".rb-fold")&&af(e,fo[0]); }),"the rebuild's controls do not come before the folded parts: "+fo.length);
+  RB_FOLDS.miles=true; render(); ok($('#rbBoard [data-rbfold="miles"]').open&&!$('#rbBoard [data-rbfold="regions"]').open,"an opened part does not stay open"); delete RB_FOLDS.miles; render();
   openDetail("rebuild"); ok(currentView==="board"&&!detailKey&&$("#rbBoard"),"a link to the rebuild does not land on the board");
   currentView="detail"; detailKey="rebuild"; render(); ok(currentView==="board"&&!detailKey,"an old link to the rebuild's page does not land on the board");
   window.rbPg=function(){ currentView="board"; detailKey=null; render(); return $(".rbpage"); };
@@ -689,6 +693,12 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.polSearch="Temporary Housing Sites Act"; currentView="policies"; detailKey=null; render(); ok(/Only after the Cascadia quake/.test($("#main").textContent)&&/exist only after the Cascadia quake/.test($("#main").textContent),"New Policies does not say the quake's laws come with the quake"); GAME.polSearch=""; currentView="board"; render();
   ok(scenSitOff("businessExodus")&&scenSitOff("layoffWave")&&!scenSitOff("doomLoop"),"the regular game's quake does not hold the crises the rebuild stands in for, or leaves out the scenario's");
   startSituation("doomLoop"); ok(GAME.activeSituations.doomLoop,"a regular game cannot have the Portland Doom Loop"); endSituation("doomLoop");
+  // leaving office before the goal is due is judged on the pace, and the board says so
+  var kq5=GAME.quakeTurn,kt5=GAME.turn,km5=GAME.term,kg5=Rg.goalT,hv=[Rg.homes,Rg.bridges,Rg.hospitals]; GAME.term=2; GAME.quakeTurn=27; GAME.turn=31; Rg.goalT=41;
+  ok(rbGoalPast()&&/Your last term ends before then/.test(rbGoalHTML(Rg)),"the board promises a goal due after the last term");
+  Rg.homes=Rg.bridges=Rg.hospitals=5; ok(/left behind schedule/.test(rbVerdict(Rg))&&!/stalled/.test(rbRecordHTML("end")),"a goal not yet due is called a failure");
+  Rg.homes=Rg.bridges=Rg.hospitals=45; ok(/left on pace/.test(rbVerdict(Rg)),"a rebuild on pace is not credited"); GAME.term=1; ok(!rbGoalPast(),"a first term is called the last");
+  Rg.homes=hv[0]; Rg.bridges=hv[1]; Rg.hospitals=hv[2]; GAME.quakeTurn=kq5; GAME.turn=kt5; GAME.term=km5; Rg.goalT=kg5;
   // a goal that falls in the next term is not called the term's end, and a forecast runs to the quarter it names
   ok(!/the term's end|Not this term|as the term ends/i.test(rbDeskHTML())&&rbDeskHTML().indexOf("the end of "+turnLabel(rbEndTurn()))>0,"the regular game's projection calls the goal's quarter the term's end");
   ok(rbAtTermEnd("homes",Rg.goalT-4)<rbAtTermEnd("homes",Rg.goalT),"a track's forecast does not stop at the quarter it is given");

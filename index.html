@@ -1254,6 +1254,19 @@
   .rb-how{font-size:12.5px;color:var(--muted-2);line-height:1.45;margin:0 0 10px}
   .rb-sum{font-size:13px;color:var(--muted-1);margin:2px 0 8px;line-height:1.45}
   .rbpage .rb-ph{margin-top:18px}
+  .rb-fold{border-top:1px solid var(--line)}
+  .rb-fold:first-of-type{margin-top:20px}
+  .rb-fold:last-of-type{border-bottom:1px solid var(--line);margin-bottom:10px}
+  .rb-fold>summary{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;padding:11px 4px;cursor:pointer;list-style:none}
+  .rb-fold>summary::-webkit-details-marker{display:none}
+  .rb-fold>summary::before{content:"\25B8";color:var(--clay);flex:none}
+  .rb-fold[open]>summary::before{content:"\25BE"}
+  .rb-fold>summary:hover b{text-decoration:underline}
+  .rb-fold>summary b{font-size:15px}
+  .rb-fold>summary span{font-size:12.5px;color:var(--muted-2)}
+  .rb-fold-in{padding:0 2px 12px}
+  .rb-fold-in>.rb-ph:first-child{margin-top:4px}
+  @media (max-width:560px){ .rb-fold>summary b{flex:1} .rb-fold>summary span{flex:1 1 100%;padding-left:20px} }
   .rbpage .rb-top{margin-top:4px}
   .rbpage .sectionsub{margin-bottom:6px}
   button.rb-sv,button.rb-t{font:inherit;text-align:left;cursor:pointer}
@@ -18054,6 +18067,8 @@ function rbVerdict(R){ R=R||GAME.rebuild; if(!R)return "";
   const left=R.left||0;
   const head=R.done!=null?"The governor who rebuilt Oregon"
     :R.met!=null?"A rebuild that kept its promise"
+    // out of office before the goal was due: judged on the pace, not the goal
+    :R.goalT!=null&&GAME.turn<=R.goalT?(rbGap()<=1?"A rebuild left on pace":"A rebuild left behind schedule")
     :rbAvg(R)>=RB_GOAL-15?"A rebuild that came up short"
     :"The rebuild that stalled";
   const tail=left>=100000?" "+left.toLocaleString("en-US")+" Oregonians gave up waiting and left, and that is part of the story too."
@@ -18710,6 +18725,8 @@ function rbEndName(){ const R=GAME.rebuild; return R&&R.goalT!=null?"the end of 
 /* the Capitol card's line, if an inauguration has come since the quake */
 function rbInauguralText(){ const L=GAME.termLengthTurns, q=GAME.quakeTurn; if(q==null||Math.floor(GAME.turn/L)<=Math.floor(q/L))return "";
   return " Your "+(GAME.term===2?"second":"latest")+" inauguration was held on steps still wrapped in scaffolding, under the gilded Pioneer on the dome."; }
+/* the goal falls after you have left office for good: a quake late in a last term */
+function rbGoalPast(){ const R=GAME.rebuild; return !!R&&R.goalT!=null&&R.met==null&&termLimited()&&R.goalT>GAME.term*GAME.termLengthTurns-1; }
 /* the quarter the goal is judged */
 function rbGoalTurn(){ const R=GAME.rebuild; return R&&R.goalT!=null?R.goalT:GAME.term*GAME.termLengthTurns-1; }
 /* the three tracks a quarter on, at the current settings (a copy) */
@@ -18834,12 +18851,16 @@ function rbFinished(){
       +((R.left||0)>0?(R.left||0).toLocaleString("en-US")+" Oregonians who left have not come back, but the ones who stayed have a state that is built to take the next one.":"The ones who stayed have a state that is built to take the next one.")
       +"\n\nYour mandate rises by "+RB_DONE_MANDATE+", and you gain "+RB_DONE_CAPITAL+" political capital."});
 }
-/* THE REBUILD'S PAGES. The Governing Board carries a short card (rbDeskHTML)
-   that opens the rebuild's own page (rbPageHTML, detail key "rebuild"): the
-   tracks, the chart, the recovery's measures with health and the economy,
-   the public services (each with a page of its own, "rbs_<key>"), and the
-   pace, with what each pace would cost and spare by the term's end
-   (rbProject). */
+/* THE REBUILD ON THE GOVERNING BOARD (rbPageHTML). First where it stands
+   and what is new this quarter, then everything you set: the pace, where the
+   dollars go, which region goes first and where the displaced live. What is
+   there to read follows, each part folded to a line that says where it
+   stands (rbFold): what each pace would cost and spare (rbProject), the
+   milestones and the chart, the regions, the recovery, the public services
+   (each with a page of its own, "rbs_<key>") and the electorate. A part you
+   open stays open as the board is drawn again. */
+const RB_FOLDS={};
+function rbFold(k,title,sum,body){ return body?`<details class="rb-fold" data-rbfold="${k}"${RB_FOLDS[k]?" open":""}><summary><b>${title}</b><span>${sum}</span></summary><div class="rb-fold-in">${body}</div></details>`:""; }
 function rbTrackRowsHTML(R){
   const endT=rbGoalTurn()>=GAME.turn?rbGoalTurn():rbEndTurn(), left=Math.max(0,endT-GAME.turn+1);
   return Object.keys(RB_TRACKS).map(k=>{
@@ -18859,7 +18880,7 @@ function rbGoalHTML(R){
     const fin=`Finishing the rebuild, every track at 100%, adds ${RB_DONE_MANDATE} to your mandate and ${RB_DONE_CAPITAL} political capital.`;
     if(R.met!=null)return `<div class="rb-goal met">${ico('check')} Goal met in ${turnLabel(R.met)}: +${RB_GOAL_MANDATE} mandate, +${RB_GOAL_CAPITAL} political capital.</div>`+(rbDone(R)?"":`<div class="rb-goal">${fin}</div>`);
     if(GAME.turn>R.goalT)return `<div class="rb-goal">The goal, every track at ${RB_GOAL}% and fewer than ${RB_DISPLACED_GOAL.toLocaleString("en-US")} displaced by ${turnLabel(R.goalT)}, was missed. ${fin}</div>`;
-    return `<div class="rb-goal">The rebuild's goal: every track at ${RB_GOAL}% and fewer than ${RB_DISPLACED_GOAL.toLocaleString("en-US")} Oregonians displaced as ${turnLabel(R.goalT)} ends. Meeting it adds ${RB_GOAL_MANDATE} to your mandate and ${RB_GOAL_CAPITAL} political capital.</div>`;
+    return `<div class="rb-goal">The rebuild's goal: every track at ${RB_GOAL}% and fewer than ${RB_DISPLACED_GOAL.toLocaleString("en-US")} Oregonians displaced as ${turnLabel(R.goalT)} ends. Meeting it adds ${RB_GOAL_MANDATE} to your mandate and ${RB_GOAL_CAPITAL} political capital.${rbGoalPast()?` Your last term ends before then, in ${turnLabel(GAME.term*GAME.termLengthTurns-1)}, so your record will say whether you left the rebuild on pace.`:""}</div>`;
   }
   return R.met!=null
     ? `<div class="rb-goal met">${ico('check')} Goal met in ${turnLabel(R.met)}: +${RB_GOAL_MANDATE} mandate, +${RB_GOAL_CAPITAL} political capital.</div>`
@@ -18947,9 +18968,7 @@ function rbPaceHTML(){
       ${(()=>{ const c=rbCap(R); return c<RB_SPEND_MAX?`<div class="rb-capbar" title="Past $${c.toFixed(1)}B a year the crews are full"><i style="left:${at(Math.max(RB_SPEND_MIN,c))}"></i></div>`:""; })()}
       <div class="rb-slide-ends">${Object.keys(RB_PACE).map(k=>`<span style="left:${at(RB_PACE[k].cost)}">${RB_PACE[k].name}</span>`).join("")}</div></div>
     ${rbCrewHTML()}
-    ${rbSplitHTML()}
-    <div class="rb-ph">What the pace costs and spares <span>Played forward to ${R.goalT!=null?"the end of ":"the end of the term, "}${turnLabel(rbEndTurn())}</span></div>
-    <div id="rbToll">${rbTollHTML(cur)}</div>`;
+    ${rbSplitHTML()}`;
 }
 /* where the dollars go: a slider a track */
 function rbSplitLine(k,s,R){ R=R||GAME.rebuild; const sp=rbSplit(Object.assign({},R,{split:s}));
@@ -19058,39 +19077,49 @@ function rbRegionsHTML(R){
     return `<div class="rb-row rb-regrow${lag>=RB_LAG_AT&&!done?" short":""}"><span class="rb-n">${rbRegName(r)}${first?' <em class="rb-first">First</em>':""}</span><b class="rb-v">${Math.round(a)}%</b>
       <span class="rb-bar"><i style="width:${clamp(a,0,100)}%"></i><u style="left:${clamp(st,0,100)}%" title="The state's average"></u></span>
       <span class="rb-s">${tr}${done?"":" · "+disp[r].toLocaleString("en-US")+" displaced"}</span>${note?'<span class="rb-s">'+note+'</span>':""}</div>`; }).join("");
-  return `<div class="rb-ph">Region by region <span>The mark on each bar is the state's average. The east was barely touched</span></div>
+  return `<div class="rb-how">The mark on each bar is the state's average. The east was barely touched.</div>
     <div class="rb-reg"><div class="rb-regmap">${rbRegMapHTML(R)}</div><div class="rb-rows">${rows}</div></div>
-    ${done?"":'<div class="rb-how">The coast is the hardest to reach, so the same crews get less done there, and its homes and hospitals go slower still until its own bridges are back. A region that falls well behind the state\'s average turns on you, more the further it falls.</div>'+rbPrioHTML()}`;
+    ${done?"":'<div class="rb-how">The coast is the hardest to reach, so the same crews get less done there, and its homes and hospitals go slower still until its own bridges are back. A region that falls well behind the state\'s average turns on you, more the further it falls.</div>'}`;
 }
 /* the rebuild, as it sits on the Governing Board */
+/* the parts there to read, folded */
+function rbReadHTML(R){
+  const done=rbDone(R), endT=rbEndTurn(), pc=v=>Math.round(v)+"%";
+  const chart=(()=>{ const c=rbChartHTML(R); return c?`<div class="rb-ph">Since the quake <span>Each track against what voters expect, through ${turnLabel(endT)}</span></div>`+c:""; })();
+  const got=RB_MILESTONES.filter(M=>rbMileAt(M,R)!=null).length, open=Object.keys(RB_SERVICES).filter(k=>rbServiceOpen(k,R)>=90).length, nS=Object.keys(RB_SERVICES).length, left=R.left||0;
+  let h="";
+  if(!done)h+=rbFold("toll","What the pace costs and spares",`Each pace played forward to ${R.goalT!=null?"the end of ":"the end of the term, "}${turnLabel(endT)}`,`<div id="rbToll">${rbTollHTML(rbSpendSet(R))}</div>`);
+  h+=rbFold("miles","Milestones and progress",`${got} of ${RB_MILESTONES.length} reached · ${done?"finished":pc(rbAvg(R))+" rebuilt, voters expect "+pc(rbExpected())}`,rbMilesHTML()+chart);
+  h+=rbFold("regions","Region by region",Object.keys(RB_REGIONS).map(r=>rbRegName(r).replace(/^The /,"").replace(/^./,c=>c.toUpperCase())+" "+pc(rbRegAvg(r,R))).join(" · "),rbRegionsHTML(R));
+  h+=rbFold("recovery","The recovery, health and the economy",`${pc(rbBusiness(R))} of businesses open · ${left.toLocaleString("en-US")} have left Oregon`,
+    `<div class="rb-ph">The recovery <span>What follows the tracks</span></div>`+rbRecHTML(R)+`<div class="rb-ph">Health and the economy <span>Against the quarter before the quake</span></div>`+rbEconHTML());
+  h+=rbFold("services","Public services",`${open} of ${nS} back to normal`,
+    `<div class="rb-how">The laws and agencies behind each deliver only part of their effect until it reopens. Open one to see ${done?"what is holding it back":"how to reopen it faster"}.</div>`+rbSvcTilesHTML(R));
+  return h+rbFold("voters","The electorate","Who is left to vote, and where",rbElectorateDeskHTML());
+}
 function rbPageHTML(){
   const R=GAME.rebuild;
   if(!R)return "";
-  const d=rbDisplaced(), endT=rbEndTurn();
-  const chart=(()=>{ const c=rbChartHTML(R); return c?`<div class="rb-ph">Since the quake <span>Each track against what voters expect, through ${turnLabel(endT)}</span></div>`+c:""; })();
+  const d=rbDisplaced();
   const box=h=>`<div class="wdesk rbdesk rbpage" id="rbBoard">${h}</div>`;
   if(rbDone()){
     let h=`<div class="wdesk-h">${ico('wrench')} The rebuild is finished</div>`;
     h+=`<div class="wdesk-t">Every home, bridge and hospital that came down has been rebuilt${R.met!=null?", and the goal was met in "+turnLabel(R.met):""}. The Cascadia Rebuild line is off the budget.</div>`;
-    h+=rbMilesHTML()+chart+rbRegionsHTML(R)+`<div class="rb-ph">The recovery</div>`+rbRecHTML(R)+`<div class="rb-ph">Health and the economy</div>`+rbEconHTML()
-      +`<div class="rb-ph">Public services <span>Open one to see what is holding it back</span></div>`+rbSvcTilesHTML(R)+rbElectorateDeskHTML();
-    return box(h);
+    return box(h+rbReadHTML(R));
   }
   let h=`<div class="wdesk-h">${ico('wrench')} The rebuild</div>`;
   h+=`<div class="wdesk-t">The homes, bridges and roads, and hospitals and clinics the quake brought down come back a share each quarter, at the pace you set below. How far they have come sets how hard the quake still bites: on the budget, on health and the economy, and on how soon families come home.</div>`;
   h+=`<div class="rb-top"><div class="rb-big${d<RB_DISPLACED_GOAL?" ok":""}"><b>${d.toLocaleString("en-US")}</b><span>Oregonians still displaced</span></div><div class="rb-rows">${rbTrackRowsHTML(R)}</div></div>`;
-  h+=rbGoalHTML(R)+rbLinkDeskHTML(R)+rbMilesHTML()+chart+rbRegionsHTML(R)+rbHousingHTML(R);
-  h+=`<div class="rb-ph">The recovery <span>What follows the tracks</span></div>`+rbRecHTML(R);
-  h+=`<div class="rb-ph">Health and the economy <span>Against the quarter before the quake</span></div>`+rbEconHTML();
-  h+=`<div class="rb-ph">Public services <span>The laws and agencies behind each deliver only part of their effect until it reopens. Open one to see how to reopen it faster</span></div>`+rbSvcTilesHTML(R);
-  h+=rbPaceHTML()+rbElectorateDeskHTML();
+  h+=rbGoalHTML(R)+rbLinkDeskHTML(R);
   h+=`<div class="rb-ph">This quarter</div><ul class="rb-notes">${rbNotes().map(t=>`<li>${t}</li>`).join("")}</ul>`;
+  h+=rbPaceHTML()+rbPrioHTML()+rbHousingHTML(R)+rbReadHTML(R);
   h+=`<div class="rb-foot"><span class="sf-l" data-detail="s_cascadiaQuake">The Cascadia Earthquake's own page →</span></div>`;
   return box(h);
 }
 /* the rebuild's links and controls, wherever it is drawn: a page opened
    from it comes back to it, and a law not yet passed is a card on New Policies */
 function rbWire(root){
+  root.querySelectorAll('[data-rbfold]').forEach(x=>x.addEventListener('toggle',()=>{ RB_FOLDS[x.dataset.rbfold]=x.open; }));
   root.querySelectorAll('[data-detail]').forEach(el=>{ const go=()=>{ const k=el.dataset.detail;
       if(k.startsWith("np_")){ const c=CATALOG[k.slice(3)]; GAME.polSearch=c?c.name:""; currentView="policies"; detailKey=null; render(); window.scrollTo(0,0); return; }
       window._openFrom="rebuild"; openDetail(k); };
@@ -31334,7 +31363,7 @@ function prPartyFull(pid){ return "the "+prParty(pid).name+" Party"; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.9";
+const GAME_VERSION="16.10";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -31458,6 +31487,7 @@ const VERSION_HISTORY=[
   ["16.7","December 31, 2026","The rebuild now comes with the Cascadia quake in any game, not only in After the Big One: the board, its cards, its laws, the rally and a goal 14 quarters after the quake. The quake hits as hard, and Washington pays the same share, as in the scenario."],
   ["16.8","December 31, 2026","Your appointees and departments no longer propose legislation, except laws about disasters: the Cascadia quake's, earthquake preparedness and wildfire. After the quake, departments do nothing on their own until everything is rebuilt."],
   ["16.9","January 1, 2027","On phones the Take office button could sit out of reach behind the browser's address bar, so a new game could not be started. Every popup and full-screen page now fits the part of the screen you can see, and Take office stays at the bottom as you scroll."],
+  ["16.10","January 1, 2027","After the Cascadia quake the board puts what you set first, and folds the charts, tables and regions into lines you can open. A quake late in your last term is judged on whether you left the rebuild on pace, not on a goal that was never due."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
