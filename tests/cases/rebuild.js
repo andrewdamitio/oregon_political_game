@@ -95,11 +95,19 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   document.getElementById("splashOk").click(); ok(GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="Next one","a waiting splash does not come next");
   document.getElementById("splashOk").click(); ok(!GAME.lastDilemmaResult,"the splash queue does not empty"); shut();
   ok(near(rbFedMatch(),0.75)&&near(revenueBySource().fedDisasterAid,FED_AID_SHARE*quakeBudgetCost()*clamp(GAME.fedIndex,0.6,1.1)+0.75),"Washington does not pay half of the rebuild: "+rbFedMatch());
-  rbSetPace("allOut"); var capW=R.cap; R.cap=5; ok(near(spendingByArea().rebuild,3,0.25)&&near(rbFedMatch(),1.5)&&near(rbStep("homes"),RB_TRACKS.homes.rate*1.6*rbSeasonX()*rbFuelX()*rbLinkStepX()),"the all-out pace is not $3B a year at 1.6 times the speed with crews enough: "+[spendingByArea().rebuild,rbFedMatch(),rbStep("homes")].join(" "));
-  // the crews: past what they can do, dollars buy a third of the speed, cost more, and invite fraud
+  // full crews: everything the building trades can take on, and nothing past it
+  rbSetPace("allOut"); var capW=R.cap; R.cap=3+RB_CAP_LEFT*(R.left||0)/100000; ok(near(spendingByArea().rebuild,3,0.25)&&near(rbFedMatch(),1.5)&&near(rbStep("homes"),RB_TRACKS.homes.rate*1.6*rbSeasonX()*rbFuelX()*rbLinkStepX()),"full crews are not $3B a year at 1.6 times the speed when the limit is $3B: "+[spendingByArea().rebuild,rbFedMatch(),rbStep("homes")].join(" "));
+  // the crews' limit is the most that can be spent, and full crews follow it
   R.cap=capW; var cp=rbCap(); ok(near(cp,rbCapBase()-RB_CAP_LEFT*(R.left||0)/100000,0.001)&&rbCapBase()>=RB_CAP0&&cp<3,"the crews do not start at their cap: "+cp);
-  ok(near(rbWorkSpend(R),cp+RB_OVER_X*(3-cp))&&near(rbStep("homes"),RB_TRACKS.homes.rate*rbPaceX({spend:cp+RB_OVER_X*(3-cp)})*rbSeasonX()*rbFuelX()*rbLinkStepX())&&rbSpeedAt(3)<1.6,"dollars past the crews buy full speed");
-  ok(near(rbSpend(),3*rbCostX()*(1+RB_HEAT*(3-cp)/cp))&&near(rbFedMatch(),RB_FED_SHARE*rbSpend()),"dollars past the crews do not raise prices");
+  ok(near(rbSpendSet(R),cp)&&near(rbSpend(),cp*rbCostX())&&rbPreset()==="allOut"&&near(rbStep("homes"),RB_TRACKS.homes.rate*rbSpeedAt(cp)*rbSeasonX()*rbFuelX()*rbLinkStepX()),"full crews do not spend what the crews can take on: "+[rbSpendSet(R),cp]);
+  rbSetSpend(9); ok(near(rbSpendSet(R),cp)&&rbPreset()==="allOut","more can be spent than the crews can take on"); R.spend=2.9; ok(near(rbSpendSet(R),cp)&&rbPreset()==="allOut","an older save's figure past the crews is not their limit"); delete R.spend;
+  // out-of-state crews: a higher limit for four quarters, at a cost that does not follow the pace
+  { var rk=JSON.stringify(R), g0=GAME.grudges.length, t0=GAME.turn, m0=rbFedMatch(); rbSetPace("steady"); rbHireGuests();
+    ok(rbGuestOn()&&R.pace==="allOut"&&near(rbCap(),cp+RB_GUEST_CAP)&&near(rbSpend(),(cp+RB_GUEST_CAP)*rbCostX()+RB_GUEST_COST)&&near(rbFedMatch(),RB_FED_SHARE*rbSpend())&&rbSpeedAt(rbCap())>rbSpeedAt(cp),"out-of-state crews do not raise the limit, or cost nothing: "+[rbCap(),rbSpend()]);
+    var un=R.guest; rbHireGuests(); ok(R.guest===un,"out-of-state crews can be hired twice at once"); rbGuestTick(R); ok(GAME.grudges.some(function(g){ return g.label===RB_GUEST_LABEL&&g.target==="i_housingAffordability"&&near(g.value,-RB_GUEST_RENT); }),"out-of-state crews take no housing");
+    GAME.turn=un; rbGuestTick(R); ok(R.guest===null&&near(rbCap(),cp)&&near(rbSpendSet(R),cp)&&rbGuestCost()===0,"out-of-state crews do not go home after a year"); GAME.turn=t0;
+    GAME.grudges=GAME.grudges.filter(function(g){ return g.label!==RB_GUEST_LABEL; }); GAME.rebuild=JSON.parse(rk); R=GAME.rebuild; }
+
   var cq=R.cap; rbCapTick(R); ok(near(R.cap,(cq==null?RB_CAP0:cq)+RB_CAP_GROW),"the crews do not grow on their own"); rbSetTrain(true); var sT=rbSpend(); rbCapTick(R); ok(R.train&&near(R.cap,(cq==null?RB_CAP0:cq)+2*RB_CAP_GROW+RB_TRAIN_GROW)&&near(rbTrainCost(),RB_TRAIN_COST)&&near(rbFedMatch(),RB_FED_SHARE*rbWorkCost()),"training does not grow the crews, or Washington pays for it");
   rbSetTrain(false); R.cap=cq; ok(!R.train&&rbTrainCost()===0,"training does not stop");
   var Lx=R.left; R.left=200000; ok(near(rbCap(),rbCapBase()-2*RB_CAP_LEFT),"leaving does not shrink the crews"); R.left=Lx;
@@ -167,8 +175,8 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(/25,000 places/.test(DILEMMAS.rbShelter.options[0].text)&&/15,000 of the displaced/.test(DILEMMAS.rbShelter.options[2].text),"the shelter card does not say what it builds");
   var gN=GAME.grudges.length; rbPrioTick(); ok(GAME.grudges.length===gN,"spreading the repairs evenly still moves the counties");
   // the pace as dollars: the slider, and what each pace costs and spares
-  ok(near(rbPaceX({spend:0.6}),0.55)&&near(rbPaceX({spend:1.5}),1)&&near(rbPaceX({spend:3}),1.6)&&near(rbPaceX({spend:2.25}),1.3),"the pace's speed does not follow the presets' line");
-  rbSetSpend(2.1); ok(R.spend===2.1&&R.pace==="steady"&&near(rbSpend(),2.1*rbCostX())&&near(rbFraudPaceX(R),1.6,0.001)&&rbPreset()===null&&/\$2\.1B-a-year pace/.test(rbPaceText()),"the slider does not set the dollars: "+JSON.stringify([R.spend,R.pace,rbSpend()]));
+  ok(near(rbSpeedAt(0.6),0.55)&&near(rbSpeedAt(1.5),1)&&near(rbSpeedAt(3),1.6)&&near(rbSpeedAt(2.25),1.3),"the pace's speed does not follow the presets' line");
+  rbSetSpend(1.9); ok(R.spend===1.9&&near(rbSpend(),1.9*rbCostX())&&near(rbFraudPaceX(R),1.4,0.001)&&rbPreset()===null&&/\$1\.9B-a-year pace/.test(rbPaceText()),"the slider does not set the dollars: "+JSON.stringify([R.spend,R.pace,rbSpend()]));
   rbSetSpend(3); ok(R.spend==null&&R.pace==="allOut","a preset's figure is not that preset"); rbSetPace("steady"); ok(R.spend==null&&R.pace==="steady","a preset does not clear the slider");
   var Rp=JSON.stringify(R), tp=GAME.turn, gp=GAME.grudges.length, lp=GAME.log.length;
   var pS=rbProject(1.5), pA=rbProject(3), pM=rbProject(0.6);
@@ -178,9 +186,9 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(pS.pull.gdp<0&&pS.pull.health<0&&pS.pull.unemployment>0&&near(pS.boom.gdp,RB_BOOM_GDP,0.01)&&rbQuakePull("health")<0,"the projection has no drag on growth and health: "+JSON.stringify(pS.pull));
   var pg=rbPg();
   ok(pg.querySelector("#rbSpend")&&pg.querySelectorAll(".rb-toll thead th").length===4&&/Years spent displaced/.test(pg.textContent)&&/Public health: the quake's drag/.test(pg.textContent)&&/Growth: the rebuild's lift/.test(pg.textContent)&&pg.querySelectorAll(".rb-econ .rb-t").length===3&&/before the quake/.test(pg.textContent)&&!/NaN|undefined/.test(pg.innerHTML),"the rebuild's page has no slider, toll or health and economy: "+pg.textContent.slice(0,400));
-  var sl=$("#rbSpend"); sl.value="2.4"; sl.dispatchEvent(new Event("input"));
-  ok(/Your setting/.test($("#rbToll").textContent)&&$("#rbToll thead").querySelectorAll("th").length===5&&R.spend==null&&/\$2\.4B a year/.test($("#rbSpendOut").textContent),"moving the slider does not show its own column, or commits it");
-  sl.dispatchEvent(new Event("change")); ok(R.spend===2.4&&$("#rbSpend").value==="2.4"&&currentView==="board","letting go of the slider does not set the pace");
+  var sl=$("#rbSpend"); sl.value="1.8"; sl.dispatchEvent(new Event("input"));
+  ok(/Your setting/.test($("#rbToll").textContent)&&$("#rbToll thead").querySelectorAll("th").length===5&&R.spend==null&&/\$1\.8B a year/.test($("#rbSpendOut").textContent),"moving the slider does not show its own column, or commits it");
+  sl.dispatchEvent(new Event("change")); ok(R.spend===1.8&&$("#rbSpend").value==="1.8"&&currentView==="board","letting go of the slider does not set the pace");
   rbSetPace("steady");
   // where the dollars go: a share a track, diminishing returns, a finished track's share to the others
   ok(!R.split&&rbSplitEven()&&near(rbSplitX("homes"),1)&&near(rbSplitX("bridges"),1),"the dollars do not start split evenly");
@@ -200,6 +208,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   $("[data-rbspliteven]").click(); ok(!R.split&&!$("[data-rbspliteven]"),"split evenly does not reset the split");
   var mp=rbProject(rbSpendSet()), mch=document.querySelectorAll(".rb-miles .rb-mile"); ok(mch.length===RB_MILESTONES.length&&mp.mile&&Object.keys(mp.mile).length>0&&/Expected Q/.test($(".rb-miles").textContent)&&$("[data-rbtrain]")&&/building trades can take on/.test($("#rbBoard").textContent),"the board has no milestones with dates, or no crews: "+JSON.stringify(mp&&mp.mile));
   $("[data-rbtrain]").click(); ok(R.train&&$("[data-rbtrain].on"),"the training button does not train"); $("[data-rbtrain]").click(); ok(!R.train,"the training button does not stop");
+  { var gb=$("[data-rbguest]"); ok(gb&&/Against full crews without them/.test(gb.textContent)&&!/NaN|undefined/.test(gb.textContent)&&+$("#rbSpend").max<=rbCap()+0.051,"no button to hire out-of-state crews, or the slider runs past the limit"); }
   // each public service has a page: why it is as open as it is, when it reopens, how to reopen it faster
   Object.keys(RB_SERVICES).forEach(function(k){ var s=0; rbSvcParts(k).forEach(function(p){ s+=p.v; }); ok(near(clamp(s,0,100),rbServiceOpen(k),0.11),"the parts of "+k+" do not add up: "+s+" "+rbServiceOpen(k)); });
   rbPg(); $('.rbpage [data-detail="rbs_courts"]').click(); var mt=$("#main").textContent;
@@ -417,7 +426,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   R.pace="steady"; var bs1=rbBoomS(); rbBoomTick();
   ok(bs1>0.9&&near(bmG("m_unemployment",RB_BOOM_LABEL),-RB_BOOM_UNEMP*bs1,0.01)&&near(bmG("m_gdp",RB_BOOM_LABEL),RB_BOOM_GDP*bs1,0.01),"the rebuild does not lift jobs and growth: "+[bs1,bmG("m_unemployment",RB_BOOM_LABEL)].join(" "));
   rbBoomTick(); ok(near(bmG("m_unemployment",RB_BOOM_LABEL),-RB_BOOM_UNEMP*bs1,0.01),"the boom piles up quarter on quarter instead of holding its level");
-  R.pace="allOut"; ok(rbBoomS()>bs1*1.5&&rbBoomJobs()>0,"the all-out pace does not lift jobs more"); R.pace="minimum"; ok(rbBoomS()<bs1*0.6,"the minimum pace lifts jobs as much"); R.pace="steady";
+  R.pace="allOut"; ok(rbBoomS()>bs1*1.3&&rbBoomJobs()>0,"full crews do not lift jobs more"); R.pace="minimum"; ok(rbBoomS()<bs1*0.6,"the minimum pace lifts jobs as much"); R.pace="steady";
   ok(/building-trades jobs and holds unemployment/.test(rbPageHTML()),"the desk does not say what the boom is doing");
   // the card, as the rebuild nears its end
   var bgate=RB_CARDS.find(function(c){ return c[0]==="rbBoom"; }); R.homes=R.bridges=R.hospitals=80; ok(bgate&&!bgate[2](),"the boom card comes too early");
@@ -591,7 +600,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   endSituation("rbMileHomes"); endSituation("rbMileHospitals"); GAME.turn=tn+4; rbTick(); ok(!GAME.activeSituations.rbMileHomes&&!GAME.activeSituations.rbMileHospitals,"a milestone is marked twice"); GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null;
   // fraud: costlier at the all-out pace, cheaper under the Authority's auditors; it adds to the price
   GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=tn;
-  var fp=rbFraudP(); R.pace="allOut"; ok(near(rbFraudP(),fp*RB_FRAUD_ALLOUT*(1+rbOver(R)/rbCap(R)))&&fp>0&&rbOver(R)>0,"fraud is no likelier at the all-out pace, or past the crews");
+  var fp=rbFraudP(); R.pace="allOut"; ok(near(rbFraudP(),fp*(1+(RB_FRAUD_ALLOUT-1)*clamp((rbCap(R)-1.5)/1.5,0,1)),0.0005)&&rbFraudP()>fp&&fp>0,"fraud is no likelier with full crews");
   R.pace="steady"; GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null; var c1=GAME.capital, x1=rbCostX(); startSituation("rbFraud");
   ok(near(rbCostX(),x1*1.1)&&GAME.capital<c1&&GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="Rebuilding Fraud","fraud does not cost capital and money: "+[rbCostX(),GAME.capital,c1].join(" "));
   endSituation("rbFraud"); GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null;

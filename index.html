@@ -1282,9 +1282,8 @@
   .rb-econ{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:2px 0 8px}
   .rb-t em{font-style:normal;font-size:12px;color:var(--ink-light);margin-top:2px}
   .rb-slide{margin:8px 0 6px}
-  .rb-capbar{position:relative;height:5px;margin:1px 0 3px;border-radius:3px;background:rgba(0,0,0,.06)}
-  .rb-capbar i{position:absolute;top:0;bottom:0;right:0;border-radius:3px;background:repeating-linear-gradient(135deg,rgba(176,92,62,.55) 0 4px,rgba(176,92,62,.18) 4px 8px)}
   .rb-train{width:100%;margin:0 0 10px}
+  div.rb-train{cursor:default;box-sizing:border-box}
   .rb-miles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:2px 0 10px}
   .rb-mile{display:flex;gap:7px;align-items:flex-start;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper)}
   .rb-mile svg{flex:none;width:16px;height:16px;margin-top:2px;color:var(--clay)}
@@ -15493,7 +15492,7 @@ const SITUATIONS={
     groupMood:{businessClass:3, homeowners:2}},
   rbFraud:{name:"Rebuilding Fraud", kind:"bad", category:"event", noChoice:true, scheduled:true, fixedLen:2,
     card:"Contractors billed the state for work they never did, and the story is everywhere.",
-    desc:"An audit has found contractors billing the state for debris they never hauled and houses they never framed, and an inspector who signed off on all of it. The money flowing into the rebuild has drawn the kind of people it always draws.\n\nIt costs political capital, the rebuild line costs 10% more for three quarters while every contract is checked, and voters across the spectrum are angry. It is likelier at the all-out pace and half as likely with the Rebuilding Authority's auditors.",
+    desc:"An audit has found contractors billing the state for debris they never hauled and houses they never framed, and an inspector who signed off on all of it. The money flowing into the rebuild has drawn the kind of people it always draws.\n\nIt costs political capital, the rebuild line costs 10% more for three quarters while every contract is checked, and voters across the spectrum are angry. It is likelier the more the rebuild spends, and half as likely with the Rebuilding Authority's auditors.",
     onStart:()=>{ const R=GAME.rebuild; if(R)R.surcharge.push({x:1.1, until:GAME.turn+3}); },
     onTrigger:{capital:-5}, moodMag:0, minTurns:2,
     groupMood:{moderate:-3, conservative:-3, libertarian:-3, businessClass:-2}},
@@ -17625,20 +17624,24 @@ function fedStimulusRevenue(){ if(!GAME.activeSituations.fedStimulus)return 0;
 const RB_PACE={
   minimum:{name:"Minimum", cost:0.6, x:0.55, line:"Clear the debris and keep the essentials running."},
   steady:{name:"Steady", cost:1.5, x:1, line:"Rebuild as fast as the crews already here allow."},
-  allOut:{name:"All-out", cost:3.0, x:1.6, line:"Bring in crews from other states and pay what it takes."}
+  allOut:{name:"Full crews", cost:3.0, x:1.6, line:"All the work the building trades can take on."}
 };
 /* THE PACE is a dollar figure a year (R.spend), set on the rebuild's page
-   anywhere from the minimum to all-out, or one of the three presets (R.pace
-   alone). Speed follows the dollars along the presets' line, so each dollar
-   past steady buys a little less than one below it, and the fraud risk
-   climbs from steady to all-out. */
-const RB_SPEND_MIN=0.6, RB_SPEND_MAX=3.0;
-function rbSpendSet(R){ R=R||GAME.rebuild; if(!R)return 0; return R.spend!=null?clamp(+R.spend,RB_SPEND_MIN,RB_SPEND_MAX):(RB_PACE[R.pace]||RB_PACE.steady).cost; }
-function rbPaceX(R){ const s=rbSpendSet(R), a=RB_PACE.minimum, b=RB_PACE.steady, c=RB_PACE.allOut;
-  return s<=b.cost?a.x+(b.x-a.x)*clamp((s-a.cost)/(b.cost-a.cost),0,1):b.x+(c.x-b.x)*clamp((s-b.cost)/(c.cost-b.cost),0,1); }
-function rbPaceKey(s){ let best="steady", d=1e9; for(const k in RB_PACE){ const e=Math.abs(RB_PACE[k].cost-s); if(e<d){ d=e; best=k; } } return best; }
-function rbPreset(R){ R=R||GAME.rebuild; const s=rbSpendSet(R); for(const k in RB_PACE)if(Math.abs(RB_PACE[k].cost-s)<0.001)return k; return null; }
-function rbPaceText(R){ R=R||GAME.rebuild; const k=rbPreset(R); return k?RB_PACE[k].name.toLowerCase()+" pace":"$"+(rbSpendSet(R)*rbCostX(R)).toFixed(1)+"B-a-year pace"; }
+   anywhere from the minimum to what the crews can take on (rbCap), or one of
+   the three presets (R.pace alone). "Full crews" (allOut) is always the
+   crews' limit, so it rises and falls with them; its figures in RB_PACE only
+   fix the line speed and fraud follow past steady. Nothing can be spent past
+   the limit: to go faster, raise it. */
+const RB_SPEND_MIN=0.6;
+function rbPaceCost(k,R){ return k==="allOut"?rbCap(R):Math.min(RB_PACE[k].cost,rbCap(R)); }
+/* a figure within a rounding of the crews' limit is the limit */
+function rbSnap(s,R){ const c=rbCap(R); return s>=c-0.0501?c:Math.max(RB_SPEND_MIN,s); }
+function rbSpendSet(R){ R=R||GAME.rebuild; if(!R)return 0; return R.spend!=null?rbSnap(+R.spend,R):rbPaceCost(RB_PACE[R.pace]?R.pace:"steady",R); }
+function rbSpeedAt(s){ const a=RB_PACE.minimum, b=RB_PACE.steady, c=RB_PACE.allOut;
+  return s<=b.cost?a.x+(b.x-a.x)*clamp((s-a.cost)/(b.cost-a.cost),0,1):b.x+(c.x-b.x)*(s-b.cost)/(c.cost-b.cost); }
+function rbPaceKey(s,R){ let best="steady", d=1e9; for(const k in RB_PACE){ const e=Math.abs(rbPaceCost(k,R)-s); if(e<d){ d=e; best=k; } } return best; }
+function rbPreset(R){ R=R||GAME.rebuild; if(R.spend==null)return RB_PACE[R.pace]?R.pace:"steady"; const s=rbSpendSet(R), k=rbPaceKey(s,R); return Math.abs(rbPaceCost(k,R)-s)<0.001?k:null; }
+function rbPaceText(R){ R=R||GAME.rebuild; const k=rbPreset(R); return k?RB_PACE[k].name.toLowerCase().replace(" ","-")+" pace":"$"+(rbSpendSet(R)*rbCostX(R)).toFixed(1)+"B-a-year pace"; }
 /* SPLIT THE DOLLARS. The rebuild line divides between the three tracks
    (R.split, shares adding to 1; a third each when unset). A track's speed
    follows its share against an even third, with diminishing returns
@@ -17668,21 +17671,31 @@ function rbSetSplit(s){
   GAME.log.push(ico('wrench')+" The rebuild's dollars now go "+Object.keys(RB_TRACKS).map(k=>Math.round(o[k]*100)+"% to "+RB_TRACKS[k].name.toLowerCase()).join(", "));
 }
 /* THE CREWS. The building trades can take on only so much work in a year
-   (rbCap, in the rebuild line's dollars before prices). Dollars past it buy
-   RB_OVER_X of the speed they would, raise prices on the whole line
-   (rbHeatX) and widen the room for fraud. The crews grow by RB_CAP_GROW a
-   quarter on their own and RB_TRAIN_GROW more while the state trains them
-   (R.train, RB_TRAIN_COST a year), and shrink by RB_CAP_LEFT for every
-   100,000 Oregonians who have left. */
-const RB_CAP0=2.2, RB_CAP_GROW=0.03, RB_TRAIN_GROW=0.06, RB_TRAIN_COST=0.15, RB_CAP_LEFT=0.15, RB_CAP_MIN=0.8, RB_OVER_X=0.35, RB_HEAT=0.2;
+   (rbCap, in the rebuild line's dollars before prices), and that is the most
+   the state can spend. The crews grow by RB_CAP_GROW a quarter on their own
+   and RB_TRAIN_GROW more while the state trains them (R.train, RB_TRAIN_COST
+   a year), and shrink by RB_CAP_LEFT for every 100,000 Oregonians who have
+   left. OUT-OF-STATE CREWS (R.guest, the turn they go home) raise the limit
+   by RB_GUEST_CAP for RB_GUEST_LEN quarters. Their travel and lodging cost
+   RB_GUEST_COST a year whatever the pace, the contract cannot be cut short,
+   and the rooms they take push housing affordability down by RB_GUEST_RENT. */
+const RB_GUEST_CAP=0.7, RB_GUEST_COST=0.4, RB_GUEST_LEN=4, RB_GUEST_RENT=3, RB_GUEST_LABEL="Rooms taken by out-of-state crews";
+function rbGuestOn(R){ R=R||GAME.rebuild; return !!R&&R.guest!=null&&GAME.turn<R.guest; }
+function rbGuestCost(R){ return rbGuestOn(R)&&!rbDone(R)?RB_GUEST_COST:0; }
+function rbHireGuests(){
+  if(!rbOn()||rbDone()||rbGuestOn())return; const R=GAME.rebuild;
+  R.guest=GAME.turn+RB_GUEST_LEN; R.pace="allOut"; delete R.spend;
+  GAME.log.push(ico('people')+" The state hires crews from other states through "+turnLabel(R.guest-1)+": the rebuild can take on $"+rbCap(R).toFixed(1)+"B a year of work");
+}
+function rbGuestTick(R){
+  if(rbGuestOn(R))rbSetGrudge("i_housingAffordability",-RB_GUEST_RENT,0.8,RB_GUEST_LABEL);
+  else if(R.guest!=null){ R.guest=null; GAME.log.push(ico('people')+" The out-of-state crews' contract is up, and they have gone home"); }
+}
+const RB_CAP0=2.2, RB_CAP_GROW=0.03, RB_TRAIN_GROW=0.06, RB_TRAIN_COST=0.15, RB_CAP_LEFT=0.15, RB_CAP_MIN=0.8;
 function rbCapBase(R){ R=R||GAME.rebuild; return (R&&R.cap!=null)?+R.cap:RB_CAP0; }
-function rbCap(R){ R=R||GAME.rebuild; return Math.max(RB_CAP_MIN,rbCapBase(R)-RB_CAP_LEFT*((R&&R.left)||0)/100000); }
-function rbOver(R,s){ R=R||GAME.rebuild; s=s==null?rbSpendSet(R):s; return Math.max(0,s-rbCap(R)); }
-function rbWorkSpend(R,s){ R=R||GAME.rebuild; s=s==null?rbSpendSet(R):s; const c=rbCap(R); return s<=c?s:c+RB_OVER_X*(s-c); }
-function rbHeatX(R,s){ R=R||GAME.rebuild; return 1+RB_HEAT*rbOver(R,s)/rbCap(R); }
-function rbWorkX(R){ return rbPaceX({spend:rbWorkSpend(R)}); }
-function rbSpeedAt(s,R){ return rbPaceX({spend:rbWorkSpend(R,s)}); }
-function rbWorkCost(s,R){ R=R||GAME.rebuild; s=s==null?rbSpendSet(R):s; return s*rbCostX(R)*rbHeatX(R,s); }
+function rbCap(R){ R=R||GAME.rebuild; return Math.max(RB_CAP_MIN,rbCapBase(R)-RB_CAP_LEFT*((R&&R.left)||0)/100000)+(rbGuestOn(R)?RB_GUEST_CAP:0); }
+function rbWorkX(R){ return rbSpeedAt(rbSpendSet(R)); }
+function rbWorkCost(s,R){ R=R||GAME.rebuild; s=s==null?rbSpendSet(R):s; return s*rbCostX(R); }
 function rbTrainCost(R){ R=R||GAME.rebuild; return R&&R.train&&!rbDone(R)?RB_TRAIN_COST:0; }
 function rbCapTick(R){ R.cap=+(rbCapBase(R)+RB_CAP_GROW+(R.train?RB_TRAIN_GROW:0)).toFixed(3); }
 function rbSetTrain(on){ if(!rbOn())return; const R=GAME.rebuild; on=!!on; if(!!R.train===on)return; R.train=on;
@@ -18027,7 +18040,7 @@ function rbJobsX(){ return 1+RB_JOBS_X*rbLawOn("rebuildJobs"); }
 function rbAidExtra(){ return (GAME.rebuild&&GAME.rebuild.aidExtra)||0; }
 /* MILESTONES AND MISCHIEF. The port reopens when bridges and roads reach
    RB_PORT_AT, a bright spot. Contractor fraud may surface while the money
-   flows (RB_FRAUD_P a quarter, more at the all-out pace, less under the
+   flows (RB_FRAUD_P a quarter, more the more is spent, less under the
    Rebuilding Authority's auditors), once a term. */
 const RB_PORT_AT=50, RB_FRAUD_P=0.025, RB_FRAUD_ALLOUT=2.5;
 /* the milestones: half the homes, the I-5 bridges and the hospitals at three-quarters */
@@ -18083,7 +18096,7 @@ function rbSinceText(q){ const N=["","one","two","three","four","five","six","se
   return r===0?cap(w)+" "+yr:r===2?cap(w)+" and a half years":r===3?"Almost "+(N[y+1]||String(y+1))+" years":"More than "+w+" "+yr; }
 function rbPaidText(verb){ const p=GAME._rbPaid; GAME._rbPaid=null; if(!p||!(p.amt>0))return "Oregon owes nothing more.";
   return "Oregon "+(verb||"paid back")+" <b>$"+p.amt.toFixed(2)+"B</b>"+(p.debt>0.005?(p.rd>0.005?": $"+p.rd.toFixed(2)+"B from the Rainy Day Fund and $"+p.debt.toFixed(2)+"B borrowed.":", all of it borrowed."):", all of it from the Rainy Day Fund."); }
-function rbFraudP(){ const R=GAME.rebuild; if(!R)return 0; return RB_FRAUD_P*rbFraudPaceX(R)*(1+rbOver(R)/rbCap(R))*(1-0.5*rbLawOn("cascadiaAuthority"))*(1+RB_FAST_FRAUD*rbLawOn("fastContracts")); }
+function rbFraudP(){ const R=GAME.rebuild; if(!R)return 0; return RB_FRAUD_P*rbFraudPaceX(R)*(1-0.5*rbLawOn("cascadiaAuthority"))*(1+RB_FAST_FRAUD*rbLawOn("fastContracts")); }
 /* THE RECOVERY, beyond the three tracks. Each measure drives statistics of
    its own while the emergency runs: the quake's pull on a statistic eases
    as the measure it follows comes back (RB_METRIC_IND), from full with
@@ -18534,7 +18547,7 @@ function rbOldProblems(){
    line is being spent it keeps the building trades busy: unemployment sits
    RB_BOOM_UNEMP points lower and growth RB_BOOM_GDP points higher at the
    steady pace, in proportion to what is spent (half that at the minimum
-   pace, twice at all-out). It is a standing push on the two statistics, set
+   pace, twice at $3B a year). It is a standing push on the two statistics, set
    afresh each quarter, so when the spending stops it fades on its own over
    about a year (RB_BOOM_DECAY). A quarter after the last home, the layoffs
    come (rbBust): unemployment up RB_BUST_UNEMP, growth down RB_BUST_GDP, and
@@ -18544,7 +18557,7 @@ function rbOldProblems(){
    layoffs off until they end.
    The boom is the largest construction program the state has ever run, so
    it is sized to be felt: at the steady pace it is what lifts growth off its
-   floor in the first year, and at all-out it brings growth back to about
+   floor in the first year, and at $3B a year it brings growth back to about
    zero within two. */
 const RB_BOOM_UNEMP=0.9, RB_BOOM_GDP=1.6, RB_BOOM_DECAY=0.7, RB_BOOM_JOBS=8000, RB_BOOM_LABEL="The rebuild boom",
   RB_BUST_UNEMP=0.9, RB_BUST_GDP=0.6, RB_BUST_LEAVE=8000, RB_BUST_DECAY=0.85, RB_BUST_LABEL="The rebuild's work ran out",
@@ -18804,8 +18817,8 @@ function rbDone(R){ R=R||GAME.rebuild; return !!R&&R.homes>=100&&R.bridges>=100&
 /* what a choice has added to the price for a while: each {x, until} */
 function rbCostX(R){ R=R||GAME.rebuild; let x=1+RB_CODE_COST*rbLawOn("seismicCode"); for(const s of (R&&R.surcharge)||[])if(GAME.turn<=s.until)x*=s.x; return x; }
 function rbSurchargeLeft(R){ R=R||GAME.rebuild; let u=-1; for(const s of (R&&R.surcharge)||[])if(GAME.turn<=s.until)u=Math.max(u,s.until); return u<0?0:u-GAME.turn+1; }
-function rbSpend(){ if(!rbOn())return 0; return (rbDone()?0:rbWorkCost()+rbTrainCost())+rbHousingCost(); }
-function rbFedMatch(){ return GAME.activeSituations.fedDisasterAid&&rbOn()&&!rbDone()?RB_FED_SHARE*rbWorkCost():0; }
+function rbSpend(){ if(!rbOn())return 0; return (rbDone()?0:rbWorkCost()+rbGuestCost()+rbTrainCost())+rbHousingCost(); }
+function rbFedMatch(){ return GAME.activeSituations.fedDisasterAid&&rbOn()&&!rbDone()?RB_FED_SHARE*(rbWorkCost()+rbGuestCost()):0; }
 function rbGoalMet(R){ R=R||GAME.rebuild; return !!R&&R.homes>=RB_GOAL&&R.bridges>=RB_GOAL&&R.hospitals>=RB_GOAL&&rbDisplaced(R)<RB_DISPLACED_GOAL; }
 /* the quake's bite: full with nothing rebuilt, its floor at an average of RB_GOAL */
 function rbSeverity(){ const f=SITUATIONS.cascadiaQuake.decays.floor; return +(f+(1-f)*(1-clamp(rbAvg()/RB_GOAL,0,1))).toFixed(3); }
@@ -18838,12 +18851,12 @@ function rbQuartersToEnd(){
 function rbSetPace(k){
   if(!rbOn()||!RB_PACE[k])return; const R=GAME.rebuild; if(R.pace===k&&R.spend==null)return;
   R.pace=k; delete R.spend;
-  GAME.log.push(ico('wrench')+" The rebuild moves to the "+RB_PACE[k].name.toLowerCase()+" pace: $"+(RB_PACE[k].cost*rbCostX()).toFixed(1)+"B a year");
+  GAME.log.push(ico('wrench')+" The rebuild moves to the "+rbPaceText(R)+": $"+rbWorkCost(null,R).toFixed(1)+"B a year");
 }
 /* the slider's setting: a preset's figure is that preset */
 function rbSetSpend(v){
-  if(!rbOn())return; const R=GAME.rebuild; v=Math.round(clamp(+v,RB_SPEND_MIN,RB_SPEND_MAX)*10)/10; if(!isFinite(v))return;
-  const k=rbPaceKey(v); if(Math.abs(RB_PACE[k].cost-v)<0.001){ rbSetPace(k); return; }
+  if(!rbOn())return; const R=GAME.rebuild; v=rbSnap(Math.round(+v*10)/10,R); if(!isFinite(v))return;
+  const k=rbPaceKey(v,R); if(Math.abs(rbPaceCost(k,R)-v)<0.001){ rbSetPace(k); return; }
   if(R.spend!=null&&Math.abs(R.spend-v)<0.001)return;
   R.spend=v; R.pace=k;
   GAME.log.push(ico('wrench')+" The rebuild's pace is set to $"+(v*rbCostX()).toFixed(1)+"B a year");
@@ -18889,7 +18902,7 @@ function rbTick(){
   // what the recovery bonds paid this quarter is now owed
   { const b=rbBondRevenue(); if(b>0)GAME.structuralDebt=+((GAME.structuralDebt||0)+b/4).toFixed(3); }
   if(GAME.turn<=R.t0)return;
-  rbCapTick(R);
+  rbCapTick(R); rbGuestTick(R);
   rbOldProblems(); rbBoomTick();
   if(rbDone()){ if(R.done==null)rbFinished(); rbMigrate(); return; }
   const portWas=R.bridges;
@@ -18996,7 +19009,7 @@ function rbNotes(){
   { const nw=scenLawNewsText(); if(nw)notes.unshift(nw); }
   if(rbAuthorityX()>1.001)notes.push(`The Rebuilding Authority has every track ${Math.round((rbAuthorityX()-1)*100)}% faster.`);
   if(rbBondRevenue()>0.001)notes.push(`Recovery bonds pay $${rbBondRevenue().toFixed(2)}B a year of the state's share, and it is added to the debt.`);
-  if(rbOver(GAME.rebuild)>0.001)notes.push(`The rebuild is spending $${rbOver(GAME.rebuild).toFixed(1)}B a year past what the crews can do, and those dollars buy about a third of the speed.`);
+  if(rbGuestOn())notes.push(`Out-of-state crews are here through ${turnLabel(R.guest-1)}, for $${RB_GUEST_COST.toFixed(2)}B a year in travel and lodging on top of their work.`);
   if(cx>1.001)notes.push(`Prices are running ${Math.round((cx-1)*100)}% over for ${rbSurchargeLeft()} more quarter${rbSurchargeLeft()===1?"":"s"}.`);
   if(rbBoomS()>0)notes.push(`The rebuild pays for about ${rbBoomJobs().toLocaleString("en-US")} building-trades jobs and holds unemployment about ${(RB_BOOM_UNEMP*rbBoomS()).toFixed(1)} points lower. When the work runs out, that lift fades over a year.`);
   { const hh=rbHousing(GAME.rebuild); if(hh.D>0&&hh.S>hh.D*0.5)notes.push(`${hh.S.toLocaleString("en-US")} of the displaced are in shelters, motels and cars, and they are the likeliest to leave the state.`); }
@@ -19038,26 +19051,38 @@ function rbSvcTilesHTML(R){
   return `<div class="rb-svc">`+Object.keys(RB_SERVICES).map(k=>{ const S=RB_SERVICES[k], v=rbServiceOpen(k,R), x=rbServiceX(k);
     return `<button class="rb-sv${v>=90?" open":v<RB_SVC_OPEN?" shut":""}" data-detail="rbs_${k}" title="${S.what}: ${Math.round(x*100)}% of its effect while ${Math.round(v)}% open. Open its page to see how to reopen it faster.">${ico(S.icon)} ${S.name}<b>${Math.round(v)}%</b><i><u style="width:${v}%"></u></i></button>`; }).join("")+`</div>`;
 }
-function rbSpendLine(s){ const c=rbWorkCost(s), aid=!!GAME.activeSituations.fedDisasterAid, x=rbSpeedAt(s), over=rbOver(GAME.rebuild,s)>0.001;
-  return `$${c.toFixed(1)}B a year${aid?`, $${(c*(1-RB_FED_SHARE)).toFixed(2)}B after aid`:""} · ${Math.abs(x-1)<0.005?"normal speed":x.toFixed(2)+"× the steady speed"}${over?" · past what the crews can do":""}`; }
+function rbSpendLine(s){ const c=rbWorkCost(s), aid=!!GAME.activeSituations.fedDisasterAid, x=rbSpeedAt(s);
+  return `$${c.toFixed(1)}B a year${aid?`, $${(c*(1-RB_FED_SHARE)).toFixed(2)}B after aid`:""} · ${Math.abs(x-1)<0.005?"normal speed":x.toFixed(2)+"× the steady speed"}`; }
 /* the crews: how much work they can take on, and training more */
 function rbCrewHTML(){
-  const R=GAME.rebuild, c=rbCap(R), over=rbOver(R), gone=RB_CAP_LEFT*(R.left||0)/100000;
-  let s=`The building trades can take on about <b>$${c.toFixed(1)}B a year</b> of work now${gone>=0.05?`, $${gone.toFixed(1)}B less than they would with the workers who have left Oregon`:""}. Past that, each dollar buys about a third of the speed, raises prices on all of the work, and widens the room for fraud. The crews grow a little each quarter on their own.`;
-  if(over>0.001)s+=` You are spending $${over.toFixed(1)}B a year past them, and prices are ${Math.round((rbHeatX(R)-1)*100)}% higher for it.`;
+  const R=GAME.rebuild, c=rbCap(R), gone=RB_CAP_LEFT*(R.left||0)/100000;
+  let s=`The building trades can take on about <b>$${c.toFixed(1)}B a year</b> of work now${rbGuestOn(R)?", out-of-state crews included":""}${gone>=0.05?`, $${gone.toFixed(1)}B less than they would with the workers who have left Oregon`:""}. That is the most the state can spend, and Full crews always spends all of it. The crews grow a little each quarter on their own.`;
+
   return `<div class="rb-how">${s}</div>
-    <button class="rb-p rb-train${R.train?" on":""}" data-rbtrain="${R.train?0:1}" aria-pressed="${!!R.train}"><b>Train building trades: ${R.train?"on":"off"}</b><span class="rb-pc">$${RB_TRAIN_COST.toFixed(2)}B a year through the community colleges and union halls</span><span class="rb-px">The crews can take on about $${(RB_TRAIN_GROW*4).toFixed(2)}B a year more work for each year it runs</span></button>`;
+    <button class="rb-p rb-train${R.train?" on":""}" data-rbtrain="${R.train?0:1}" aria-pressed="${!!R.train}"><b>Train building trades: ${R.train?"on":"off"}</b><span class="rb-pc">$${RB_TRAIN_COST.toFixed(2)}B a year through the community colleges and union halls</span><span class="rb-px">The crews can take on about $${(RB_TRAIN_GROW*4).toFixed(2)}B a year more work for each year it runs</span></button>${rbGuestHTML(R)}`;
+}
+/* hiring crews from other states, with what it would change at full crews */
+function rbGuestHTML(R){
+  const on=rbGuestOn(R), usd=v=>"$"+v.toFixed(2)+"B";
+  if(on)return `<div class="rb-p rb-train on"><b>Out-of-state crews: here through ${turnLabel(R.guest-1)}</b><span class="rb-pc">${usd(RB_GUEST_COST)} a year for travel and lodging</span><span class="rb-px">The limit is ${usd(RB_GUEST_CAP)} a year higher until they go home</span></div>`;
+  const c=rbCap(R), a=rbProject(c), b=rbProject(c,null,true); let what="";
+  if(a&&b){ const bits=[], n=Math.round((a.left-b.left)/1000)*1000, dc=b.cost-a.cost;
+    if(b.done!=null)bits.push("the rebuild is finished in "+turnLabel(b.done)+(a.done==null?" instead of after "+rbEndName():a.done===b.done?", no sooner than without them":" instead of "+turnLabel(a.done)));
+    if(n>=1000)bits.push("about "+n.toLocaleString("en-US")+" fewer people leave Oregon");
+    bits.push(dc>=0.05?"the state pays $"+dc.toFixed(1)+"B more in all":"the state pays about the same in all");
+    what="Against full crews without them: "+bits.slice(0,-1).join(", ")+(bits.length>1?", and ":"")+bits[bits.length-1]; }
+  return `<button class="rb-p rb-train" data-rbguest="1"><b>Hire out-of-state crews for a year</b><span class="rb-pc">${usd(RB_GUEST_COST)} a year for travel and lodging, on top of the work${GAME.activeSituations.fedDisasterAid?". Washington pays half while the declaration lasts":""}</span><span class="rb-px">Raises the limit by ${usd(RB_GUEST_CAP)} a year, to $${(c+RB_GUEST_CAP).toFixed(1)}B, and sets the pace to Full crews: ${rbSpeedAt(c+RB_GUEST_CAP).toFixed(2)}× the steady speed. The rooms they take lower housing affordability by about ${RB_GUEST_RENT} points, and the contract cannot be cut short</span>${what?`<span class="rb-px">${what}</span>`:""}</button>`;
 }
 function rbPaceHTML(){
   const R=GAME.rebuild, aid=!!GAME.activeSituations.fedDisasterAid, cx=rbCostX(), pk=rbPreset(R), cur=rbSpendSet(R);
-  const btns=Object.keys(RB_PACE).map(k=>{ const P=RB_PACE[k], c=rbWorkCost(P.cost), x=rbSpeedAt(P.cost), over=rbOver(R,P.cost)>0.001;
-    return `<button class="rb-p${pk===k?" on":""}" data-rbpace="${k}" aria-pressed="${pk===k}"><b>${P.name}</b><span class="rb-pc">$${c.toFixed(1)}B a year${aid?` · $${(c*(1-RB_FED_SHARE)).toFixed(2)}B after aid`:""}</span><span class="rb-px">${Math.abs(x-1)<0.005?"Normal speed":x<0.7?"About half speed":x.toFixed(2)+"× speed"}${over?" · past what the crews can do":""}</span></button>`; }).join("");
-  const at=v=>((v-RB_SPEND_MIN)/(RB_SPEND_MAX-RB_SPEND_MIN)*100).toFixed(1)+"%";
+  const btns=Object.keys(RB_PACE).map(k=>{ const P=RB_PACE[k], s=rbPaceCost(k,R), c=rbWorkCost(s), x=rbSpeedAt(s);
+    return `<button class="rb-p${pk===k?" on":""}" data-rbpace="${k}" aria-pressed="${pk===k}"><b>${P.name}</b><span class="rb-pc">$${c.toFixed(1)}B a year${aid?` · $${(c*(1-RB_FED_SHARE)).toFixed(2)}B after aid`:""}</span><span class="rb-px">${Math.abs(x-1)<0.005?"Normal speed":x<0.7?"About half speed":x.toFixed(2)+"× speed"}</span></button>`; }).join("");
+  const max=Math.round(rbCap(R)*10)/10, at=v=>(clamp((v-RB_SPEND_MIN)/(max-RB_SPEND_MIN),0,1)*100).toFixed(1)+"%";
   return `<div class="rb-ph">Pace <span>Takes effect as this quarter ends</span></div><div class="rb-pace">${btns}</div>
     <div class="rb-slide"><label for="rbSpend">Or set the dollars yourself <b id="rbSpendOut">${rbSpendLine(cur)}</b></label>
-      <input type="range" id="rbSpend" min="${RB_SPEND_MIN}" max="${RB_SPEND_MAX}" step="0.1" value="${cur}">
-      ${(()=>{ const c=rbCap(R); return c<RB_SPEND_MAX?`<div class="rb-capbar" title="Past $${c.toFixed(1)}B a year the crews are full"><i style="left:${at(Math.max(RB_SPEND_MIN,c))}"></i></div>`:""; })()}
-      <div class="rb-slide-ends">${Object.keys(RB_PACE).map(k=>`<span style="left:${at(RB_PACE[k].cost)}">${RB_PACE[k].name}</span>`).join("")}</div></div>
+      <input type="range" id="rbSpend" min="${RB_SPEND_MIN}" max="${max}" step="0.1" value="${Math.round(cur*10)/10}">
+      
+      <div class="rb-slide-ends">${Object.keys(RB_PACE).map(k=>`<span style="left:${k==="allOut"?"100%":at(rbPaceCost(k,R))}">${RB_PACE[k].name}</span>`).join("")}</div></div>
     ${rbCrewHTML()}
     ${rbSplitHTML()}`;
 }
@@ -19079,8 +19104,8 @@ function rbSplitHTML(){
 /* the projection table: each preset pace, and the slider's setting if it is none of them */
 function rbTollHTML(sel,split){
   const R=GAME.rebuild; if(!R||rbDone())return "";
-  const cur=rbSpendSet(R), cx=rbCostX(); sel=sel==null?cur:+sel;
-  const cols=Object.keys(RB_PACE).map(k=>({s:RB_PACE[k].cost, name:RB_PACE[k].name}));
+  const cur=rbSpendSet(R), cx=rbCostX(); sel=sel==null?cur:rbSnap(+sel,R);
+  const cols=Object.keys(RB_PACE).map(k=>({s:rbPaceCost(k,R), name:RB_PACE[k].name}));
   if(!cols.some(c=>Math.abs(c.s-sel)<0.001))cols.push({s:sel, name:"Your setting"});
   cols.sort((a,b)=>a.s-b.s);
   for(const c of cols)c.p=rbProject(c.s,split);
@@ -19235,6 +19260,7 @@ function rbWire(root){
   root.querySelectorAll('[data-rbstip]').forEach(b=>b.addEventListener('click',()=>{ rbSetStipend(b.dataset.rbstip==="1"); renderInPlace(); }));
   root.querySelectorAll('[data-rbtrain]').forEach(b=>b.addEventListener('click',()=>{ rbSetTrain(b.dataset.rbtrain==="1"); renderInPlace(); }));
   root.querySelectorAll('[data-rbspliteven]').forEach(b=>b.addEventListener('click',()=>{ rbSetSplit({homes:1/3,bridges:1/3,hospitals:1/3}); renderInPlace(); }));
+  root.querySelectorAll('[data-rbguest]').forEach(b=>b.addEventListener('click',()=>{ rbHireGuests(); renderInPlace(); }));
   const sl=root.querySelector("#rbSpend");
   if(sl){ const out=root.querySelector("#rbSpendOut"), tl=root.querySelector("#rbToll");
     sl.addEventListener('input',()=>{ const v=+sl.value; if(out)out.innerHTML=rbSpendLine(v); if(tl)tl.innerHTML=rbTollHTML(v); });
@@ -19266,7 +19292,7 @@ function rbLawState(id){ if(!rbLawRef(id))return ""; const l=rbLawOn(id); return
 function rbLevers(k){
   const D=RB_SVC_DRV[k], out=[], pk=rbPreset(), pr=rbPrio();
   const law=(id,d)=>{ const r=rbLawRef(id); if(r)out.push({l:r.p.name, d, st:rbLawState(id), link:r.link}); };
-  const pace=()=>out.push({l:"A faster pace", d:"Every track rebuilds faster: all-out is "+RB_PACE.allOut.x+" times the steady speed", st:pk?RB_PACE[pk].name+" now":"Your own pace now", link:"rebuild"});
+  const pace=()=>out.push({l:"A faster pace", d:"Every track rebuilds faster: full crews work at "+rbSpeedAt(rbCap()).toFixed(2)+" times the steady speed", st:pk?RB_PACE[pk].name+" now":"Your own pace now", link:"rebuild"});
   const prio=(p)=>{ const P=RB_PRIORITY[p]; out.push({l:P.name, d:P.fx, st:pr===p?"Chosen":"", link:"rebuild"}); };
   if(D.bridges||D.homes||D.avg)pace();
   if(D.bridges||D.avg){ prio("metro");
@@ -19313,7 +19339,7 @@ function rbServicePageHTML(k){
         return `<div class="rbs-item"><span class="sf-l" data-detail="${i.key}">${i.name}</span><b>${i.on?Math.round(i.x*100)+"% of its effect":"Not law"}</b>${stats.length?`<div class="rbs-stats">${stats.join(" · ")}</div>`:""}</div>`; }).join("")+`</div>`;
   }
   // when it reopens at each pace
-  const cur=rbSpendSet(R), paces=Object.keys(RB_PACE).map(p=>({s:RB_PACE[p].cost, name:RB_PACE[p].name}));
+  const cur=rbSpendSet(R), paces=Object.keys(RB_PACE).map(p=>({s:rbPaceCost(p,R), name:RB_PACE[p].name}));
   if(!paces.some(c=>Math.abs(c.s-cur)<0.001))paces.push({s:cur, name:"Your setting"});
   paces.sort((a,b)=>a.s-b.s);
   if(!rbDone()){
@@ -19348,7 +19374,7 @@ function rbBefore(k){ const s0=GAME.rebuild&&GAME.rebuild.stat0; if(s0&&s0.m&&s0
    health and the economy (rbQuakePull, scaled by the measure each follows),
    the boom's lift, voters' patience and the anniversaries, the goal, the
    chance of a fraud scandal, and what the state pays. */
-function rbProject(spend,split){
+function rbProject(spend,split,guest){
   const R=GAME.rebuild; if(!rbOn()||!R)return null;
   const T0=GAME.turn, endT=rbEndTurn(), qt=GAME.quakeTurn||0;
   const quakeOn=!!GAME.activeSituations.cascadiaQuake, fi=clamp(GAME.fedIndex??1,0.6,1.1);
@@ -19361,9 +19387,11 @@ function rbProject(spend,split){
   const age0=GAME.situationAge.cascadiaQuake||0, bonds=rbLawOn("rebuildBonds")>0;
   const ks=Object.keys(SIMULANTS).filter(k=>k!=="everybody"&&!SIMULANTS[k].static);
   let mood=0; if(ks.length)for(const g of GAME.grudges)if(g.target==="v_"+ks[0]&&/^The rebuild is (behind|ahead of) what voters expected$/.test(g.label))mood+=g.value;
-  const P=JSON.parse(JSON.stringify(R)); P.spend=clamp(+spend,RB_SPEND_MIN,RB_SPEND_MAX); P.pace=rbPaceKey(P.spend); if(split)P.split=split;
+  const P=JSON.parse(JSON.stringify(R)); P.spend=rbSnap(+spend,R); P.pace=rbPaceKey(P.spend,R);
+  if(rbPaceCost(P.pace,R)===P.spend)delete P.spend;   // a preset moves with the crews
+  if(guest){ P.guest=T0+RB_GUEST_LEN; P.pace="allOut"; delete P.spend; } if(split)P.split=split;
   const svcK=Object.keys(RB_SERVICES);
-  const o={spend:P.spend, cost:0, other:0, bonds:0, dispYears:0, schShut:0, mandate:0, met:R.met, done:R.done, emergEnd:quakeOn?null:"over",
+  const o={spend:rbSpendSet(P), cost:0, other:0, bonds:0, dispYears:0, schShut:0, mandate:0, met:R.met, done:R.done, emergEnd:quakeOn?null:"over",
     pull:{}, boom:{gdp:0, unemployment:0}, svcAt:{}, mile:{}, n:0};
   for(const k of PULL)o.pull[k]=0;
   for(const k of svcK)o.svcAt[k]={};
@@ -19375,7 +19403,7 @@ function rbProject(spend,split){
       GAME.turn=t; o.n++;
       const q=t-qt, on=quakeOn&&o.emergEnd==null, done=rbDone(P), aid=on&&t>=aidA&&t<aidB;
       // this quarter's money, and the quake's drag where the rebuild stands
-      const sp=done?0:rbWorkCost(P.spend,P), share=sp*(aid?1-RB_FED_SHARE:1)+(done?0:rbTrainCost(P))+rbHousingCost(P,aid,q);
+      const sp=done?0:rbWorkCost(null,P)+rbGuestCost(P), share=sp*(aid?1-RB_FED_SHARE:1)+(done?0:rbTrainCost(P))+rbHousingCost(P,aid,q);
       o.cost+=share/4; if(bonds)o.bonds+=RB_BOND_SHARE*share/4;
       if(on){ const sv=rbSeverity(); o.other+=qc0*(sev0>0?sv/sev0:1)*(1-(aid?FED_AID_SHARE*fi:0))/4;
         for(const k of PULL){ const i=rbIndSev(RB_METRIC_IND[k]); o.pull[k]+=pull0[k]*(ind0[k]>0?i/ind0[k]:1); } }
@@ -31464,7 +31492,7 @@ function prPartyFull(pid){ return "the "+prParty(pid).name+" Party"; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.12";
+const GAME_VERSION="16.13";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -31591,6 +31619,7 @@ const VERSION_HISTORY=[
   ["16.10","January 1, 2027","After the Cascadia quake the board puts what you set first, and folds the charts, tables and regions into lines you can open. A quake late in your last term is judged on whether you left the rebuild on pace, not on a goal that was never due."],
   ["16.11","January 1, 2027","The first 72 hours. When the Cascadia quake strikes you choose where the search teams go, which road opens first and where people sleep, and each choice changes where the rebuild starts. The emergency managers' request before the quake is gone."],
   ["16.12","January 1, 2027","After a Cascadia quake, voters blame part of the damage on the quake instead of you: more when the rebuild is ahead of what they expected, much less when it is behind. The excuse wears out in the years after. Recovery figures in a regular game now compare with the quarter the quake struck."],
+  ["16.13","January 1, 2027","The rebuild's top pace is now Full crews: everything the building trades can take on, and no wasted money past it. To go faster, hire out-of-state crews for a year, and the button says what that would buy."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
