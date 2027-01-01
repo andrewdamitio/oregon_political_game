@@ -153,6 +153,10 @@ const CASES=[
     const t=result((await chrome(b+"/"+build("recession.js","recession.html")+"?seed=MVY8TEST",{budget:30000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
     return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/recession checks.*/)||["no result"])[0]}; }},
+  {name:"election-years", about:"every vote is dated by the November it is held in, on the primaries, midterms, generals, last-election pages, share card and Your Record, and an older save's years are put right once", run:async b=>{
+    const t=result((await chrome(b+"/"+build("election-years.js","election-years.html")+"?seed=MVY8TEST",{budget:30000})).out)||"";
+    const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));
+    return {ok:/problems: 0$/m.test(t)&&/errors: \[\]/.test(t), detail:badl.length?badl.slice(0,8).join("\n"):(t.match(/election year checks.*/)||["no result"])[0]}; }},
   {name:"ui", about:"no This quarter strip, one-line crises in the rail, seed controls in the Menu, folded voter-group rows and budget forces, no New on the first quarter, intros that fold after a visit, and text that reads at 4.5:1", run:async b=>{
     const t=result((await chrome(b+"/"+build("ui.js","ui.html")+"?seed=MVY8TEST",{budget:30000})).out)||"";
     const badl=t.split("\n").filter(l=>/^(BAD|ERR) /.test(l));

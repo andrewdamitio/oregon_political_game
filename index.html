@@ -4308,6 +4308,7 @@ function applySave(sv){
     // resumes. Re-seed them against the turn we actually arrived at.
     if(!sv.game || !sv.game.appointments) apptSeedSittingMembers();
     GAME.fading={};
+    elecYearsFix();
     NATIONAL_MOOD.value=sv.nm.value; NATIONAL_MOOD.drift=sv.nm.drift;
     if(sv.landuse!=null)LANDUSE.index=sv.landuse;
     for(const k in sv.metrics){ const m=METRICS[k]; if(!m)continue; const s=sv.metrics[k]; m.value=s.v; m.calib=s.c; if(s.eq!=null)m.eq=s.eq; }
@@ -16606,6 +16607,15 @@ function pushHistory(){
 const dot=(a,b)=>AXES.reduce((s,k)=>s+(a[k]||0)*(b[k]||0),0);
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const turnLabel=t=>"Q"+(t%4+1)+" "+(GAME.startYear+Math.floor(t/4));
+/* THE YEAR OF A VOTE. Votes are held in November and counted once the turn has
+   moved on to January, so the year is the one the quarter before t was in.
+   t is GAME.turn on the night, or the turn a coming vote is counted from
+   nextBallotInfo(). voteTurnOf gives the quarter itself. */
+const voteTurnOf=t=>t%4===0?t-1:t;
+const elecYear=t=>GAME.startYear+Math.floor((t-1)/4);
+/* saves from before 16.28 kept these one year late; every vote is in an even year */
+function elecYearsFix(){ const f=(o,k)=>{ if(o&&o[k]%2===1)o[k]--; };
+  f(GAME.lastGovRace,"year"); f(GAME.pendingMidterm,"year"); for(const k in (GAME.seatHist||{}))for(const e of GAME.seatHist[k])f(e,"yr"); }
 // Tier 2 = Fully Guaranteed (current law, baseline), Tier 1 = Limited (−8%), Tier 0 = Banned (−17%)
 function bargainingCostMult(){
   const tier=POLICIES.collectiveBargaining?.tierIndex??2;
@@ -27116,7 +27126,7 @@ function recordLegacy(r){
     const v=agendaVector();
     const arr=JSON.parse(localStorage.getItem("sc_legacy")||"[]")||[];
     arr.push({ ts:Date.now(), seed:window.RUN_SEED||"",
-      year:GAME.startYear+GAME.term*4, term:GAME.term, won:!!r.won,
+      year:elecYear(GAME.term*GAME.termLengthTurns), term:GAME.term, won:!!r.won,
       share:+(r.share*100).toFixed(1), margin:Math.round((r.margin!=null?r.margin:2*r.share-1)*100),
       approval:+(r.approval||0).toFixed(1), ec:+v.ec.toFixed(2), so:+v.so.toFixed(2) });
     localStorage.setItem("sc_legacy", JSON.stringify(arr.slice(-40)));
@@ -27394,7 +27404,7 @@ function showElection(r){
   const third=r.thirdShare||0, oppTotal=clamp(1-r.share-third,0,1);
   // under ranked choice the headline is the final round; the bar is first choices
   const F=r.rcv&&r.first?r.first:null, barYou=F?F.you:r.share, barOpp=F?F.opp:oppTotal;
-  const yr=GAME.startYear+GAME.term*4;
+  const yr=elecYear(GAME.term*GAME.termLengthTurns);
   const cRows=countyResults(r);
   const wonCty=cRows.filter(c=>c.win==="you").length;
   window._shareElection={r, bigWord, won, yr, flavour, oppTotal, succ, rows:cRows, wonCty, shareYou:r.share, shareOpp:(F?1-r.share:oppTotal)};
@@ -28092,6 +28102,8 @@ function recordTimeline(){
     else if(p.kind==="banned")ev.push({t:p.turn, kind:"recall-drive", text:"Recall drive by "+who(p.group)+" ended when the recall was abolished"});
     else if(p.kind==="quake")ev.push({t:p.turn, kind:"recall-drive", text:"Recall drive by "+who(p.group)+" ended with the quake"});
   }
+  // votes are recorded as the next quarter opens: list each under the quarter it was held in
+  ev.forEach((e,i)=>{ const t=e.kind==="recall"?(/^Resigned/.test(e.text)?e.t:e.t-1):e.kind==="election"||e.kind==="midterm"||e.kind==="measure"||/^Enacted by the voters/.test(e.text)?voteTurnOf(e.t):e.t; if(t!==e.t)ev[i]=Object.assign({},e,{t}); });
   const order={election:0,midterm:0,recall:0,"recall-drive":1,measure:1,law:2,repeal:2,order:3,crisis:4,"crisis-end":4,bright:5};
   return ev.sort((a,b)=>a.t-b.t||(order[a.kind]??6)-(order[b.kind]??6));
 }
@@ -28624,7 +28636,7 @@ function showAssemblyNight(legis){
   const card=document.getElementById("electionCard"), modal=document.getElementById("electionModal");
   const c=GAME.legis.prCounts||{}, mine=prMyParty(), my=c[mine]||0;
   const rank=1+Object.keys(c).filter(p=>p!==mine&&(c[p]||0)>my).length;
-  const yr=GAME.startYear+GAME.term*4;
+  const yr=elecYear(GAME.term*GAME.termLengthTurns);
   const verdict=rank>2?`Your party came ${["","first","second","third","fourth","fifth"][rank]||"last"}. Only the two largest can form a government.`
     :my>=LEGIS.majH?`A majority of your own: ${my} of ${PR_SEATS}. The Senate will elect you governor.`
     :`Your party came ${rank===1?"first":"second"} with ${my} seats. To stay governor you must build a government of ${LEGIS.majH}.`;
@@ -32912,7 +32924,7 @@ const VERSION_HISTORY=[
   ["16.25","January 1, 2027","After the Big One: the quake's own events, from the fuel shortage to federal aid, are listed under the recovery map in place of cards among the other crises, and a chart shows where today's settings lead. The map names each region with its figure and has a dark version, and the sidebar's small map shows the damage. Severe Recession opens with $5B in reserves."],
   ["16.26","January 1, 2027","After the Big One: the quarterly report opens on the recovery, with a map and a bar for what each region gained or lost. No new ballot measures or recalls start after the quake, and the legislature can change the constitution itself; in other games, what had already qualified still goes to the voters, and both return once the rebuild is finished."],
   ["16.27","January 1, 2027","After the Big One has an ending of its own: your verdict as the headline, a map that plays the whole rebuild back quarter by quarter, and what you leave in each part of Oregon, with the vote for your successor below. Your Record has the playback too, in any game with a quake. Once the rebuild is finished, the board charts each mark of bringing Oregon back since the quake."],
-  ["16.28","January 1, 2027","Severe Recession's recession now lasts about three years and ends six months to a year before you face re-election, and a recovery follows it. The scenario has an ending of its own: your verdict as the headline, unemployment and the budget charted over all eight years, and what the special sessions cost, with the vote for your successor below. Your Record has the charts too."],
+  ["16.28","January 1, 2027","Severe Recession's recession now lasts about three years and ends six months to a year before you face re-election, and a recovery follows it. The scenario has an ending of its own: your verdict as the headline, unemployment and the budget charted over all eight years, and what the special sessions cost, with the vote for your successor below. Your Record has the charts too. Elections now show the year they are held, 2026, 2028, 2030 and 2032, instead of the year after."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -33221,7 +33233,7 @@ function prListDay(){
 function showPrListNight(PL,next){
   const card=document.getElementById("primaryCard"), modal=document.getElementById("primaryModal");
   if(!card||!modal||!PL){ if(next)next(); return; }
-  const z=PL.z, yr=GAME.startYear+Math.floor(((PL.turn||GAME.turn)+(PL.gen||0))/4), gen=PL.kind==="midterm"?"the midterm":"the general election";
+  const z=PL.z, yr=elecYear((PL.turn||GAME.turn)+(PL.gen||0)), gen=PL.kind==="midterm"?"the midterm":"the general election";
   const sit=PL.rows.filter(r=>r.sitting), cnt=k=>sit.filter(r=>r.zone===k).length, rec=PL.rows.filter(r=>r.recruit&&r.zone!=="out").length;
   const wing=prFlank;
   let h=`<div class="egrand pn-grand">
@@ -34756,7 +34768,7 @@ function showPrimaryNight(P,next){
   const fc={house:seatForecast("house"),senate:seatForecast("senate")}, nmap=primaryNomineeMap(P,fc);
   const won=L.filter(x=>x.won).length, purged=O.filter(x=>x.won).length;
   const gen=P.kind==="midterm"?"the midterm":"the general election";
-  const yr=GAME.startYear+Math.floor(((P.turn||GAME.turn)+(P.gen||0))/4);
+  const yr=elecYear((P.turn||GAME.turn)+(P.gen||0));
   const seat=o=>o>=62?"a safe seat for your party":o>=55?"a seat that leans your way":"a swing seat";
   // the headline: your night if you had one, theirs if not
   const quiet=!L.length&&!O.length;
@@ -37368,7 +37380,7 @@ function runLegislativeElection(approval){
   // after the election read this, not the projection, so a seat is never
   // shown going to the side that polled less.
   const night={turn:GAME.turn, h:{}, s:{}};
-  const into=GAME.turn-(GAME.term-1)*GAME.termLengthTurns, kind=into===GAME.midtermTurn?"midterm":"general", yr=GAME.startYear+Math.floor(GAME.turn/4);
+  const into=GAME.turn-(GAME.term-1)*GAME.termLengthTurns, kind=into===GAME.midtermTurn?"midterm":"general", yr=elecYear(GAME.turn);
   const H=GAME.seatHist=GAME.seatHist||{};
   const rec=(t,id,you,v)=>{ const T=Math.max(0.001,you+v.opp+v.spL+v.spR);
     const e={you:you/T*100, opp:v.opp/T*100, spL:v.spL/T*100, spR:v.spR/T*100};
@@ -37609,7 +37621,7 @@ function doEndTurn(){
     // any amendments you referred are on this same ballot — voters decide them now
     const measures=resolveBallot("midterm");
     GAME.pendingMidterm={approval:oa, verdict, big, deltaPts, capPerQ:deltaPts*0.1,
-      year:GAME.startYear+Math.floor(GAME.turn/4), favorable:deltaPts>0.5, measures, legis};
+      year:elecYear(GAME.turn), favorable:deltaPts>0.5, measures, legis};
   }
   // a recall on the midterm's ballot is part of the midterm's night; any other has its own
   if(rcRes){ if(GAME.pendingMidterm&&into===GAME.midtermTurn)GAME.pendingMidterm.recall=rcRes; else GAME.pendingRecallNight=rcRes; }
@@ -37695,7 +37707,7 @@ function doElectionTurn(){
   const res=runElection(); res.measures=measures; res.legis=legis;
   if(rcRes){ res.recall=rcRes; if(rcRes.removed&&!window.SANDBOX)res.won=false; }
   // kept for the county map's "last election"
-  GAME.lastGovRace={year:GAME.startYear+Math.floor(GAME.turn/4), share:res.share, won:!!res.won,
+  GAME.lastGovRace={year:elecYear(GAME.turn), share:res.share, won:!!res.won,
     counties:(res.counties||[]).map(c=>({name:c.name, you:c.share, opp:c.opp, win:c.win}))};
   // re-elected: the party rallies, the more so the bigger the margin
   if(res.won&&!flippedByMeasure){ const m=(res.margin!=null?res.margin:2*res.share-1)*100;
