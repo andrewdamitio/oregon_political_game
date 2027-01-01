@@ -15,10 +15,26 @@ setTimeout(function(){ var out=[], bad=0, n=0;
  try{
   shut(); localStorage.setItem("sc_scenario","bigOne"); bootWorld("liberal"); GAME.tutorial=null; quiet(); document.documentElement.classList.remove("resume-first");
   GAME.turn=0; rollEvents(); if(!GAME.rebuild){ GAME.quakeTurn=0; startSituation("cascadiaQuake"); } quiet(); var R=GAME.rebuild; ok(!!R,"no rebuild to test");
-  // ---- no ballot measures after the quake, and the quarterly report's recovery map
-  ok(ballotsShut()&&floorLockWord("p_kickerReform","enact")&&!floorLockWord("p_hostFund","enact")&&campHQBodyHTML().indexOf('data-camptab="ballot"')<0,"an amendment can still go to the ballot after the quake");
-  GAME.ballot.pending=[{id:"kickerReform",dir:"enact",name:"Kicker Reform",icon:"ballot",kind:"midterm",energy:0}]; ballotsWithdraw(); ok(!GAME.ballot.pending.length&&/withdrawn/.test(GAME.log[GAME.log.length-1]),"a pending measure is not withdrawn");
-  GAME.scenario=null; ok(ballotsShut(),"a regular game holds ballots mid-rebuild"); var h0=[R.homes,R.bridges,R.hospitals]; R.homes=R.bridges=R.hospitals=100; ok(!ballotsShut()&&!floorShutFor("p_kickerReform","enact"),"ballots do not return once the rebuild is finished"); R.homes=h0[0]; R.bridges=h0[1]; R.hospitals=h0[2]; GAME.scenario="bigOne";
+  // ---- nothing new on the ballot after the quake: the legislature amends the constitution itself
+  var amend=function(id){ var k=CATALOG[id], l=GAME.leg, sb=window.SANDBOX, M=Math.random; window.SANDBOX=true; Math.random=function(){ return 0.0001; }; GAME.capital=500; (GAME.lawVotedTurn=GAME.lawVotedTurn||{}); var r=passBill(id,"enact",1,0); window.SANDBOX=sb; Math.random=M; shut(); return r; };
+  ok(ballotsShut()&&!floorLockWord("p_kickerReform","enact")&&campHQBodyHTML().indexOf('data-camptab="ballot"')<0,"an amendment is locked after the quake, or the ballot page is open with nothing on it");
+  ok(!isReferral(CATALOG.kickerReform)&&!billNeedsSuper(CATALOG.kickerReform)&&billNeedsSuper(CATALOG.salesTax),"the kicker needs three-fifths, or the sales tax does not");
+  ok(CATALOG.kickerReform.name===KICKER_NAME,"the kicker's name has changed");
+  GAME.variantDraft={legTermLimits:Object.keys(LTL_VARIANTS)[1]}; amend("legTermLimits"); amend("kickerReform");
+  ok(POLICIES.kickerReform&&!pendingMeasure("kickerReform"),"the legislature cannot pass an amendment itself");
+  ok(POLICIES.legTermLimits&&POLICIES.legTermLimits.variant===Object.keys(LTL_VARIANTS)[1],"an amendment did not pass in the form chosen");
+  GAME.pendingFloor={id:"salesTax",dir:"enact",narrowed:1,cushion:0}; drawFloor(); var fc=$("#floorCard").textContent; ok(/Changes to the constitution/.test(fc)&&/three-fifths/.test(fc)&&!/joint resolution/.test(fc),"the floor does not say how an amendment passes: "+fc.slice(0,400)); GAME.pendingFloor=null; shut();
+  // ---- recalls: a drive ends with the quake, a vote already qualified goes ahead
+  ok(!recallOn()&&/cannot be recalled/.test(recallWatchHTML()),"you can be recalled after the quake");
+  var RS=recallState(), grp=Object.keys(SIMULANTS)[0], sparkR={kind:"law",id:"hostFund",name:"a law"}; GAME.pendingRecallNews=[]; RS.drive={group:grp,spark:sparkR,sigs:1200}; recallTick();
+  ok(!RS.drive&&RS.past[RS.past.length-1].kind==="quake"&&GAME.pendingRecallNews.length===1&&GAME.pendingRecallNews[0].kind==="quake","a signature drive outlived the quake"); GAME.pendingRecallNews=[];
+  RS.vote={group:grp,spark:sparkR}; ok(recallOn(),"a recall vote that had qualified was called off"); RS.vote=null; RS.past.pop();
+  // ---- a regular game: what had qualified stays on the ballot, and both return with the rebuild
+  GAME.scenario=null; ok(ballotsShut(),"a regular game opens the ballot mid-rebuild");
+  GAME.ballot.pending=[{id:"nuclearRepeal",dir:"enact",name:"Repeal Nuclear Moratorium",icon:"atom",kind:"midterm",energy:0}]; GAME.campTab="ballot"; ok(campHQBodyHTML().indexOf('data-camptab="ballot"')>0&&/Nothing new goes on the ballot/.test(initiativeRulesLine()),"a measure that had qualified has no page");
+  var SM=window.SANDBOX; window.SANDBOX=true; var rb=resolveBallot("midterm"); window.SANDBOX=SM; ok(rb.length===1&&rb[0].passed&&!!POLICIES.nuclearRepeal,"a measure that had qualified was not decided"); GAME.campTab=null;
+  var h0=[R.homes,R.bridges,R.hospitals]; R.homes=R.bridges=R.hospitals=100; ok(!ballotsShut()&&isReferral(CATALOG.revenueMajority)&&recallOn(),"ballots and recalls do not return once the rebuild is finished"); R.homes=h0[0]; R.bridges=h0[1]; R.hospitals=h0[2]; GAME.scenario="bigOne";
+  ["nuclearRepeal","kickerReform","legTermLimits"].forEach(function(id){ if(POLICIES[id])_applyRepeal(id,{}); }); shut();
   var rc=$("#reportCard"), rep=function(){ GAME.rbRep=null; showQuarterReport(false); var e=rc.querySelector("[data-rbrep]"); shut(); return e; };
   GAME.turn=GAME.quakeTurn+1; var r0=rep(); ok(r0&&/The damage/.test(r0.textContent)&&!r0.querySelector(".rq-bar")&&!/NaN|undefined/.test(r0.innerHTML),"the first report does not map the damage: "+(r0&&r0.textContent.slice(0,200)));
   rbQuarterMark(); rbTick(); GAME.turn++; var r1=rep(); ok(r1&&r1.querySelectorAll(".rq-row").length===3&&r1.querySelectorAll(".rq-map path").length===OR_COUNTIES.length&&/went from/.test(r1.textContent)&&!/NaN|undefined/.test(r1.innerHTML),"the report does not map the quarter: "+(r1&&r1.textContent.slice(0,300)));
