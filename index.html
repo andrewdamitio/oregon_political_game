@@ -1290,6 +1290,11 @@
   .rb-t span{font-size:12px;color:var(--muted-2);line-height:1.3}
   .rb-t i{font-style:normal;font-size:11.5px;color:var(--muted-2)}
   .rb-t.bad b,.rb-t.bad i{color:var(--bad)} .rb-t.ok b{color:var(--good)}
+  .rb-fed{list-style:none;margin:0 0 10px;padding:0}
+  .rb-fed li{display:grid;grid-template-columns:minmax(150px,1fr) 80px minmax(150px,1fr) 2fr;gap:2px 14px;align-items:baseline;padding:8px 2px;border-top:1px solid var(--line)}
+  .rb-fed b{font-weight:600} .rb-fed p{margin:0;font-size:13px;line-height:1.4;color:var(--muted-2)} .rb-fed i{font-style:normal;font-size:13px}
+  .rb-fv{font-family:var(--font-mono,monospace);text-align:right;color:var(--good)} .rb-fed .off .rb-fv{color:var(--muted-2)} .rb-fed .off b{font-weight:500;color:var(--muted-2)}
+  @media (max-width:760px){ .rb-fed li{grid-template-columns:1fr auto} .rb-fed i,.rb-fed p{grid-column:1/-1} }
   .rb-how{font-size:12.5px;color:var(--muted-2);line-height:1.45;margin:0 0 10px}
   .rb-sum{font-size:13px;color:var(--muted-1);margin:2px 0 8px;line-height:1.45}
   .rbpage .rb-ph{margin-top:18px}
@@ -4437,7 +4442,13 @@ const REVENUE={
   cannabisRev:{name:"Cannabis Tax", base:0.27, linkedPolicy:"cannabisTax", refLevel:0.5,
     note:"Measure 91 retail tax — funded Measure 110 treatment networks. Scales with both legalization tier and tax rate."},
   fedDisasterAid:{name:"Federal Disaster Aid", base:0, linkedPolicy:null, hideZero:true,
-    note:()=>"Washington's share of the Cascadia emergency: "+Math.round(FED_AID_SHARE*100)+"% of what the quake costs the budget"+(rbOn()?", and half of the rebuild line,":"")+" while the disaster declaration lasts."},
+    note:()=>"Washington's share of the Cascadia emergency: "+Math.round(FED_AID_SHARE*100)+"% of what the quake costs the budget while the disaster declaration lasts"+(rbOn()?", and "+Math.round(RB_FED_SHARE*100)+"% of the rebuild line until the work is finished.":".")},
+  quakePackage:{name:"Federal Recovery Package", base:0, linkedPolicy:null, hideZero:true,
+    note:()=>"The part of Congress's recovery package you put toward the budget. It runs "+RB_PKG_Q+" quarters and then stops."},
+  quakeMedicaid:{name:"Disaster Medicaid Match", base:0, linkedPolicy:null, hideZero:true,
+    note:()=>"After the quake Washington pays "+Math.round(RB_MED_SHARE*100)+" points more of the Oregon Health Plan's cost for "+(RB_FED_Q/4)+" years."},
+  quakeLoans:{name:"Federal Lost-Tax Loans", base:0, linkedPolicy:null, hideZero:true,
+    note:()=>"Washington lends the state "+Math.round(RB_LOAN_SHARE*100)+"% of the income and business taxes the quake cost it, without interest, for "+(RB_FED_Q/4)+" years. So far the state owes $"+rbLoanOwed().toFixed(2)+"B."},
   rebuildBonds:{name:"Recovery Bond Proceeds", base:0, linkedPolicy:null, hideZero:true,
     note:"Borrowed under the Cascadia Recovery Bonds law: 60% of the state's share of the rebuild line. It is added to the state's debt as it comes in."},
   fedStimulus:{name:"Federal Stimulus", base:0, linkedPolicy:null, hideZero:true,
@@ -4483,7 +4494,7 @@ const SPENDING={
   social:{name:"Social Programs", base:0.0, agencies:[], policies:["abortion","childcareSubsidy","sexWorkDecrim","gunStorage","gunControl","universalMeals","rankedChoice","rightToRepair","psilocybin","paidLeave","motorVoter","middleHousing","deathWithDignity","minWageTiers","safeConsumption"],
     note:"Reproductive health, childcare, civil programs"},
   rebuild:{name:"Cascadia Rebuild", base:0, agencies:[], policies:["cascadiaAuthority","rebuildJobs"],
-    note:()=>rbOn()?"Rebuilding the homes, bridges and roads, and hospitals the quake brought down, at the "+rbPaceText()+" set on the rebuild's page."+(GAME.activeSituations.fedDisasterAid?" Washington pays half of it while the disaster declaration lasts, shown as Federal Disaster Aid.":""):"Only in After the Big One."},
+    note:()=>rbOn()?"Rebuilding the homes, bridges and roads, and hospitals the quake brought down, at the "+rbPaceText()+" set on the rebuild's page."+(rbAidOn()?" Washington pays "+Math.round(RB_FED_SHARE*100)+"% of it until the work is finished, shown as Federal Disaster Aid.":""):"Only in After the Big One."},
   debtAdmin:{name:"Debt Service & Administration", base:0.50, agencies:[], policies:["kickerReform","govOps"],
     note:()=>"Bond debt service, central government."+((GAME.structuralDebt||0)>0.01?" The state's structural debt costs "+(creditDebtRate()*100).toFixed(2)+"% a year, set by the credit rating it was borrowed at.":"")},
 };
@@ -10739,7 +10750,7 @@ const DILEMMAS={
   rbCongress:{title:"Congress and the Disaster Declaration", icon:"columns", once:true,
     text:()=>{ if(!rbOn()||!GAME.activeSituations.fedDisasterAid)return "";
       const left=Math.max(1,eventLength(SITUATIONS.fedDisasterAid)-(GAME.situationAge.fedDisasterAid||0));
-      return "The disaster declaration runs out in "+left+(left===1?" quarter":" quarters")+", and the emergency is not over. Washington is paying <b>$"+fedAidRevenue().toFixed(2)+"B a year</b> of the quake's costs and the rebuild.\n\n"
+      return "The disaster declaration runs out in "+left+(left===1?" quarter":" quarters")+", and the emergency is not over. Washington is paying <b>$"+fedEmergRevenue().toFixed(2)+"B a year</b> toward it, and that stops with the declaration. Its share of the rebuild goes on either way.\n\n"
         +"Oregon's delegation can ask Congress for a supplemental appropriation that extends it a year. Leadership will move it if you spend your standing with them, or sooner if Oregon accepts federal rules on how the money is spent: federal procurement, federal wage rules and federal reviews of every project."; },
     influence:()=>-1,
     options:[
@@ -10753,10 +10764,63 @@ const DILEMMAS={
          createGrudge("v_businessClass",-2,0.9,"Federal rules on the rebuild");
          GAME.log.push(ico('columns')+" Congress extends the disaster declaration a year, with federal rules on how the money is spent; the rebuild slows 6%"); }},
       {label:"Let the declaration end on time",
-       text:"Oregon asks for nothing more. The declaration ends when it was going to, and the state pays the rest alone. Fiscal conservatives approve.",
+       text:"Oregon asks for nothing more. The declaration ends when it was going to, and the state pays the emergency's costs alone until it is over. Fiscal conservatives approve.",
        apply:()=>{ createGrudge("v_conservative",2,0.9,"Asked Washington for nothing more");
          createGrudge("v_libertarian",2,0.9,"Asked Washington for nothing more");
          GAME.log.push(ico('columns')+" Oregon lets the disaster declaration end on time"); }}
+    ]},
+  rbPackage:{title:"The Recovery Package", icon:"columns", once:true,
+    text:()=>{ if(!rbOn())return ""; const fi=clamp(GAME.fedIndex??1,0.6,1.1);
+      return "Congress has passed a recovery package for Oregon: <b>$"+rbPkgWorth().toFixed(1)+"B</b> over two years, on top of the disaster declaration. "
+        +(fi<0.95?"It would have been larger if Washington were on better terms with Oregon. ":fi>1.02?"Oregon's good standing in Washington made it larger. ":"")
+        +"The money is a block grant, and the governor decides what it is for.\n\nMayors, hospital boards and school districts have all sent you their lists. The homes are "+Math.round(GAME.rebuild.homes)+"% rebuilt, the bridges and roads "+Math.round(GAME.rebuild.bridges)+"% and the hospitals and clinics "+Math.round(GAME.rebuild.hospitals)+"%."; },
+    influence:()=>-1,
+    options:[
+      {label:"Put it into homes",
+       text:()=>rbPkgText("homes")+" 15% fewer Oregonians leave for the rest of the rebuild. Homeowners and renters approve; rural voters, whose roads wait, do not.",
+       apply:()=>{ rbPkgTake("homes");
+         createGrudge("v_homeowners",2,0.9,"The recovery package went to homes");
+         createGrudge("v_renters",2,0.9,"The recovery package went to homes");
+         createGrudge("v_rural",-2,0.9,"The recovery package left the roads waiting");
+         GAME.log.push(ico('houses')+" Congress's recovery package goes to homes: they rebuild 30% faster for two years"); }},
+      {label:"Put it into roads, bridges and hospitals",
+       text:()=>rbPkgText("roads")+" Rural and blue-collar voters approve; renters, still without homes, do not.",
+       apply:()=>{ rbPkgTake("roads");
+         createGrudge("v_rural",2,0.9,"The recovery package went to roads and hospitals");
+         createGrudge("v_blueCollar",2,0.9,"The recovery package went to roads and hospitals");
+         createGrudge("v_renters",-2,0.9,"The recovery package left the homes waiting");
+         GAME.log.push(ico('bridge')+" Congress's recovery package goes to roads, bridges and hospitals for two years"); }},
+      {label:"Keep schools and services running",
+       text:()=>rbPkgText("services")+" Parents and public employee unions approve; homeowners wanted it spent on rebuilding.",
+       apply:()=>{ rbPkgTake("services");
+         createGrudge("v_parents",2,0.9,"The recovery package kept services running");
+         createGrudge("v_publicUnions",2,0.9,"The recovery package kept services running");
+         createGrudge("v_homeowners",-2,0.9,"The recovery package did not go to rebuilding");
+         GAME.log.push(ico('bank')+" Congress's recovery package goes to the state budget for two years"); }},
+      {label:"Spread it across everything",
+       text:()=>rbPkgText("split")+" Nobody is thrilled and nobody is angry.",
+       apply:()=>{ rbPkgTake("split"); GAME.log.push(ico('wrench')+" Congress's recovery package is spread across the rebuild and the budget for two years"); }}
+    ]},
+  rbLoanDue:{title:"The Federal Loans Come Due", icon:"bank", once:true,
+    text:()=>{ if(!rbOn())return ""; const all=(GAME.fedIndex??1)>=0.95;
+      return "After the quake Washington lent Oregon part of the taxes it was no longer collecting. The loans have come to <b>$"+rbLoanOwed().toFixed(2)+"B</b>, and the Treasury wants to know how the state means to repay them. Whatever is not forgiven joins the state's debt this quarter.\n\nCongress forgave loans like these for New Orleans after Katrina. "
+        +(all?"Oregon's delegation thinks the votes are there to forgive all of it.":"Oregon has few friends in this Congress, and its delegation thinks "+Math.round(RB_LOAN_FORGIVE*100)+"% is the most it would forgive."); },
+    influence:()=>-1,
+    options:[
+      {label:"Ask Congress to forgive the loans",
+       text:()=>{ const f=rbLoanForgiven(); return "You and the delegation spend months in Washington making Oregon's case. Costs \u25c8 10. Congress forgives "+(f<1?"":"all ")+"$"+(rbLoanOwed()*f).toFixed(2)+"B"+(f<1?", and the other $"+(rbLoanOwed()*(1-f)).toFixed(2)+"B joins the state's debt":"")+"."; },
+       apply:()=>{ const f=rbLoanForgiven(); GAME.capital=clamp(GAME.capital-10,0,100); const owe=rbLoanSettle(f);
+         GAME.log.push(ico('columns')+" Congress forgives Oregon's disaster loans"+(owe>0?", except for $"+owe.toFixed(2)+"B that joins the state's debt":"")); }},
+      {label:"Take the Treasury's offer",
+       text:()=>"The Treasury writes off half if federal monitors can review the state's spending. $"+(rbLoanOwed()*(1-RB_LOAN_HALF)).toFixed(2)+"B joins the state's debt, and Administrative Overhead rises by about 4 points and eases over the next two years.",
+       apply:()=>{ const owe=rbLoanSettle(RB_LOAN_HALF); createGrudge("i_adminOverhead",4,0.85,"Federal monitors reviewing the state's spending");
+         GAME.log.push(ico('bank')+" The Treasury writes off half of Oregon's disaster loans, and $"+owe.toFixed(2)+"B joins the state's debt"); }},
+      {label:"Repay all of it",
+       text:()=>"The state honors the loans as written, and the whole $"+rbLoanOwed().toFixed(2)+"B joins the state's debt. Conservative and libertarian voters approve, and Oregon's standing in Washington improves a little, which raises its federal funds.",
+       apply:()=>{ const owe=rbLoanSettle(0); GAME.fedIndex=clamp((GAME.fedIndex??1)+0.02,0.6,1.1);
+         createGrudge("v_conservative",3,0.9,"Repaid Washington in full");
+         createGrudge("v_libertarian",2,0.9,"Repaid Washington in full");
+         GAME.log.push(ico('bank')+" Oregon repays its disaster loans in full: $"+owe.toFixed(2)+"B joins the state's debt"); }}
     ]},
   rbRetreat:{title:"Rebuild the Coast Where It Stood?", icon:"wave", once:true,
     text:()=>rbOn()?"The tsunami took most of Seaside and Cannon Beach, the lower half of Lincoln City and the Coos Bay waterfront. Geologists say the next one will reach the same places.\n\nThe state can buy out the flooded lots and help the towns move uphill, or pay for them to rebuild where they were. Most people on the coast want to go home.":"",
@@ -15459,7 +15523,7 @@ const SITUATIONS={
   // one it waited). The money itself is fedAidRevenue().
   fedDisasterAid:{name:"Federal Disaster Declaration", kind:"good", category:"event", noChoice:true, scheduled:true,
     card:"The President has declared a major disaster in Oregon, and federal money is paying part of the rebuilding.",
-    get desc(){ return "The President has declared a major disaster in Oregon. FEMA's public assistance program, the federal highway emergency fund and the Small Business Administration's disaster loans are open to the state, and the money has started to arrive.\n\nWhile the earthquake emergency runs, Washington pays "+Math.round(FED_AID_SHARE*100)+"% of what the quake costs the state budget each quarter"+", the share Congress sets for the worst disasters. It shows as Federal Disaster Aid on the revenue side of the budget and shrinks as the quake's costs do. A Washington that has cut Oregon's federal funds pays a smaller share. It ends when the emergency does."; },
+    get desc(){ return "The President has declared a major disaster in Oregon. FEMA's public assistance program, the federal highway emergency fund and the Small Business Administration's disaster loans are open to the state, and the money has started to arrive.\n\nWhile the earthquake emergency runs, Washington pays "+Math.round(FED_AID_SHARE*100)+"% of what the quake costs the state budget each quarter"+", the share Congress sets for the worst disasters. It shows as Federal Disaster Aid on the revenue side of the budget and shrinks as the quake's costs do. A Washington that has cut Oregon's federal funds pays a smaller share. It ends when the emergency does."+(rbOn()?" Washington's "+Math.round(RB_FED_SHARE*100)+"% of the rebuild itself goes on until the work is finished.":""); },
     moodMag:0, minTurns:9, fixedLen:9, groupMood:{},
     splash:()=>fedAidSplash(), onEnd:()=>fedAidEnd()},
   // After the Big One: the recovery's own events. All of them start only in
@@ -17661,7 +17725,9 @@ function quakeBudgetCost(){
   let t=0; for(const k in s.costEffect)t+=s.costEffect[k];
   return t*sitSeverity("cascadiaQuake")*sitMitigation("cascadiaQuake");
 }
-function fedAidRevenue(){ return GAME.activeSituations.fedDisasterAid?FED_AID_SHARE*quakeBudgetCost()*clamp(GAME.fedIndex??1,0.6,1.1)+rbFedMatch():0; }
+/* the emergency's share, while the declaration lasts */
+function fedEmergRevenue(){ return GAME.activeSituations.fedDisasterAid?FED_AID_SHARE*quakeBudgetCost()*clamp(GAME.fedIndex??1,0.6,1.1):0; }
+function fedAidRevenue(){ return fedEmergRevenue()+rbFedMatch(); }
 function fedStimulusRevenue(){ if(!GAME.activeSituations.fedStimulus)return 0;
   // Severe Recession: what the budget gets depends on what the stimulus was for
   const u=GAME.scenario==="deficit"&&GAME.sr?GAME.sr.stim:null; return u==="build"?0:u==="bank"?FED_STIMULUS/2:FED_STIMULUS; }
@@ -17669,8 +17735,8 @@ function fedStimulusRevenue(){ if(!GAME.activeSituations.fedStimulus)return 0;
    out, it is rebuilt from. Three things came down (homes, bridges and roads,
    hospitals and clinics), and each comes back by a share every quarter, set
    by the pace chosen on the Governing Board. The pace is a budget line of its
-   own, Cascadia Rebuild, and Washington pays half of it while the disaster
-   declaration lasts. How far the rebuild has come is how hard the quake
+   own, Cascadia Rebuild, and Washington pays RB_FED_SHARE of it from the
+   disaster declaration until the work is finished. How far the rebuild has come is how hard the quake
    still bites: its costs and its drag on the statistics fall from full, with
    nothing rebuilt, to their floor at an average of RB_GOAL, and the
    emergency ends there (after RB_MIN_LEN quarters at the least). The term's
@@ -17763,18 +17829,25 @@ const RB_TRACKS={
   bridges:{name:"Bridges and roads", icon:"bridge", rate:7.5},
   hospitals:{name:"Hospitals and clinics", icon:"hospital", rate:9}
 };
-const RB_GOAL_Q=14, RB_GOAL=75, RB_DISPLACED_GOAL=20000, RB_DISPLACED0=180000, RB_FED_SHARE=0.5, RB_MIN_LEN=6, RB_GOAL_MANDATE=5, RB_GOAL_CAPITAL=5;
+const RB_GOAL_Q=14, RB_GOAL=75, RB_DISPLACED_GOAL=20000, RB_DISPLACED0=180000, RB_FED_SHARE=0.75, RB_MIN_LEN=6, RB_GOAL_MANDATE=5, RB_GOAL_CAPITAL=5;
+/* the rest of what Washington sends: see WHAT WASHINGTON SENDS */
+const RB_FED_Q=8, RB_MED_SHARE=0.08, RB_LOAN_SHARE=0.5, RB_LOAN_DUE=14, RB_LOAN_FORGIVE=0.6, RB_LOAN_HALF=0.5,
+  RB_PKG=4, RB_PKG_Q=8, RB_PKG_LATE=10;
 /* the rebuild's four questions, and how many quarters after the quake each comes */
 /* a third entry is a test the card waits for; a fourth, true, puts a card that
    cannot wait ahead of any that are running late */
-const RB_CARDS=[["rbPowers",1],["rbShelter",2],["rbGouging",3],["rbEast",4],["rbCode",5],
+const RB_CARDS=[["rbPowers",1],["rbShelter",2],
+  // Congress acts while the quake is still the news
+  ["rbPackage",3,()=>!rbDone()&&rbQ()<=RB_PKG_LATE,true],["rbGouging",3],["rbEast",4],["rbCode",5],
   // decided in the quarter the midterm is counted, while many are still displaced
-  ["rbVote",6,()=>rbDisplaced()>=RB_VOTE_MIN&&GAME.turn-(GAME.term-1)*GAME.termLengthTurns===GAME.midtermTurn-2],
+  ["rbVote",6,()=>rbDisplaced()>=RB_VOTE_MIN&&GAME.turn-(GAME.term-1)*GAME.termLengthTurns===GAME.midtermTurn-2,true],
   // as the rebuild nears its end, before the work runs out
   ["rbBoom",6,()=>!rbDone()&&rbAvg()>=85],
   ["rbInsurance",7],["rbRetreat",8],
-  ["rbCongress",9,()=>!!GAME.activeSituations.fedDisasterAid&&!!GAME.activeSituations.cascadiaQuake],
-  ["rbLabor",10,()=>!rbDone()&&rbAvg()<90],["rbBuyers",11,()=>GAME.rebuild.homes<90],["rbInsurers",12,()=>GAME.rebuild.homes<95],["rbAudit",13],["rbTankFarms",14],
+  ["rbCongress",9,()=>!!GAME.activeSituations.fedDisasterAid&&!!GAME.activeSituations.cascadiaQuake,true],
+  ["rbLabor",10,()=>!rbDone()&&rbAvg()<90],["rbBuyers",11,()=>GAME.rebuild.homes<90],["rbInsurers",12,()=>GAME.rebuild.homes<95],["rbAudit",13],
+  // a year after the last of the lost-tax loans is paid out, they come due
+  ["rbLoanDue",RB_LOAN_DUE,()=>rbLoanOwed()>=0.1&&!rbLoanRevenue(),true],["rbTankFarms",14],
   // as the first term ends, once thousands of the displaced have settled east
   ["rbNewcomers",15,()=>(GAME.rebuild.eastStay||0)>=RB_EAST_MILES[0]],
   // the second term
@@ -17894,35 +17967,40 @@ function rbSetPrio(k){
 }
 /* FEDERAL DISASTER AID, on the day it is declared and the day it ends */
 function fedAidSplash(){
-  const fi=clamp(GAME.fedIndex??1,0.6,1.1), qc=quakeBudgetCost(), qa=FED_AID_SHARE*qc*fi, ra=rbFedMatch();
+  const fi=clamp(GAME.fedIndex??1,0.6,1.1), qc=quakeBudgetCost(), qa=FED_AID_SHARE*qc*fi, ra=rbFedMatch(), md=rbMedRevenue(), ln=rbLoanRevenue();
   const fx=[{who:"Toward the quake's costs, a year",val:qa,kind:"b"}];
   if(ra>0)fx.push({who:"Toward the Cascadia Rebuild line, a year",val:ra,kind:"b"});
+  if(md>0)fx.push({who:"Toward the Oregon Health Plan, a year",val:md,kind:"b"});
+  if(ln>0)fx.push({who:"Lent against lost taxes, a year",val:ln,kind:"b"});
   let d="The President has declared a major disaster in Oregon. FEMA's public assistance program, the federal highway emergency fund and the Small Business Administration's disaster loans are open to the state, and the first payments have arrived.\n\n";
   d+="Washington will pay <b>$"+(qa+ra).toFixed(2)+"B a year</b> to start: "+Math.round(FED_AID_SHARE*fi*100)+"% of the $"+qc.toFixed(1)+"B a year the quake is costing the state budget"
-    +(ra>0?", and half of the $"+rbSpend().toFixed(1)+"B Cascadia Rebuild line":"")+". ";
+    +(ra>0?", and "+Math.round(RB_FED_SHARE*100)+"% of the $"+rbSpend().toFixed(1)+"B Cascadia Rebuild line":"")+". ";
   if(fi<0.999)d+="A Washington that has cut Oregon's federal funds pays less than the usual "+Math.round(FED_AID_SHARE*100)+"%. ";
-  d+="The share for the quake shrinks as its costs do"+(ra>0?", and the share for the rebuild follows the pace you set":"")+". ";
+  d+="The share for the quake shrinks as its costs do"+(ra>0?", and the share for the rebuild follows the pace you set and runs until the work is finished":"")+". ";
+  if(md>0||ln>0)d+="\n\nFor the next "+(RB_FED_Q/4)+" years Washington also "+[md>0?"pays "+Math.round(RB_MED_SHARE*100)+" points more of the Oregon Health Plan's cost":"",ln>0?"lends the state "+Math.round(RB_LOAN_SHARE*100)+"% of the income and business taxes the quake is costing it, without interest. Those loans come due in "+turnLabel(GAME.quakeTurn+RB_LOAN_DUE+1):""].filter(Boolean).join(", and ")+".\n\n";
   const len=SITUATIONS.fedDisasterAid.fixedLen, qe=rbOn()?rbQuartersToEnd():0;
   d+=!rbOn()?"The declaration runs for "+len+" quarters."
-    :qe>len?"The declaration runs for "+len+" quarters. At this pace the emergency outlasts it by about "+(qe-len)+(qe-len===1?" quarter":" quarters")+", which the state pays for alone."
+    :qe>len?"The declaration runs for "+len+" quarters. At this pace the emergency outlasts it by about "+(qe-len)+(qe-len===1?" quarter":" quarters")+", and the state pays the emergency's costs alone for those."
     :"The declaration runs for up to "+len+" quarters and ends with the emergency, which at this pace has about "+qe+" quarters to run.";
   return {desc:d, fx, icon:"cash", choice:"No decision: the aid is on the budget from this quarter"};
 }
 function fedAidEnd(){
-  const fi=clamp(GAME.fedIndex??1,0.6,1.1), qc=quakeBudgetCost(), lost=FED_AID_SHARE*qc*fi+rbFedMatch(), quake=!!GAME.activeSituations.cascadiaQuake;
+  const fi=clamp(GAME.fedIndex??1,0.6,1.1), qc=quakeBudgetCost(), lost=FED_AID_SHARE*qc*fi, ra=rbFedMatch(), quake=!!GAME.activeSituations.cascadiaQuake;
   GAME.log.push(ico('cash')+" The federal disaster declaration ends"+(lost>0.005?": Washington's $"+lost.toFixed(2)+"B a year stops":""));
-  if(lost<0.005)return;
-  const sp=rbSpend(), pace=rbOn()?rbPaceText():"";
+  const over=!quake&&rbOn();
+  if(lost<0.005&&!over)return;
+  const keeps=ra>0?"Washington still pays "+Math.round(RB_FED_SHARE*100)+"% of the Cascadia Rebuild line until the work is finished: $"+ra.toFixed(2)+"B a year at the "+rbPaceText()+".":"";
   let title="The Disaster Declaration Ends", d;
-  if(!quake&&rbOn()){
+  if(over){
     title="The Emergency Is Over";
     d="The rebuild averages "+Math.round(rbAvg())+"%, and the earthquake emergency is over. The quake no longer runs the budget, and the federal disaster declaration ends with it.\n\n"
-      +"The state now pays the whole Cascadia Rebuild line: $"+sp.toFixed(1)+"B a year at the "+pace+", $"+lost.toFixed(2)+"B more than it paid with Washington's help. The rebuild goes on until every track is at 100%, and you can slow it on the rebuild's page.";
+      +(keeps?keeps+" ":"")+"The rebuild goes on until every track is at 100%, and you can change its pace on the rebuild's page.";
   } else {
-    d="The federal disaster declaration has run its course, and the last of Washington's money has arrived. The emergency is not over: the state now pays all of what the quake costs the budget, $"+qc.toFixed(1)+"B a year"
-      +(sp>0?", and the whole Cascadia Rebuild line, $"+sp.toFixed(1)+"B a year":"")+".\n\nThat is $"+lost.toFixed(2)+"B a year more than the state paid last quarter.";
+    d="The federal disaster declaration has run its course, and Washington no longer pays toward the emergency. The emergency is not over: the state now pays all of what it costs the budget, $"+qc.toFixed(1)+"B a year, which is $"+lost.toFixed(2)+"B a year more than it paid last quarter."
+      +(keeps?"\n\n"+keeps:"");
   }
-  pushSplash({title, icon:"cash", choice:"No decision: Washington's share has ended", fx:[{who:"Federal Disaster Aid, a year",val:-lost,kind:"b"}], noChoice:true, desc:d});
+  pushSplash({title, icon:"cash", choice:over?"No decision: the rebuild goes on":"No decision: Washington's share of the emergency has ended",
+    fx:lost>=0.005?[{who:"Federal Disaster Aid, a year",val:-lost,kind:"b"}]:ra>0?[{who:"Washington's share of the rebuild, a year",val:ra,kind:"b"}]:[], noChoice:true, desc:d});
 }
 /* a no-choice splash waits its turn behind one already showing */
 /* After the Big One, at most RB_SPLASH_MAX no-decision news screens a
@@ -18694,7 +18772,8 @@ const RB_EXCUSE=0.6, RB_EXCUSE_HI=0.8, RB_EXCUSE_LO=0.15, RB_EXCUSE_UP=0.01, RB_
   RB_EXCUSE_LABEL="What voters blame on the quake, not you",
   RB_EXCUSE_M=["gdp","unemployment","homelessness","health","behavioralHealth","environment","disposableIncome","povertyRate","propertyCrime","violentCrime","drugUse","education","eduOutcomes","electricRate","gasPrice"],
   RB_EXCUSE_I=["businessClimate","downtown","inMigration"];
-function rbStat0(){ const o={m:{},i:{}}; for(const k of RB_EXCUSE_M)o.m[k]=METRICS[k].value; for(const k of RB_EXCUSE_I)o.i[k]=INDICATORS[k].value; return o; }
+function rbStat0(){ const o={m:{},i:{}}; for(const k of RB_EXCUSE_M)o.m[k]=METRICS[k].value; for(const k of RB_EXCUSE_I)o.i[k]=INDICATORS[k].value;
+  o.e={c:GAME.econCycle||0, mk:GAME.marketLevel||0, gsp:METRICS.gspLevel?METRICS.gspLevel.value:null}; return o; }
 /* a game saved before this was kept reads it from its own history */
 function rbStat0Of(R){
   if(!R)return null; if(R.stat0)return R.stat0;
@@ -18891,7 +18970,7 @@ function rbRecordHTML(mode){
 }
 function rbAvg(R){ R=R||GAME.rebuild; return R?(R.homes+R.bridges+R.hospitals)/3:0; }
 function rbDisplaced(R){ R=R||GAME.rebuild; if(!R)return 0; return Math.round(R.d0*Math.pow(1-clamp(R.homes,0,100)/100,1.6)/100)*100; }
-function rbStep(k,R,t){ R=R||GAME.rebuild; return (k==="homes"?(1-RB_FREEZE_SLOW*rbLawOn("quakeRentFreeze"))*(1+RB_CREDIT_X*rbLawOn("rebuildCredit"))*(1+RB_UGB_X*rbLawOn("ugbRebuild")):1)*RB_TRACKS[k].rate*rbWorkX(R)*rbSplitX(k,R)*((R.mods&&R.mods[k])||1)*rbPrioM(k,R)*rbAuthorityX()*rbFireX()*rbPowersX()*rbJobsX()*(1+RB_FAST_X*rbLawOn("fastContracts"))*rbSeasonX(t)*rbFuelX(t)*(k==="bridges"?rbRoadsX():rbLinkStepX(R)); }
+function rbStep(k,R,t){ R=R||GAME.rebuild; return (k==="homes"?(1-RB_FREEZE_SLOW*rbLawOn("quakeRentFreeze"))*(1+RB_CREDIT_X*rbLawOn("rebuildCredit"))*(1+RB_UGB_X*rbLawOn("ugbRebuild")):1)*RB_TRACKS[k].rate*rbWorkX(R)*rbSplitX(k,R)*((R.mods&&R.mods[k])||1)*rbPrioM(k,R)*rbAuthorityX()*rbFireX()*rbPowersX()*rbJobsX()*(1+RB_FAST_X*rbLawOn("fastContracts"))*rbSeasonX(t)*rbFuelX(t)*rbPkgX(k,R,t)*(k==="bridges"?rbRoadsX():rbLinkStepX(R)); }
 /* the Cascadia Rebuilding Authority: every track 15% faster once it is running */
 const RB_AUTHORITY_X=0.15, RB_BOND_SHARE=0.6;
 function rbAuthorityX(){ const p=POLICIES.cascadiaAuthority; return (p&&p.enacted!==false)?1+RB_AUTHORITY_X*clamp(effLevelOf(p),0,1):1; }
@@ -18902,7 +18981,69 @@ function rbDone(R){ R=R||GAME.rebuild; return !!R&&R.homes>=100&&R.bridges>=100&
 function rbCostX(R){ R=R||GAME.rebuild; let x=1+RB_CODE_COST*rbLawOn("seismicCode"); for(const s of (R&&R.surcharge)||[])if(GAME.turn<=s.until)x*=s.x; return x; }
 function rbSurchargeLeft(R){ R=R||GAME.rebuild; let u=-1; for(const s of (R&&R.surcharge)||[])if(GAME.turn<=s.until)u=Math.max(u,s.until); return u<0?0:u-GAME.turn+1; }
 function rbSpend(){ if(!rbOn())return 0; return (rbDone()?0:rbWorkCost()+rbGuestCost()+rbTrainCost())+rbHousingCost(); }
-function rbFedMatch(){ return GAME.activeSituations.fedDisasterAid&&rbOn()&&!rbDone()?RB_FED_SHARE*(rbWorkCost()+rbGuestCost()):0; }
+/* WHAT WASHINGTON SENDS. Five streams, all from the disaster declaration on:
+     1. FED_AID_SHARE of the emergency's costs, while the declaration lasts
+     2. RB_FED_SHARE of the rebuild's work, until the work is finished
+     3. for RB_FED_Q quarters, RB_MED_SHARE more of the Oregon Health Plan
+     4. for RB_FED_Q quarters, RB_LOAN_SHARE of the income and business taxes
+        the quake cost the state, as a loan without interest (R.loan is what is
+        owed, R.loanY this quarter's rate a year). It stands outside the
+        state's debt until it comes due on the rbLoanDue card
+     5. Congress's recovery package (the rbPackage card), RB_PKG_Q quarters:
+        part speeds a track (rbPkgX), the rest goes to the budget. */
+const RB_PKG_OPT={
+  homes:{x:{homes:1.3}, budget:0.25, leave:0.85},
+  roads:{x:{bridges:1.3, hospitals:1.15}, budget:0.25},
+  services:{x:{}, budget:1},
+  split:{x:{homes:1.12, bridges:1.12, hospitals:1.08}, budget:0.5}
+};
+/* the declaration is made as the quarter after the quake ends */
+function rbDeclared(){ return !!GAME.activeSituations.fedDisasterAid||(rbOn()&&rbQ()>=2); }
+function rbAidOn(){ return rbOn()&&!rbDone()&&rbDeclared(); }
+function rbFedMatch(){ return rbAidOn()?RB_FED_SHARE*(rbWorkCost()+rbGuestCost()):0; }
+/* a block grant is a fixed sum, so nothing is added to it */
+function rbMedRevenue(){ return rbOn()&&rbDeclared()&&rbQ()<=RB_FED_Q+1&&!POLICIES.ohpBlockGrant?RB_MED_SHARE*ohpFiscal().total:0; }
+function rbLoanRevenue(){ const R=GAME.rebuild; return R&&R.loanY||0; }
+function rbLoanOwed(){ const R=GAME.rebuild; return R&&R.loan||0; }
+/* the income and business taxes the same laws would bring in had the economy
+   stayed where it was before the quake and nobody left, less what they bring in */
+let _rbNormal=false;
+function rbTaxGap(){
+  if(!rbOn())return 0;
+  const s0=rbStat0Of(GAME.rebuild), e=s0.e||{}, big=r=>(r.personalIncome||0)+(r.corpActivity||0);
+  const M=["gdp","unemployment","gspLevel"].filter(k=>METRICS[k]), was=M.map(k=>METRICS[k].value), c=GAME.econCycle, mk=GAME.marketLevel;
+  let norm=0;
+  try{
+    _rbNormal=true;
+    for(const k of M){ const v=k==="gspLevel"?e.gsp:s0.m[k]; if(v!=null)METRICS[k].value=v; }
+    GAME.econCycle=e.c??0; GAME.marketLevel=e.mk??0;
+    norm=big(revenueBySource());
+  } finally { _rbNormal=false; M.forEach((k,i)=>{ METRICS[k].value=was[i]; }); GAME.econCycle=c; GAME.marketLevel=mk; }
+  return Math.max(0,norm-big(revenueBySource()));
+}
+/* as a quarter ends: what it was lent is owed, and the next quarter's loan is set */
+function rbLoanTick(R){
+  if(R.loanY)R.loan=+((R.loan||0)+R.loanY/4).toFixed(3);
+  const q=rbQ(); R.loanY=q>=1&&q<=RB_FED_Q?+(RB_LOAN_SHARE*rbTaxGap()).toFixed(3):0;
+}
+function rbLoanForgiven(){ return (GAME.fedIndex??1)>=0.95?1:RB_LOAN_FORGIVE; }
+/* settling the loans: the part forgiven goes, the rest joins the state's debt */
+function rbLoanSettle(forgiven){ const R=GAME.rebuild; if(!R)return 0;
+  const owe=+((R.loan||0)*(1-forgiven)).toFixed(3); R.loan=0; R.loanY=0;
+  if(owe>0)GAME.structuralDebt=+((GAME.structuralDebt||0)+owe).toFixed(3); return owe; }
+/* the package: what it is worth, its rate a year, and what it does to a track */
+function rbPkgWorth(){ return +(RB_PKG*clamp(GAME.fedIndex??1,0.6,1.1)).toFixed(2); }
+function rbPkgOn(R){ R=R||GAME.rebuild; return !!(R&&R.pkg&&RB_PKG_OPT[R.pkg.k]&&GAME.turn<R.pkg.until); }
+function rbPkgYear(R){ R=R||GAME.rebuild; return rbPkgOn(R)?R.pkg.v/(RB_PKG_Q/4):0; }
+function rbPkgRevenue(){ const R=GAME.rebuild; return rbPkgOn(R)?rbPkgYear(R)*RB_PKG_OPT[R.pkg.k].budget:0; }
+function rbPkgX(k,R,t){ R=R||GAME.rebuild; if(!R||!R.pkg||(t==null?GAME.turn:t)>=R.pkg.until)return 1; const o=RB_PKG_OPT[R.pkg.k]; return o&&o.x[k]||1; }
+/* what an option of the package does, from its own numbers */
+function rbPkgText(k){ const o=RB_PKG_OPT[k], y=rbPkgWorth()*o.budget/(RB_PKG_Q/4), by={};
+  for(const t in o.x){ const p=Math.round((o.x[t]-1)*100); (by[p]=by[p]||[]).push(RB_TRACKS[t].name.toLowerCase()); }
+  const sp=Object.keys(by).sort((a,b)=>b-a).map((p,i)=>by[p].join(", ")+(i?" ":" rebuild ")+p+"% faster").join(" and ");
+  return (sp?sp[0].toUpperCase()+sp.slice(1)+" for two years, and $"+y.toFixed(2)+"B a year goes to the state budget.":"All of it goes to the state budget, $"+y.toFixed(2)+"B a year for two years, and the rebuild goes no faster."); }
+function rbPkgTake(k){ const R=GAME.rebuild, o=RB_PKG_OPT[k]; if(!R||!o)return;
+  R.pkg={k, v:rbPkgWorth(), until:GAME.turn+RB_PKG_Q}; if(o.leave)R.leaveX=(R.leaveX||1)*o.leave; }
 function rbGoalMet(R){ R=R||GAME.rebuild; return !!R&&R.homes>=RB_GOAL&&R.bridges>=RB_GOAL&&R.hospitals>=RB_GOAL&&rbDisplaced(R)<RB_DISPLACED_GOAL; }
 /* the quake's bite: full with nothing rebuilt, its floor at an average of RB_GOAL */
 function rbSeverity(){ const f=SITUATIONS.cascadiaQuake.decays.floor; return +(f+(1-f)*(1-clamp(rbAvg()/RB_GOAL,0,1))).toFixed(3); }
@@ -19072,7 +19213,7 @@ function rbTick(){
   // what the recovery bonds paid this quarter is now owed
   { const b=rbBondRevenue(); if(b>0)GAME.structuralDebt=+((GAME.structuralDebt||0)+b/4).toFixed(3); }
   if(GAME.turn<=R.t0)return;
-  rbCapTick(R); rbGuestTick(R);
+  rbCapTick(R); rbGuestTick(R); rbLoanTick(R);
   rbOldProblems(); rbBoomTick();
   if(rbDone()){ if(R.done==null)rbFinished(); rbMigrate(); rbBackTick(); return; }
   const portWas=R.bridges;
@@ -19160,10 +19301,9 @@ function rbGoalHTML(R){
 }
 /* what is speeding or slowing the rebuild this quarter */
 function rbNotes(){
-  const R=GAME.rebuild, aid=!!GAME.activeSituations.fedDisasterAid, aidLeft=rbAidLeft(), cx=rbCostX(), notes=[];
-  if(aid)notes.push(`Washington pays half of the rebuild line while the disaster declaration lasts: <b>${aidLeft} more quarter${aidLeft===1?"":"s"}</b>.`);
-  else if(GAME.activeSituations.cascadiaQuake&&GAME.turn<=GAME.quakeTurn+1)notes.push(`The disaster declaration comes as this quarter ends, and from then Washington pays half of this line.`);
-  else notes.push(`The disaster declaration has ended, so the state pays the whole rebuild line.`);
+  const R=GAME.rebuild, cx=rbCostX(), notes=[];
+  notes.push(rbAidOn()?`Washington pays ${Math.round(RB_FED_SHARE*100)}% of the rebuild line until the work is finished.`:`The disaster declaration comes as this quarter ends, and from then Washington pays ${Math.round(RB_FED_SHARE*100)}% of this line.`);
+  if(rbPkgOn(R)){ const o=RB_PKG_OPT[R.pkg.k], n=Object.keys(o.x); if(n.length)notes.push(`Congress's recovery package has ${n.map(k=>`${RB_TRACKS[k].name.toLowerCase()} ${Math.round((o.x[k]-1)*100)}% faster`).join(", ")} through ${turnLabel(R.pkg.until-1)}.`); }
   notes.push(rbRainy()?`It is the rainy season: crews work ${Math.round(RB_SEASON*100)}% slower this quarter.`:`It is the dry season: crews work ${Math.round(RB_SEASON*100)}% faster this quarter.`);
   if(rbPowersX()>1.001)notes.push(`Your emergency powers have every track ${Math.round(RB_POWERS_X*100)}% faster while the emergency lasts.`);
   if(rbFireX()<1)notes.push(`A severe wildfire season has pulled crews and equipment to the fire lines: every track ${Math.round((1-RB_FIRE_X)*100)}% slower while it burns.`);
@@ -19218,7 +19358,7 @@ function rbSvcTilesHTML(R){
   return `<div class="rb-svc">`+Object.keys(RB_SERVICES).map(k=>{ const S=RB_SERVICES[k], v=rbServiceOpen(k,R), x=rbServiceX(k);
     return `<button class="rb-sv${v>=90?" open":v<RB_SVC_OPEN?" shut":""}" data-detail="rbs_${k}" title="${S.what}: ${Math.round(x*100)}% of its effect while ${Math.round(v)}% open. Open its page to see how to reopen it faster.">${ico(S.icon)} ${S.name}<b>${Math.round(v)}%</b><i><u style="width:${v}%"></u></i></button>`; }).join("")+`</div>`;
 }
-function rbSpendLine(s){ const c=rbWorkCost(s), aid=!!GAME.activeSituations.fedDisasterAid, x=rbSpeedAt(s);
+function rbSpendLine(s){ const c=rbWorkCost(s), aid=rbAidOn(), x=rbSpeedAt(s);
   return `$${c.toFixed(1)}B a year${aid?`, $${(c*(1-RB_FED_SHARE)).toFixed(2)}B after aid`:""} · ${Math.abs(x-1)<0.005?"normal speed":x.toFixed(2)+"× the steady speed"}`; }
 /* the crews: how much work they can take on, and training more */
 function rbCrewHTML(){
@@ -19233,10 +19373,10 @@ function rbGuestHTML(R){
   const on=rbGuestOn(R), usd=v=>"$"+v.toFixed(2)+"B";
   if(on)return `<div class="rb-p rb-train on"><b>Out-of-state crews: here through ${turnLabel(R.guest-1)}</b><span class="rb-pc">${usd(RB_GUEST_COST)} a year for travel and lodging</span><span class="rb-px">The limit is ${usd(RB_GUEST_CAP)} a year higher until they go home</span></div>`;
   const c=rbCap(R), full=rbPreset(R)==="allOut", a=full?rbProjNow():rbProject(c), b=rbProject(c,null,true);
-  return `<button class="rb-p rb-train" data-rbguest="1"><b>Hire out-of-state crews for a year</b><span class="rb-pc">${usd(RB_GUEST_COST)} a year for travel and lodging, on top of the work${GAME.activeSituations.fedDisasterAid?". Washington pays half while the declaration lasts":""}</span><span class="rb-px">Raises the limit by ${usd(RB_GUEST_CAP)} a year, to $${(c+RB_GUEST_CAP).toFixed(1)}B, and sets the pace to Full crews: ${rbSpeedAt(c+RB_GUEST_CAP).toFixed(2)}× the steady speed. The rooms they take lower housing affordability by about ${RB_GUEST_RENT} points, and the contract cannot be cut short</span>${a&&b?`<span class="rb-px">Against full crews without them:</span>${rbFxHTML(a,b)}`:""}</button>`;
+  return `<button class="rb-p rb-train" data-rbguest="1"><b>Hire out-of-state crews for a year</b><span class="rb-pc">${usd(RB_GUEST_COST)} a year for travel and lodging, on top of the work${rbAidOn()?". Washington pays "+Math.round(RB_FED_SHARE*100)+"%":""}</span><span class="rb-px">Raises the limit by ${usd(RB_GUEST_CAP)} a year, to $${(c+RB_GUEST_CAP).toFixed(1)}B, and sets the pace to Full crews: ${rbSpeedAt(c+RB_GUEST_CAP).toFixed(2)}× the steady speed. The rooms they take lower housing affordability by about ${RB_GUEST_RENT} points, and the contract cannot be cut short</span>${a&&b?`<span class="rb-px">Against full crews without them:</span>${rbFxHTML(a,b)}`:""}</button>`;
 }
 function rbPaceHTML(){
-  const R=GAME.rebuild, aid=!!GAME.activeSituations.fedDisasterAid, pk=rbPreset(R), cur=rbSpendSet(R), base=rbProjNow();
+  const R=GAME.rebuild, aid=rbAidOn(), pk=rbPreset(R), cur=rbSpendSet(R), base=rbProjNow();
   const btns=Object.keys(RB_PACE).map(k=>{ const P=RB_PACE[k], s=rbPaceCost(k,R), c=rbWorkCost(s), x=rbSpeedAt(s), on=pk===k;
     return `<button class="rb-p${on?" on":""}" data-rbpace="${k}" aria-pressed="${on}"><b>${P.name}</b><span class="rb-pc">$${c.toFixed(1)}B a year${aid?` · $${(c*(1-RB_FED_SHARE)).toFixed(2)}B after aid`:""} · ${Math.abs(x-1)<0.005?"normal speed":x<0.7?"about half speed":x.toFixed(2)+"× speed"}</span>${on?rbFxNow(base):rbFxHTML(base,rbProject(s))}</button>`; }).join("");
   const max=Math.round(rbCap(R)*10)/10, at=v=>(clamp((v-RB_SPEND_MIN)/(max-RB_SPEND_MIN),0,1)*100).toFixed(1)+"%";
@@ -19461,7 +19601,8 @@ function rbTabsHTML(R){
   if(!done){ T.push(["pace","Pace and dollars",rbPaceHTML()]);
     T.push(["crews","Crews",rbCrewHTML()+`<div class="rb-ph">Speeding or slowing the work this quarter</div><ul class="rb-notes">${rbNotes().filter(t=>t!==scenLawNewsText()).map(t=>`<li>${t}</li>`).join("")}</ul>`]);
     T.push(["homes","Where people live",rbHousingHTML(R)]);
-    T.push(["fed","Washington",rbFedHTML(R)]); }
+    }
+  if(!done||rbLoanOwed()>0.005||rbLoanRevenue()>0||rbMedRevenue()>0||rbPkgOn(R))T.push(["fed","Washington",rbFedHTML(R)]);
   T.push(["goals","Goals",(done?"":rbGoalHTML(R)+rbBackHTML(R))+rbExcuseHTML()+rbMilesHTML()+chart]);
   T.push(["reports","Reports",`<div class="rb-ph">The recovery <span>What follows the tracks</span></div>`+rbRecHTML(R)+`<div class="rb-ph">Health and the economy <span>Against the quarter before the quake</span></div>`+rbEconHTML()
     +`<div class="rb-ph">Public services <span>${Object.keys(RB_SERVICES).filter(k=>rbServiceOpen(k,R)>=90).length} of ${Object.keys(RB_SERVICES).length} back to normal</span></div><div class="rb-how">The laws and agencies behind each deliver only part of their effect until it reopens. Open one to see ${done?"what is holding it back":"how to reopen it faster"}.</div>`+rbSvcTilesHTML(R)+rbElectorateDeskHTML()]);
@@ -19471,9 +19612,22 @@ function rbTabsHTML(R){
 }
 /* what Washington is paying */
 function rbFedHTML(R){
-  const aid=!!GAME.activeSituations.fedDisasterAid, left=rbAidLeft(), all=aid?fedAidRevenue():0, m=rbFedMatch();
-  return `<div class="rb-ph">What Washington pays <span>${aid?left+" more quarter"+(left===1?"":"s")+" of the disaster declaration":"The disaster declaration is not in force"}</span></div>
-    <div class="rb-rec"><div class="rb-t"><b>$${all.toFixed(2)}B</b><span>A year, in all</span></div><div class="rb-t"><b>$${(all-m).toFixed(2)}B</b><span>Of the emergency's costs</span></div><div class="rb-t"><b>$${m.toFixed(2)}B</b><span>Of the rebuild</span></div></div>`;
+  const qt=GAME.quakeTurn||0, done=rbDone(R), dec=!!GAME.activeSituations.fedDisasterAid, soon=!rbDeclared(), usd=v=>"$"+v.toFixed(2)+"B", pc=v=>Math.round(v*100)+"%";
+  const em=fedEmergRevenue(), m=rbFedMatch(), md=rbMedRevenue(), ln=rbLoanRevenue(), pk=rbPkgYear(R), all=em+m+md+ln+pk, gap=rbTaxGap(), cost=quakeBudgetCost()+rbSpend()+gap, pays=em+m+md+rbPkgRevenue();   // the loans are owed back, and the crews' part of the package is on top of the line
+  const last=turnLabel(qt+RB_FED_Q+1), asks=!R.pkg&&!(GAME.dilemmaDone||{}).rbPackage&&!done&&rbQ()<=RB_PKG_LATE, o=R.pkg&&RB_PKG_OPT[R.pkg.k];
+  const S=[
+    ["The emergency's costs",em,dec?"Through "+turnLabel(GAME.turn+rbAidLeft()-1)+", or until the emergency ends":soon?"Starts next quarter":"Ended",
+      pc(FED_AID_SHARE)+" of what the quake costs the budget while the disaster declaration lasts, less when Washington has cut Oregon's funds."],
+    ["The rebuild",m,done?"The work is finished":soon?"Starts next quarter":"Until the work is finished",pc(RB_FED_SHARE)+" of what the crews cost, whatever pace you set."],
+    ["The Oregon Health Plan",md,rbQ()>RB_FED_Q+1?"Ended":POLICIES.ohpBlockGrant?"Not paid under a block grant":(soon?"Starts next quarter, through ":"Through ")+last,Math.round(RB_MED_SHARE*100)+" points more of the plan's cost than in an ordinary year."],
+    ["Loans against lost taxes",ln,rbQ()>RB_FED_Q+1?(rbLoanOwed()>0.005?"Due in "+turnLabel(Math.max(GAME.turn,qt+RB_LOAN_DUE+1)):"Settled"):(soon?"Starts next quarter, through ":"Through ")+last,
+      pc(RB_LOAN_SHARE)+" of the income and business taxes the quake cost the state"+(gap>0.005?", now "+usd(gap)+" a year":"")+". No interest. You can ask Congress to forgive the loans when they come due."],
+    ["The recovery package",pk,rbPkgOn(R)?"Through "+turnLabel(R.pkg.until-1):R.pkg?"Ended":asks?"Before Congress":"None",
+      o?(rbPkgRevenue()>0?usd(rbPkgRevenue())+" a year of it goes to the budget. ":"")+(Object.keys(o.x).length?"The rest goes to "+Object.keys(o.x).map(k=>RB_TRACKS[k].name.toLowerCase()).join(", ").replace(/, ([^,]*)$/,", and $1")+".":"The whole package goes to the budget."):"One sum from Congress, and you choose what it is for. The better Oregon's standing in Washington, the larger it is."]
+  ];
+  return `<div class="rb-ph">What Washington sends <span>A year, at today's numbers</span></div>
+    <div class="rb-rec"><div class="rb-t"><b>${usd(all)}</b><span>A year, in all</span></div>${cost>0.05?`<div class="rb-t" title="The emergency's costs, the rebuild and the taxes the state is no longer collecting: ${usd(cost)} a year"><b>${Math.round(Math.min(1,pays/cost)*100)}%</b><span>Of what the quake costs the state, not counting the loans</span></div><div class="rb-t"><b>${usd(Math.max(0,cost-pays))}</b><span>A year left for the state to pay or borrow</span></div>`:""}<div class="rb-t${rbLoanOwed()>0.005?" bad":""}"><b>${usd(rbLoanOwed())}</b><span>Owed on the loans</span></div></div>
+    <ul class="rb-fed">${S.map(s=>`<li class="${s[1]>0.005?"":"off"}"><b>${s[0]}</b><span class="rb-fv">${s[1]>0.005?usd(s[1]):"\u2013"}</span><i>${s[2]}</i><p>${s[3]}</p></li>`).join("")}</ul>`;
 }
 /* the quake's laws still on the budget once the rebuild is finished */
 function rbLawsLeftText(){
@@ -19689,7 +19843,7 @@ function rbProject(spend,split,guest,prio,set){
       GAME.turn=t; o.n++;
       const q=t-qt, on=quakeOn&&o.emergEnd==null, done=rbDone(P), aid=on&&t>=aidA&&t<aidB;
       // this quarter's money, and the quake's drag where the rebuild stands
-      const sp=done?0:rbWorkCost(null,P)+rbGuestCost(P), share=sp*(aid?1-RB_FED_SHARE:1)+(done?0:rbTrainCost(P))+rbHousingCost(P,aid,q);
+      const sp=done?0:rbWorkCost(null,P)+rbGuestCost(P), share=sp*(aid||q>=2?1-RB_FED_SHARE:1)+(done?0:rbTrainCost(P))+rbHousingCost(P,aid,q);
       o.cost+=share/4; if(bonds)o.bonds+=RB_BOND_SHARE*share/4;
       if(on){ const sv=rbSeverity(); o.other+=qc0*(sev0>0?sv/sev0:1)*(1-(aid?FED_AID_SHARE*fi:0))/4;
         for(const k of PULL){ const i=rbIndSev(RB_METRIC_IND[k]); o.pull[k]+=pull0[k]*(ind0[k]>0?i/ind0[k]:1); } }
@@ -20994,7 +21148,7 @@ const TOBACCO_ELASTIC=1.33;
 function revenueBySource(){
   const out={};
   const collFactor = collectionFactor();
-  _rbTaxLost=0; const rbTB=rbTaxBaseX(), rbMT=rbMetroTaxX();
+  _rbTaxLost=0; const rbTB=_rbNormal?1:rbTaxBaseX(), rbMT=_rbNormal?1:rbMetroTaxX();
   const taxSources={personalIncome:1,corpActivity:1};
   // economic cycle + equity market swing the income-tax base (research:
   // ~80-85% of GF is personal income tax, heavily weighted to high earners'
@@ -21099,6 +21253,9 @@ function revenueBySource(){
     }
     if(id==="fedDisasterAid")amt=fedAidRevenue();
     if(id==="fedStimulus")amt=fedStimulusRevenue();
+    if(id==="quakeLoans")amt=rbLoanRevenue();
+    if(id==="quakeMedicaid")amt=rbMedRevenue();
+    if(id==="quakePackage")amt=rbPkgRevenue();
     if(id==="rebuildBonds")amt=rbBondRevenue();
     out[id]=amt;
   }
@@ -31781,7 +31938,7 @@ function prPartyFull(pid){ return "the "+prParty(pid).name+" Party"; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.17";
+const GAME_VERSION="16.18";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -31913,6 +32070,7 @@ const VERSION_HISTORY=[
   ["16.15","January 1, 2027","The Big One has a goal for the years after the rebuild: bring Oregon back. Once the emergency ends, the board tracks four marks against the state before the quake (people still away, jobs, homelessness and public health), and your record says how many you held."],
   ["16.16","January 1, 2027","Each mark of bringing Oregon back now says where it is heading and what holds it back most, with links to the causes. Late in the second term, The Last Push lets you put one big effort into jobs, health or homes."],
   ["16.17","January 1, 2027","The rebuild is run from a map. Shade Oregon by damage, the displaced, who has left, services or your standing, open a region to see it and send the crews there, and find the rest under tabs. Every choice now shows its own effects, in place of the table that compared the paces."],
+  ["16.18","January 1, 2027","Washington sends more after the Big One. It pays 75% of the rebuild until the work is finished, more of the Oregon Health Plan for two years, and lends the state half of the taxes the quake cost it. Congress also passes a recovery package you choose how to spend, and the Washington tab shows all of it."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
