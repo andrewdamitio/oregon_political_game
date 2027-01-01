@@ -844,6 +844,23 @@ setTimeout(function(){ var out=[], bad=0, n=0;
     ok(near(GAME.mandateShock,tot)&&GAME.capital===40+4*RB_BACK_CAPITAL+RB_BACKALL_CAPITAL&&allS().some(function(r){ return r.title==="Oregon Is Back"; }),"all four marks do not pay: "+[GAME.mandateShock,GAME.capital]);
     quiet(); rbBackTick(); ok(near(GAME.mandateShock,tot)&&/The governor who brought Oregon back/.test(rbVerdict(Rh))&&/4 of 4 marks hold/.test(rbRecordHTML("end"))&&/Bring Oregon back/.test(rbDeskHTML())&&!/NaN|undefined/.test(rbRecordHTML("end")),"all four marks pay twice or are not on the record");
     quiet(); Rh.back=null; Rh.backAll=null; Rh.worst=null; rbBackTick(); ok(near(GAME.mandateShock,tot)&&rbBackCount(Rh)===4&&Rh.backAll==null,"marks the quake never took are paid for");
+    // what holds a mark back, and where it is heading
+    ks.forEach(function(k){ setM(k,false); }); var JM=RB_MARKS.filter(function(x){ return x.k==="jobs"; })[0], g0=GAME.grudges.length, h0=rbBackHeading(JM);
+    createGrudge("m_unemployment",4,0.9,"A test drag on jobs"); ok(near(rbBackHeading(JM)-h0,4,0.01)||rbBackHeading(JM)===METRICS.unemployment.max,"a lingering effect is not in the heading: "+[h0,rbBackHeading(JM)]);
+    var cz=rbBackCauses(JM), hb=rbBackHTML(Rh); ok(cz.length>=1&&cz.length<=RB_BACK_CAUSES&&cz[0].n==="A test drag on jobs"&&cz.every(function(c){ return c.v>0&&c.n&&!/[<>]/.test(c.n); })&&/Pushed up most by A test drag on jobs/.test(hb),"the causes are wrong: "+JSON.stringify(cz));
+    cz.forEach(function(c){ ok(!c.link||typeof c.link==="string","a cause has a bad link"); }); ok(!/NaN|undefined/.test(hb)&&!/rb-why/.test(rbRecordHTML("end")),"the causes read badly, or are on the record");
+    setM("jobs",true); ok(/Slipping: heading for/.test(rbBackWhy(JM,Rh)),"a mark about to be lost has no warning: "+rbBackWhy(JM,Rh)); GAME.grudges.length=g0;
+    Rh.left=50000; Rh.perm=5000; Rh.backQ=3000; Rh.leftQ=0; var by=rbBackHomeBy(Rh), p=45000, qn=0; while(p+5000>RB_BACK_AWAY){ p*=1-3000/45000; qn++; } ok(by===GAME.turn+qn,"the quarter people come home by is wrong: "+[by,GAME.turn+qn]);
+    Rh.backQ=0; ok(rbBackHomeBy(Rh)==null&&/No more are coming home/.test(rbBackWhy(RB_MARKS[0],Rh)),"nobody coming home still has a date");
+    // the last push
+    var lp=RB_CARDS.find(function(c){ return c[0]==="rbLastPush"; }); ok(lp&&lp[2](),"the last push never comes"); ks.forEach(function(k){ setM(k,true); }); ok(!lp[2](),"the last push comes with every mark held"); ks.forEach(function(k){ setM(k,false); });
+    var dd=GAME.dilemmaDone, pd=GAME.pendingDilemma, tn=GAME.turn; GAME.dilemmaDone={}; GAME.pendingDilemma=null; GAME.turn=GAME.quakeTurn+24; maybeFireDilemma(); ok(GAME.pendingDilemma==="rbLastPush","the last push waits behind late cards: "+GAME.pendingDilemma); GAME.dilemmaDone=dd; GAME.pendingDilemma=pd; GAME.turn=tn;
+    var lt=DILEMMAS.rbLastPush.text(); ok(/none of the 4 marks/.test(lt)&&/Unemployment stands at/.test(lt)&&!/NaN|undefined|  /.test(lt),"the last push reads badly: "+lt);
+    [0,1,2,3].forEach(function(i){ var gl=GAME.grudges.slice(), sd=GAME.structuralDebt||0, o=DILEMMAS.rbLastPush.options[i], tx=typeof o.text==="function"?o.text():o.text; GAME.capital=40; Rh.left=50000; Rh.perm=5000; var bx=Rh.backX; ok(tx.length>80&&!/NaN|undefined|  /.test(tx),"last push option "+i+" reads badly: "+tx);
+      o.apply(); ok(near((GAME.structuralDebt||0)-sd,i<3?RB_PUSH_DEBT:0,0.01)&&GAME.capital===(i<3?37:40),"last push option "+i+" is priced wrong");
+      if(i===2)ok(Rh.left===45500&&near(Rh.backX,(bx||1)*RB_PUSH_BACKX),"the rent help does not bring people home: "+Rh.left);
+      var want=[["m_unemployment",-1],["m_health",4.2],["m_homelessness",-3],null][i]; if(want){ var g=GAME.grudges.slice(-9).filter(function(x){ return x.target===want[0]; }).pop(), M=METRICS[want[0].slice(2)], v=0, gv=g.value, pk=0; for(var q=0;q<8;q++){ v+=(gv-v)*M.inertia; gv*=g.decay; if(Math.abs(v)>Math.abs(pk))pk=v; } ok(Math.abs(pk-want[1])<Math.abs(want[1])*0.3,"last push option "+i+" does not do what it says: "+pk); }
+      GAME.grudges=gl; GAME.structuralDebt=sd; Rh.backX=bx; });
     Rh.perm=RB_BACK_AWAY+2000; setM("away",false); ok(/out of reach/.test(rbBackHTML(Rh)),"a mark out of reach is not called one");
     quiet(); for(var m in was)METRICS[m].value=was[m]; Rh.left=keep.left; Rh.perm=keep.perm; Rh.emergEnd=keep.ee; GAME.mandateShock=keep.md; GAME.capital=keep.cap; GAME.turn=keep.turn; })();
   var dn=Rh.done; Rh.done=null; Rh.met=null; Rh.homes=Rh.bridges=Rh.hospitals=30; Rh.left=120000; ok(/The rebuild that stalled/.test(rbVerdict())&&/gave up waiting/.test(rbVerdict()),"a stalled rebuild is not called one: "+rbVerdict());
