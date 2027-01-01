@@ -120,6 +120,12 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   currentView="board"; detailKey=null; render(); var bd=$("#rbBoard");
   ok(bd&&bd.classList.contains("rbpage")&&!bd.dataset.wlink&&bd.querySelector("[data-rbpace]")&&bd.querySelector(".rb-chart")&&bd.querySelector("#rbSpend")&&!$(".rbdesk[data-wlink=rebuild]"),"the board does not carry the whole rebuild: "+(bd?bd.textContent.slice(0,300):"none"));
   var cc=$(".crisis-card"); ok(!cc||(bd.compareDocumentPosition(cc)&Node.DOCUMENT_POSITION_FOLLOWING),"the rebuild does not sit above the crises");
+  // the quake's own events are in the rebuild, under the map, and not among the crisis cards
+  var evs=[].map.call(bd.querySelectorAll(".rb-ev"),function(e){return e.dataset.detail;});
+  ok(evs[0]==="s_cascadiaQuake"&&evs.length===Object.keys(GAME.activeSituations).filter(rbSitOurs).length&&!document.querySelector('.crisis-card[data-detail="s_cascadiaQuake"]')&&!/NaN|undefined/.test(bd.querySelector(".rb-now").innerHTML),"the quake's events are not listed in the rebuild, or are still crisis cards: "+evs);
+  ok(Object.values(RB_SIT_ICON).every(function(i){return document.getElementById("ic-"+_icoName(i));}),"an event in the rebuild has no icon");
+  ok(bd.querySelectorAll(".rb-ml").length===4&&bd.querySelectorAll(".rb-chart .rbc-go").length===3,"the map does not name its regions, or the chart does not look ahead");
+  ok(document.querySelectorAll("#railMap svg path")[OR_COUNTIES.findIndex(function(c){return c[0]==="Lincoln";})].style.fill!=="","the sidebar's map does not show the damage");
   // the card for the whole state lists its decisions, opens one in place with a way back, and your place survives a redraw
   var secs=function(){ return [].map.call(document.querySelectorAll("#rbBoard .rb-step[data-rbsec]"),function(x){ return x.dataset.rbsec; }).join(); }, open=function(){ return [].filter.call(document.querySelectorAll("#rbBoard [data-rbsecp]"),function(x){ return !x.hidden; }).map(function(x){ return x.dataset.rbsecp||"list"; }).join(); };
   ok(secs()==="pace,prio,crews,homes,fed,goals,reports"&&open()==="list"&&!bd.querySelector('[role="tab"]')&&[].every.call(bd.querySelectorAll(".rb-step[data-rbsec] i"),function(x){ return x.textContent.length>4; }),"the state's decisions are wrong: "+secs()+" / "+open());
