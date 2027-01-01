@@ -1251,6 +1251,7 @@
   .rb-p:hover{border-color:var(--clay)}
   .rb-p.on{border:2px solid var(--clay);padding:7px 9px;background:rgba(176,92,62,.10)}
   .rb-prio{grid-template-columns:repeat(2,1fr)}
+  .rb-see{margin-top:4px;padding-top:4px;border-top:1px solid var(--line);font-weight:600}
   .rb-rec{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:2px 0 8px}
   .rb-t{display:flex;flex-direction:column;gap:1px;padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:rgba(0,0,0,.03);cursor:default}
   .rb-t b{font-family:var(--font-mono,monospace);font-size:17px;line-height:1.2}
@@ -17735,13 +17736,14 @@ const RB_REGIONS={
   coast:{name:"the coast", counties:COUNTY_GROUPS.coast}
 };
 const RB_PRIORITY={
-  even:{name:"Spread evenly", fx:"Every region at the same pace", who:"No region is favored", x:{}, region:null, down:{}, groups:{}},
-  metro:{name:"Portland metro first", fx:"Half again the metro's share of the crews", who:"The metro is grateful; the valley and the coast feel passed over",
-    region:"metro", down:{valley:0.6, coast:1}, groups:{urban:0.25, rural:-0.25}},
-  valley:{name:"The valley first", fx:"Half again the valley's share of the crews", who:"The valley is grateful; the metro and the coast feel passed over",
-    region:"valley", down:{metro:0.6, coast:0.8}, groups:{rural:0.15, suburban:0.1}},
-  coast:{name:"The coast first", fx:"Half again the coast's share of the crews", who:"The coast is grateful; the metro and the valley feel passed over",
-    region:"coast", down:{metro:0.8, valley:0.6}, groups:{rural:0.2, urban:-0.2}}
+  even:{name:"Spread evenly", crews:"More crews go where the work is hardest, so every region keeps the same pace.", good:"No region falls behind, and none turns on you.", who:"No gratitude, and no resentment",
+    x:{}, region:null, down:{}, groups:{}},
+  metro:{name:"Portland metro first", crews:"Half again the metro's share of the crews.", good:"Most of Oregon's businesses reopen sooner: growth and jobs come back earlier, and the further ahead the metro is, the more income and business tax it pays.", who:"The metro is grateful; the valley, the coast and rural voters resent it, and the coast empties faster",
+    region:"metro", crew:0.6, down:{valley:0.6, coast:1}, groups:{v_urban:0.25, v_rural:-0.5, i_ruralAlienation:0.5}},
+  valley:{name:"The valley first", crews:"Half again the valley's share of the crews.", good:"I-5, Salem's offices and the universities come back first: Oregon is reconnected earlier, and your laws and agencies get back to full effect sooner.", who:"The valley is grateful; the metro and the coast feel passed over, and the coast empties faster",
+    region:"valley", crew:0.6, down:{metro:0.6, coast:0.8}, groups:{v_rural:0.15, v_suburban:0.1}},
+  coast:{name:"The coast first", crews:"Twice the coast's share of the crews.", good:"Far fewer of the coast's people settle elsewhere for good, and fewer of its towns empty.", who:"The coast is grateful; the metro and the valley feel passed over",
+    region:"coast", crew:1, down:{metro:0.8, valley:0.6}, groups:{v_rural:0.2, v_urban:-0.2}}
 };
 const RB_PRIO_UP=1.2, RB_PRIO_DOWN=1, RB_PRIO_DECAY=0.85;
 function rbPrio(R){ R=R||GAME.rebuild; return (R&&RB_PRIORITY[R.prio])?R.prio:"even"; }
@@ -17749,7 +17751,8 @@ function rbPrio(R){ R=R||GAME.rebuild; return (R&&RB_PRIORITY[R.prio])?R.prio:"e
    (R.reg[r][k], an offset scaled to the room left, so the regions' weighted
    mean is the statewide track and every region reaches 100 with it). Crews
    go to each region in proportion to its share of the damage (RB_REG_W),
-   half again as many to the region put first (RB_PRIO_CREW). The same crews
+   with more to the region put first (its "crew" in RB_PRIORITY). Spread
+   evenly, they go where the work is hardest, so no region falls behind. The same crews
    get further in some regions than others (RB_REG_D, scaled so the state as
    a whole moves as it would): the coast is hardest, and its homes and
    hospitals go slower still until its own bridges are back (RB_COAST_LINK).
@@ -17759,21 +17762,38 @@ function rbPrio(R){ R=R||GAME.rebuild; return (R&&RB_PRIORITY[R.prio])?R.prio:"e
 const RB_REG_W={homes:{metro:0.42,valley:0.33,coast:0.25}, bridges:{metro:0.40,valley:0.30,coast:0.30}, hospitals:{metro:0.45,valley:0.35,coast:0.20}};
 const RB_REG_D={homes:{metro:1.1,valley:1.05,coast:0.75}, bridges:{metro:1.1,valley:1.1,coast:0.7}, hospitals:{metro:1.05,valley:1.05,coast:0.8}};
 const RB_REG_DISP={metro:0.38,valley:0.30,coast:0.32};
-const RB_PRIO_CREW=0.6, RB_COAST_LINK=60, RB_LAG_AT=8, RB_LAG_MOOD=0.3, RB_LAG_DECAY=0.85;
+/* WHAT EACH REGION CARRIES. Three things the rebuild brings back lean on one
+   region more than its share of the damage: businesses on the metro, and the
+   state's connections, offices and universities on the valley (RB_REG_USE,
+   read by rbAt). So the region put first decides what comes back first. The
+   metro also pays more income and business tax for each point it is ahead of
+   the state (RB_METRO_TAX, rbMetroTaxX), and how many of the coast's people
+   settle elsewhere for good follows how far the coast is behind
+   (rbCoastLagX): about a fifth as many when it is well ahead, twice as many
+   when it is well behind, and fewer as the coast's own homes come back. */
+const RB_REG_USE={metro:{metro:0.65,valley:0.27,coast:0.08}, valley:{metro:0.25,valley:0.6,coast:0.15}};
+const RB_METRO_TAX=0.0015, RB_LAG_PERM0=0.9, RB_LAG_PERM=0.05, RB_LAG_PERM_MIN=0.2, RB_LAG_PERM_MAX=2, RB_COAST_HOME=0.75;
+function rbAt(k,use,R){ const w=RB_REG_USE[use]; let s=0; for(const r in w)s+=w[r]*rbRegVal(r,k,R); return s; }
+function rbMetroTaxX(){ const R=GAME.rebuild; if(!rbOn()||!R)return 1; return 1+RB_METRO_TAX*Math.max(0,rbRegAvg("metro",R)-rbAvg(R)); }
+function rbCoastLagX(R){ return clamp(RB_LAG_PERM0+RB_LAG_PERM*(rbAvg(R)-rbRegAvg("coast",R)),RB_LAG_PERM_MIN,RB_LAG_PERM_MAX)*(1.25-RB_COAST_HOME*rbRegVal("coast","homes",R)/100); }
+const RB_COAST_LINK=60, RB_LAG_AT=8, RB_LAG_MOOD=0.3, RB_LAG_DECAY=0.85;
 function rbRegVal(r,k,R){ R=R||GAME.rebuild; if(!R)return 0; const o=(R.reg&&R.reg[r]&&R.reg[r][k])||0; return clamp(R[k]+o*(100-R[k])/100,0,100); }
 function rbRegAvg(r,R){ return (rbRegVal(r,"homes",R)+rbRegVal(r,"bridges",R)+rbRegVal(r,"hospitals",R))/3; }
 function rbRegD(k,R){ const d={}; let m=0;
   for(const r in RB_REGIONS){ let x=RB_REG_D[k][r]; if(r==="coast"&&k!=="bridges")x*=0.7+0.3*clamp(rbRegVal("coast","bridges",R)/RB_COAST_LINK,0,1); d[r]=x; m+=RB_REG_W[k][r]*x; }
   for(const r in d)d[r]/=m; return d; }
-function rbCrew(k,R,p){ const f=RB_PRIORITY[p||rbPrio(R)].region, s={}; let t=0;
-  for(const r in RB_REGIONS){ s[r]=RB_REG_W[k][r]*(r===f?1+RB_PRIO_CREW:1); t+=s[r]; } for(const r in s)s[r]/=t; return s; }
-function rbPrioM(k,R,p){ R=R||GAME.rebuild; if(!R)return 1; const d=rbRegD(k,R), c=rbCrew(k,R,p); let m=0; for(const r in c)m+=c[r]*d[r]; return m; }
+function rbCrew(k,R,p){ const P=RB_PRIORITY[p||rbPrio(R)], f=P.region, s={}; let t=0;
+  const d=f?null:rbRegD(k,R);
+  for(const r in RB_REGIONS){ s[r]=RB_REG_W[k][r]*(d?1/d[r]:r===f?1+P.crew:1); t+=s[r]; } for(const r in s)s[r]/=t; return s; }
+/* what a choice does to the state's speed on one track; spread evenly is the measure */
+function rbPrioM(k,R,p){ R=R||GAME.rebuild; if(!R||!RB_PRIORITY[p||rbPrio(R)].region)return 1; return rbCrewM(k,R,p); }
+function rbCrewM(k,R,p){ const d=rbRegD(k,R), c=rbCrew(k,R,p); let m=0; for(const r in c)m+=c[r]*d[r]; return m; }
 /* the state as a whole under a choice of where to go first, against an even spread */
 function rbPrioSpeed(p,R){ R=R||GAME.rebuild; let s=0; for(const k in RB_TRACKS)s+=rbPrioM(k,R,p); return s/3; }
 /* a quarter of one track, region by region: returns the statewide track.
    Crews that finish a region move on to the regions still at work. */
 function rbRegStep(R,k,step){
-  const base=step/Math.max(0.01,rbPrioM(k,R)), d=rbRegD(k,R), c=rbCrew(k,R), W=RB_REG_W[k], v={}; let s=0;
+  const base=step/Math.max(0.01,rbCrewM(k,R)), d=rbRegD(k,R), c=rbCrew(k,R), W=RB_REG_W[k], v={}; let s=0;
   for(const r in RB_REGIONS)v[r]=rbRegVal(r,k,R)+base*c[r]*d[r]/W[r];
   for(let i=0;i<3;i++){ let L=0, cs=0;
     for(const r in v)if(v[r]>100){ L+=W[r]*(v[r]-100); v[r]=100; }
@@ -17806,7 +17826,7 @@ function rbPrioTick(){
   const first=RB_REGIONS[P.region];
   bumpCountyMood(first.counties,RB_PRIO_UP,RB_PRIO_DECAY,"Repairs went to "+first.name+" first");
   for(const r in P.down)bumpCountyMood(RB_REGIONS[r].counties,-RB_PRIO_DOWN*P.down[r],RB_PRIO_DECAY,"Repairs went to "+first.name+" ahead of "+RB_REGIONS[r].name);
-  for(const g in P.groups)bumpGrudge("v_"+g,P.groups[g],RB_PRIO_DECAY,"Repairs went to "+first.name+" first");
+  for(const g in P.groups)bumpGrudge(g,P.groups[g],RB_PRIO_DECAY,"Repairs went to "+first.name+" first");
 }
 function rbSetPrio(k){
   if(!rbOn()||!RB_PRIORITY[k]||rbPrio()===k)return;
@@ -17934,7 +17954,7 @@ function rbSvcLawUp(k){ const L=RB_SVC_LAWS[k]; return L?L[1]*rbLawOn(L[0])*rbLi
 const RB_LINK_AT=70, RB_LINK_FLOOR=0.4, RB_LINK_STEP=0.6, RB_LINK_POWER=0.15, RB_SPAN_PTS=15,
   RB_ODOT_K=0.25, RB_TRANSIT_K=0.1, RB_INFRA_K=0.2, RB_FUELTAX_X=0.1;
 function rbLink(R){ R=R||GAME.rebuild; if(!R)return 100;
-  const b=R.bridges, pw=rbPower(R);
+  const b=rbAt("bridges","valley",R), pw=rbPower(R);
   return +clamp(b*(1-RB_LINK_POWER+RB_LINK_POWER*pw/100)+RB_SPAN_PTS*clamp(1-b/RB_LINK_AT,0,1)*rbLawOn("tempBridges"),0,100).toFixed(1); }
 function rbLinkDone(R){ return clamp(rbLink(R)/RB_LINK_AT,0,1); }
 function rbLinkX(){ if(!rbOn())return 1; return RB_LINK_FLOOR+(1-RB_LINK_FLOOR)*rbLinkDone(); }
@@ -17972,10 +17992,11 @@ function rbLinkDeskHTML(R){
 }
 /* what opens each service: a base, and points for each point of a track,
    the rebuild's average and the power (rbSvcParts breaks it down) */
-const RB_SVC_DRV={universities:{base:5, avg:0.8, power:0.15}, schools:{base:15, homes:0.45, bridges:0.25, power:0.15},
-  courts:{base:15, bridges:0.7, power:0.15}, humanServices:{base:30, homes:0.45, bridges:0.25, power:0.2},
+const RB_SVC_DRV={universities:{use:"valley", base:5, avg:0.8, power:0.15}, schools:{base:15, homes:0.45, bridges:0.25, power:0.15},
+  courts:{use:"valley", base:15, bridges:0.7, power:0.15}, humanServices:{use:"valley", base:30, homes:0.45, bridges:0.25, power:0.2},
   transit:{base:5, bridges:0.85, power:0.1}, parks:{base:0, bridges:0.85, power:0.15}};
-function rbSvcDrv(k,R){ const D=RB_SVC_DRV[k]; return D.base+(D.avg||0)*rbAvg(R)+(D.homes||0)*R.homes+(D.bridges||0)*R.bridges+(D.power||0)*rbPower(R); }
+function rbSvcVal(k,t,R){ const D=RB_SVC_DRV[k], v=x=>D.use?rbAt(x,D.use,R):R[x]; return t==="power"?rbPower(R):t==="avg"?(v("homes")+v("bridges")+v("hospitals"))/3:v(t); }
+function rbSvcDrv(k,R){ const D=RB_SVC_DRV[k]; let s=D.base; for(const t of ["avg","homes","bridges","power"])if(D[t])s+=D[t]*rbSvcVal(k,t,R); return s; }
 const RB_SERVICES={
   universities:{name:"Universities", icon:"cap", floor:0.3, laws:["universities","stateColleges","communityColleges"], agencies:[],
     what:"Public universities, regional colleges and community colleges",
@@ -18236,7 +18257,7 @@ function rbRallyEnd(){
   }
 }
 function rbBusiness(R){ R=R||GAME.rebuild; if(!R)return 0;
-  return +clamp(20+0.45*R.bridges+0.2*R.homes+0.15*rbPower(R)-150*(R.left||0)/RB_OR_POP+RB_BIZ_LAW*rbLawOn("reopenGrants")*rbLinkX(),0,100).toFixed(1); }
+  return +clamp(20+0.45*rbAt("bridges","metro",R)+0.2*rbAt("homes","metro",R)+0.15*rbPower(R)-150*(R.left||0)/RB_OR_POP+RB_BIZ_LAW*rbLawOn("reopenGrants")*rbLinkX(),0,100).toFixed(1); }
 function rbSchools(R){ R=R||GAME.rebuild; if(!R)return 0;
   return +clamp(rbSvcDrv("schools",R)+RB_SCHOOL_LAW*rbLawOn("schoolsFirst")*rbLinkX(),0,100).toFixed(1); }
 function rbMeasure(k,R){ R=R||GAME.rebuild; return k==="power"?rbPower(R):k==="business"?rbBusiness(R):k==="schools"?rbSchools(R):(R?R[k]:0); }
@@ -18274,7 +18295,7 @@ function rbMigrateStep(R,q){
   R.leftCoast=Math.max(R.perm||0,Math.round((R.leftCoast||0)+out*rbCoastShare()-(pool>0?back*cAway/pool:0)));
   R.left=Math.max(0,(R.left||0)+out-back); R.leftQ=out; R.backQ=back;
   let np=0;
-  if(q>=RB_PERM_WAIT){ np=Math.round(Math.max(0,R.leftCoast-(R.perm||0))*RB_PERM_RATE*rbPermX(R)/100)*100;
+  if(q>=RB_PERM_WAIT){ np=Math.round(Math.max(0,R.leftCoast-(R.perm||0))*RB_PERM_RATE*rbPermX(R)*rbCoastLagX(R)/100)*100;
     if(np>0)R.perm=Math.min(R.left,(R.perm||0)+np); }
   return {out, back, np};
 }
@@ -19153,10 +19174,12 @@ function rbTollHTML(sel,split){
   return h+`</tbody></table></div><div class="rb-how">Each column changes only the pace and keeps everything else as it is now: how the dollars are split, your laws, where the repairs go first, and the choices you have made. Aftershocks and the choices still to come are not in it.</div>`;
 }
 function rbPrioHTML(){
-  const pr=rbPrio(), prio=Object.keys(RB_PRIORITY).map(k=>{ const P=RB_PRIORITY[k], sp=rbPrioSpeed(k)-1;
-    const fx=k==="even"?P.fx:P.fx+(Math.abs(sp)<0.005?", and the state as a whole rebuilds as fast":", and the state as a whole rebuilds "+Math.round(Math.abs(sp)*100)+"% "+(sp>0?"faster":"slower"));
-    return `<button class="rb-p${pr===k?" on":""}" data-rbprio="${k}" aria-pressed="${pr===k}"><b>${P.name}</b><span class="rb-pc">${fx}</span><span class="rb-px">${P.who}</span></button>`; }).join("");
-  return `<div class="rb-ph">Repairs go first to <span>Felt in those counties every quarter it stands</span></div><div class="rb-pace rb-prio">${prio}</div>`;
+  const R=GAME.rebuild, pr=rbPrio(), cur=rbSpendSet(R), when=t=>t==null?"not by "+rbEndName():turnLabel(t), n=v=>(Math.round(v/100)*100).toLocaleString("en-US");
+  const prio=Object.keys(RB_PRIORITY).map(k=>{ const P=RB_PRIORITY[k], sp=rbPrioSpeed(k)-1, p=rbProject(cur,null,false,k);
+    const speed=k==="even"?"":" The state as a whole rebuilds "+(Math.abs(sp)<0.005?"as fast as it would spread evenly.":Math.round(Math.abs(sp)*100)+"% "+(sp>0?"faster.":"slower."));
+    const see=p?[p.bizYear!=null?Math.round(p.bizYear)+"% of businesses open in a year":"", R.linked==null?"Oregon reconnected: "+when(p.mile.link):"", "every track finished: "+when(p.done), n(p.perm)+" settled elsewhere for good by "+rbEndName()].filter(Boolean).join(" · "):"";
+    return `<button class="rb-p${pr===k?" on":""}" data-rbprio="${k}" aria-pressed="${pr===k}"><b>${P.name}</b><span class="rb-pc">${P.crews}${speed}</span><span class="rb-px">${P.good}</span><span class="rb-pc">${P.who}</span>${see?`<span class="rb-px rb-see">${see.charAt(0).toUpperCase()+see.slice(1)}</span>`:""}</button>`; }).join("");
+  return `<div class="rb-ph">Repairs go first to <span>You can change it any quarter. Felt in those counties while it stands</span></div><div class="rb-pace rb-prio">${prio}</div>`;
 }
 /* where the displaced live: a bar, and the two choices */
 function rbHousingHTML(R){
@@ -19196,7 +19219,7 @@ function rbRegionsHTML(R){
       <span class="rb-s">${tr}${done?"":" · "+disp[r].toLocaleString("en-US")+" displaced"}</span>${note?'<span class="rb-s">'+note+'</span>':""}</div>`; }).join("");
   return `<div class="rb-how">The mark on each bar is the state's average. The east was barely touched.</div>
     <div class="rb-reg"><div class="rb-regmap">${rbRegMapHTML(R)}</div><div class="rb-rows">${rows}</div></div>
-    ${done?"":'<div class="rb-how">The coast is the hardest to reach, so the same crews get less done there, and its homes and hospitals go slower still until its own bridges are back. A region that falls well behind the state\'s average turns on you, more the further it falls.</div>'}`;
+    ${done?"":'<div class="rb-how">The coast is the hardest to reach, so the same crews get less done there, and its homes and hospitals go slower still until its own bridges are back. Spread evenly, more crews make up for that. A region that falls well behind the state\'s average turns on you, more the further it falls, and the further the coast falls behind, the more of its people settle elsewhere for good.</div>'}`;
 }
 /* the rebuild, as it sits on the Governing Board */
 /* the parts there to read, folded */
@@ -19274,8 +19297,7 @@ const RB_DRV_NAME={homes:"Homes rebuilt", bridges:"Bridges and roads rebuilt", a
 function rbSvcParts(k,R){
   R=R||GAME.rebuild; const D=RB_SVC_DRV[k], rows=[];
   rows.push({l:"Open in buildings that stood, or borrowed ones", v:D.base, kind:"base"});
-  const val={homes:R.homes, bridges:R.bridges, avg:rbAvg(R), power:rbPower(R)};
-  for(const d of ["homes","bridges","avg","power"])if(D[d])rows.push({l:RB_DRV_NAME[d], at:val[d], w:D[d], v:D[d]*val[d], kind:d});
+  for(const d of ["homes","bridges","avg","power"])if(D[d]){ const x=rbSvcVal(k,d,R); rows.push({l:RB_DRV_NAME[d]+(D.use==="valley"&&d!=="power"?", mostly the valley's":""), at:x, w:D[d], v:D[d]*x, kind:d}); }
   const law=k==="schools"?["schoolsFirst",RB_SCHOOL_LAW]:RB_SVC_LAWS[k];
   if(law&&rbLawRef(law[0]))rows.push({l:rbLawRef(law[0]).p.name, v:k==="schools"?RB_SCHOOL_LAW*rbLawOn("schoolsFirst")*rbLinkX():rbSvcLawUp(k), full:law[1], law:law[0], kind:"law"});
   const m=rbSvcMod(k,R); if(Math.abs(m)>0.05)rows.push({l:"Your choices on the rebuild's cards", v:m, kind:"mod"});
@@ -19293,19 +19315,18 @@ function rbLevers(k){
   const D=RB_SVC_DRV[k], out=[], pk=rbPreset(), pr=rbPrio();
   const law=(id,d)=>{ const r=rbLawRef(id); if(r)out.push({l:r.p.name, d, st:rbLawState(id), link:r.link}); };
   const pace=()=>out.push({l:"A faster pace", d:"Every track rebuilds faster: full crews work at "+rbSpeedAt(rbCap()).toFixed(2)+" times the steady speed", st:pk?RB_PACE[pk].name+" now":"Your own pace now", link:"rebuild"});
-  const prio=(p)=>{ const P=RB_PRIORITY[p]; out.push({l:P.name, d:P.fx, st:pr===p?"Chosen":"", link:"rebuild"}); };
+  const prio=(p)=>{ const P=RB_PRIORITY[p]; out.push({l:P.name, d:P.good, st:pr===p?"Chosen":"", link:"rebuild"}); };
   if(D.bridges||D.homes||D.avg)pace();
-  if(D.bridges||D.avg){ prio("metro");
+  if(D.bridges||D.avg){ if(D.use)prio(D.use);
     out.push({l:(AGENCIES.odot?AGENCIES.odot.name:"ODOT")+" funding", d:`Bridges and roads up to ${Math.round(RB_ODOT_K*100)}% faster at full funding, and slower below half`, st:"Funded at "+Math.round(((AGENCIES.odot&&AGENCIES.odot.funding)??0.5)*100)+"%", link:"a_odot"});
     law("transitInvestment",`Bridges and roads up to ${Math.round(RB_TRANSIT_K*100)}% faster at its full level`);
     law("infraBank",`Bridges and roads up to ${Math.round(RB_INFRA_K*100)}% faster at its full level`);
     law("rebuildFuelTax",`Bridges and roads ${Math.round(RB_FUELTAX_X*100)}% faster`); }
-  if(D.homes||D.avg){ prio("valley");
+  if(D.homes||D.avg){
     law("rebuildCredit",`Homes ${Math.round(RB_CREDIT_X*100)}% faster`);
     law("ugbRebuild",`Homes ${Math.round(RB_UGB_X*100)}% faster`);
     if(rbLawOn("quakeRentFreeze")>0)law("quakeRentFreeze",`Homes ${Math.round(RB_FREEZE_SLOW*100)}% slower while it stands`);
     law("tempBridges",`Reconnects Oregon sooner, and homes and hospitals rebuild at ${Math.round(rbLinkStepX()*100)}% of their speed until it is reconnected`); }
-  if(D.avg)prio("coast");
   if(D.bridges||D.homes||D.avg){
     law("cascadiaAuthority",`Every track up to ${Math.round(RB_AUTHORITY_X*100)}% faster`);
     law("rebuildJobs",`Every track ${Math.round(RB_JOBS_X*100)}% faster`);
@@ -19374,7 +19395,7 @@ function rbBefore(k){ const s0=GAME.rebuild&&GAME.rebuild.stat0; if(s0&&s0.m&&s0
    health and the economy (rbQuakePull, scaled by the measure each follows),
    the boom's lift, voters' patience and the anniversaries, the goal, the
    chance of a fraud scandal, and what the state pays. */
-function rbProject(spend,split,guest){
+function rbProject(spend,split,guest,prio){
   const R=GAME.rebuild; if(!rbOn()||!R)return null;
   const T0=GAME.turn, endT=rbEndTurn(), qt=GAME.quakeTurn||0;
   const quakeOn=!!GAME.activeSituations.cascadiaQuake, fi=clamp(GAME.fedIndex??1,0.6,1.1);
@@ -19389,7 +19410,8 @@ function rbProject(spend,split,guest){
   let mood=0; if(ks.length)for(const g of GAME.grudges)if(g.target==="v_"+ks[0]&&/^The rebuild is (behind|ahead of) what voters expected$/.test(g.label))mood+=g.value;
   const P=JSON.parse(JSON.stringify(R)); P.spend=rbSnap(+spend,R); P.pace=rbPaceKey(P.spend,R);
   if(rbPaceCost(P.pace,R)===P.spend)delete P.spend;   // a preset moves with the crews
-  if(guest){ P.guest=T0+RB_GUEST_LEN; P.pace="allOut"; delete P.spend; } if(split)P.split=split;
+  if(guest){ P.guest=T0+RB_GUEST_LEN; P.pace="allOut"; delete P.spend; }
+  if(prio)P.prio=prio; if(split)P.split=split;
   const svcK=Object.keys(RB_SERVICES);
   const o={spend:rbSpendSet(P), cost:0, other:0, bonds:0, dispYears:0, schShut:0, mandate:0, met:R.met, done:R.done, emergEnd:quakeOn?null:"over",
     pull:{}, boom:{gdp:0, unemployment:0}, svcAt:{}, mile:{}, n:0};
@@ -19426,6 +19448,7 @@ function rbProject(spend,split,guest){
       for(const M of RB_MILESTONES)if(!M.own&&rbMileAt(M,R)==null&&o.mile[M.k]==null&&M.test(P)){ o.mile[M.k]=t; o.mandate+=RB_MILE_MANDATE; }
       for(const k of svcK){ const v=rbServiceOpen(k,P), A=o.svcAt[k]; if(A[50]==null&&v>=50)A[50]=t; if(A[90]==null&&v>=90)A[90]=t; }
       if(rbSchools(P)<RB_SVC_OPEN)o.schShut++;
+      if(t===T0+3)o.bizYear=rbBusiness(P);
     }
     o.homes=P.homes; o.bridges=P.bridges; o.hospitals=P.hospitals; o.avg=rbAvg(P); o.exp=rbExpectAt(endT-qt); o.excuse=rbExcuseAt(endT-qt,o.exp-o.avg);
     o.disp=rbDisplaced(P); o.left=P.left||0; o.perm=P.perm||0; o.biz=rbBusiness(P); o.sch=rbSchools(P);
@@ -20707,7 +20730,7 @@ const TOBACCO_ELASTIC=1.33;
 function revenueBySource(){
   const out={};
   const collFactor = collectionFactor();
-  _rbTaxLost=0; const rbTB=rbTaxBaseX();
+  _rbTaxLost=0; const rbTB=rbTaxBaseX(), rbMT=rbMetroTaxX();
   const taxSources={personalIncome:1,corpActivity:1};
   // economic cycle + equity market swing the income-tax base (research:
   // ~80-85% of GF is personal income tax, heavily weighted to high earners'
@@ -20778,12 +20801,14 @@ function revenueBySource(){
       amt*=incomeCycle*(1+policyEconBoost)*gspMult;
       // After the Big One: the people who left took their income taxes with them
       if(rbTB<1){ _rbTaxLost+=amt*(1-rbTB); amt*=rbTB; }
+      amt*=rbMT;   // the metro's businesses and paychecks, back ahead of the state's
     }
     else if(id==="corpActivity"){
       // corporate profits are more GDP-sensitive than wages — policy-driven growth matters
       const gdpBoost=clamp((METRICS.gdp.value-2.0)*0.035,-0.15,0.15);
       amt*=corpCycle*(1+gdpBoost)*gspMult;
       if(rbTB<1){ const x=1-(1-rbTB)*0.8; _rbTaxLost+=amt*(1-x); amt*=x; }
+      amt*=rbMT;
     }
     else if(id==="salesTaxRev")amt*=salesCycle*gspMult;               // stable through downturns
     else if(id==="cannabisRev"||id==="liquorRev")amt*=sinCycle;       // sin taxes hold up
@@ -31492,7 +31517,7 @@ function prPartyFull(pid){ return "the "+prParty(pid).name+" Party"; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.13";
+const GAME_VERSION="16.14";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -31620,6 +31645,7 @@ const VERSION_HISTORY=[
   ["16.11","January 1, 2027","The first 72 hours. When the Cascadia quake strikes you choose where the search teams go, which road opens first and where people sleep, and each choice changes where the rebuild starts. The emergency managers' request before the quake is gone."],
   ["16.12","January 1, 2027","After a Cascadia quake, voters blame part of the damage on the quake instead of you: more when the rebuild is ahead of what they expected, much less when it is behind. The excuse wears out in the years after. Recovery figures in a regular game now compare with the quarter the quake struck."],
   ["16.13","January 1, 2027","The rebuild's top pace is now Full crews: everything the building trades can take on, and no wasted money past it. To go faster, hire out-of-state crews for a year, and the button says what that would buy."],
+  ["16.14","January 1, 2027","Where the rebuild goes first now matters. The Portland metro brings back businesses and tax money, the valley reconnects the state and your laws, the coast keeps its towns from emptying, and spreading the crews evenly leaves no region behind."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
