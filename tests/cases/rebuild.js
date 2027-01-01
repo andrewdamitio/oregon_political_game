@@ -120,20 +120,26 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   currentView="board"; detailKey=null; render(); var bd=$("#rbBoard");
   ok(bd&&bd.classList.contains("rbpage")&&!bd.dataset.wlink&&bd.querySelector("[data-rbpace]")&&bd.querySelector(".rb-chart")&&bd.querySelector("#rbSpend")&&!$(".rbdesk[data-wlink=rebuild]"),"the board does not carry the whole rebuild: "+(bd?bd.textContent.slice(0,300):"none"));
   var cc=$(".crisis-card"); ok(!cc||(bd.compareDocumentPosition(cc)&Node.DOCUMENT_POSITION_FOLLOWING),"the rebuild does not sit above the crises");
-  // what you set comes before what there is to read, which is folded and stays as you left it
-  var fo=bd.querySelectorAll(".rb-fold"), af=function(a,b){ return !!(a&&b&&(a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING)); };
-  ok(fo.length>=5&&![].some.call(fo,function(x){ return x.open; })&&["[data-rbpace]","[data-rbsplit]","[data-rbprio]","[data-rbunits]",".rb-notes"].every(function(s){ var e=bd.querySelector(s); return e&&!e.closest(".rb-fold")&&af(e,fo[0]); }),"the rebuild's controls do not come before the folded parts: "+fo.length);
-  RB_FOLDS.miles=true; render(); ok($('#rbBoard [data-rbfold="miles"]').open&&!$('#rbBoard [data-rbfold="regions"]').open,"an opened part does not stay open"); delete RB_FOLDS.miles; render();
+  // the map leads, the tabs follow it, one open at a time, and your place in them survives a redraw
+  var tabs=function(){ return [].map.call(document.querySelectorAll('#rbBoard [role="tab"]'),function(x){ return x.dataset.rbtab; }).join(); }, open=function(){ return [].filter.call(document.querySelectorAll("#rbBoard [data-rbtabp]"),function(x){ return !x.hidden; }).map(function(x){ return x.dataset.rbtabp; }).join(); };
+  ok(tabs()==="pace,crews,homes,fed,goals,reports"&&open()==="pace"&&(bd.querySelector("#rbMap").compareDocumentPosition(bd.querySelector(".rb-tabs"))&Node.DOCUMENT_POSITION_FOLLOWING),"the rebuild's tabs are wrong: "+tabs()+" / "+open());
+  $('#rbBoard [role="tab"][data-rbtab="homes"]').click(); ok(open()==="homes"&&$("#rbt_homes").getAttribute("aria-selected")==="true","a tab does not open: "+open()); render(); ok(open()==="homes","an open tab does not stay open"); $('#rbBoard .rb-gl [data-rbtab="goals"]').click(); ok(open()==="goals","the goal's line does not open the goals"); RB_VIEW.tab=null; render();
+  var pan=function(){ return [].filter.call(document.querySelectorAll("#rbBoard [data-rbpanel]"),function(x){ return !x.hidden; }).map(function(x){ return x.dataset.rbpanel; }).filter(function(x,i,a){ return a.indexOf(x)===i; }).join(); }, hit=function(s){ $(s).dispatchEvent(new MouseEvent("click",{bubbles:true})); };
+  ok(pan()==="all"&&document.querySelectorAll("#rbMap path[data-rbreg]").length===OR_COUNTIES.length&&document.querySelectorAll("#rbMap .rb-pin").length===9,"the map does not show every county and nine pins");
+  hit('#rbMap path[data-rbreg="coast"]'); ok(pan()==="coast"&&$('.rb-rb.on').dataset.rbreg==="coast"&&/The hardest to reach/.test($('[data-rbpanel="coast"]').textContent)&&$('[data-rbpanel="coast"] [data-rbprio="coast"]'),"a region on the map does not open its panel: "+pan());
+  hit('#rbMap path[data-rbreg="coast"]'); ok(pan()==="all","a second click does not go back to the state"); hit('.rb-rb[data-rbreg="east"]'); ok(pan()==="east"&&!$('[data-rbpanel="east"] [data-rbprio]'),"the rest of the state has no panel"); hit('.rb-rb[data-rbreg="all"]');
+  Object.keys(RB_LENSES).forEach(function(k){ hit('.rb-ln[data-rblens="'+k+'"]'); ok(RB_VIEW.lens===k&&$('.rb-ln.on').dataset.rblens===k&&!/NaN|undefined/.test($(".rb-board").innerHTML)&&$(".rb-regkey2").textContent.length>30,"the map's "+k+" shading is wrong"); });
+  hit('.rb-ln[data-rblens="services"]'); ok(document.querySelectorAll("#rbMap .rb-pin").length===Object.keys(RB_SERVICES).length,"a service has no pin"); hit('#rbMap [data-rbsvc="rbs_courts"]'); ok(detailKey==="rbs_courts","a service's pin does not open its page"); $("#backBtn").click(); ok(currentView==="board"&&RB_VIEW.lens==="services","back from a pin loses the map"); RB_VIEW.lens=null; RB_VIEW.reg="all"; render(); ok(rbLens()==="rebuilt","the map does not start with the damage"); bd=$("#rbBoard");
   openDetail("rebuild"); ok(currentView==="board"&&!detailKey&&$("#rbBoard"),"a link to the rebuild does not land on the board");
   currentView="detail"; detailKey="rebuild"; render(); ok(currentView==="board"&&!detailKey,"an old link to the rebuild's page does not land on the board");
   window.rbPg=function(){ currentView="board"; detailKey=null; render(); return $(".rbpage"); };
   var d=rbPg();
   ok(d&&d.querySelectorAll("[data-rbpace]").length===3&&d.querySelector('[data-rbpace="allOut"].on')&&/Oregonians still displaced/.test(d.textContent)&&/Goal for the term/.test(d.textContent)&&/half of the rebuild line/.test(d.textContent),"the rebuild's page is missing: "+(d?d.textContent.slice(0,300):"none"));
-  ok(d.querySelectorAll(".rb-top .rb-rows .rb-row").length===3&&d.querySelector(".rb-bar u"),"the page does not show three tracks against the goal");
+  ok(d.querySelectorAll('[data-rbpanel="all"] .rb-rows .rb-row').length===3&&d.querySelector(".rb-bar u"),"the page does not show three tracks against the goal");
   d.querySelector('[data-rbpace="steady"]').click();
   ok(GAME.rebuild.pace==="steady"&&$('.rbpage [data-rbpace="steady"].on')&&currentView==="board"&&!detailKey,"a pace button does not set the pace, or leaves the board");
   // where the repairs go first: a track faster, the region warmer, the others cooler
-  ok(rbPrio()==="even"&&R.prio==="even"&&d.querySelectorAll("[data-rbprio]").length===4,"the rebuild does not start with the repairs spread evenly, or the card has no choice");
+  ok(rbPrio()==="even"&&R.prio==="even"&&d.querySelectorAll(".rb-prio [data-rbprio]").length===4,"the rebuild does not start with the repairs spread evenly, or the card has no choice");
   var bs0=rbStep("bridges"), hs0=rbStep("homes"); $('.rbpage [data-rbprio="metro"]').click();
   ok(R.prio==="metro"&&$('.rbpage [data-rbprio="metro"].on')&&currentView==="board"&&!detailKey&&near(rbStep("bridges"),bs0*rbPrioM("bridges",R),0.001)&&rbPrioM("bridges",R)>1&&rbPrioM("homes",R)>1&&rbCrew("homes",R).metro>RB_REG_W.homes.metro*1.2,"putting the metro first does not send it more crews and speed the state: "+[R.prio,rbStep("bridges"),bs0,rbPrioM("bridges",R)].join(" "));
   var pm=countyGrudge("Multnomah"), pc=countyGrudge("Clatsop"), pr=countyGrudge("Harney"), pt=JSON.stringify(R);
@@ -162,7 +168,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(GAME.grudges.some(function(g){ return g.target==="c_Clatsop"&&/left the coast behind/.test(g.label)&&g.value<0; })&&!GAME.grudges.some(function(g){ return g.target==="c_Multnomah"&&/left .* behind/.test(g.label); }),"a region left behind does not turn on you");
   GAME.grudges=GAME.grudges.filter(function(g){ return !/^The rebuild left/.test(g.label); });
   rbSetPrio("even"); ok(rbStep("bridges")===bs0,"spreading the repairs evenly does not restore the pace");
-  var rg=rbPg(); ok(rg.querySelector(".rb-regsvg")&&rg.querySelectorAll(".rb-regsvg path").length===36&&rg.querySelectorAll(".rb-reg .rb-regrow").length===3&&/Region by region/.test(rg.textContent)&&/state as a whole rebuilds [0-9]+% faster/.test(rg.textContent)&&rg.querySelectorAll('.rb-prio .rb-see').length===4&&/Oregon reconnected: /.test(rg.textContent)&&!/NaN|undefined/.test(rg.innerHTML),"the board has no region map, rows or honest priority: "+(rg.querySelector(".rb-prio")||{}).textContent);
+  var rg=rbPg(); ok(rg.querySelector(".rb-regsvg")&&rg.querySelectorAll(".rb-regsvg path").length===36&&rg.querySelectorAll('[data-rbpanel="valley"] .rb-rows .rb-row').length===3&&/state as a whole rebuilds [0-9]+% faster/.test(rg.textContent)&&rg.querySelectorAll('.rb-prio .rb-fx').length===4&&/Reconnected Q/.test(rg.querySelector(".rb-prio").textContent)&&!/NaN|undefined/.test(rg.innerHTML),"the board has no region map, rows or honest priority: "+(rg.querySelector(".rb-prio")||{}).textContent);
   // where the displaced live: units, family, shelters
   var Hh=rbHousing(); ok(!R.unitLv&&Hh.T===0&&Hh.T+Hh.F+Hh.S===Hh.D&&Hh.F>0&&Hh.S>0&&near(Hh.F,Math.round(Hh.D*rbFamilyShare(R)/100)*100,1),"the displaced are not split between family and shelters: "+JSON.stringify(Hh));
   var lp0=rbLeavePool(R), sb0=rbShelterBase(R); ok(near(sb0,Hh.S,1),"with no units or stipends the shelters are not the base");
@@ -178,7 +184,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   rbSetStipend(true); ok(R.stipend&&rbStipCost()>0&&near(rbStipCost(),rbHousing().F/10000*RB_STIP_COST),"the stipends cost nothing"); rbSetStipend(false);
   ok(RB_MILESTONES.some(function(M){ return M.k==="shelter"; })&&RB_MILESTONES.find(function(M){ return M.k==="shelter"; }).test(Object.assign({},R,{homes:100})),"there is no milestone for the last shelter");
   var p0=rbProject(1.5); R.unitLv=3; var p3=rbProject(1.5); ok(p3.shelter<=p0.shelter&&p3.cost>p0.cost&&p3.left<p0.left,"the projection does not follow the units: "+[p0.shelter,p3.shelter,p0.cost,p3.cost,p0.left,p3.left].join(" ")); R.unitLv=2;
-  var hp=rbPg(); ok(hp.querySelector(".rb-hbar")&&hp.querySelectorAll("[data-rbunits]").length===4&&$('[data-rbunits="2"].on')&&/Where the displaced live/.test(hp.textContent)&&/In shelters, motels and cars at the term's end/.test(hp.textContent)&&!/NaN|undefined/.test(hp.innerHTML),"the board does not show where the displaced live");
+  var hp=rbPg(); ok(hp.querySelector(".rb-hbar")&&hp.querySelectorAll("[data-rbunits]").length===4&&$('[data-rbunits="2"].on')&&/Where the displaced live/.test(hp.textContent)&&/In shelters, motels and cars at the term's end/.test(hp.textContent)&&hp.querySelectorAll(".rb-units .rb-fx").length===4&&!/NaN|undefined/.test(hp.innerHTML),"the board does not show where the displaced live");
   $('[data-rbunits="0"]').click(); ok(R.unitLv===0&&$('[data-rbunits="0"].on'),"the units buttons do not set the level");
   $("[data-rbstip]").click(); ok(R.stipend&&$("[data-rbstip].on"),"the stipend button does not pay hosts"); $("[data-rbstip]").click(); ok(!R.stipend,"the stipend button does not stop");
   R.unitCap=0; GAME.grudges=GAME.grudges.filter(function(g){ return g.label!=="Where the displaced are living"; });
@@ -195,11 +201,16 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(pA.disp<pS.disp&&pS.disp<pM.disp&&pA.dispYears<pM.dispYears&&pA.left<pM.left&&pA.cost>pS.cost&&pS.cost>pM.cost&&pA.other<pM.other&&pA.pull.health>pM.pull.health&&pA.pull.gdp>pM.pull.gdp&&pA.boom.gdp>pM.boom.gdp&&pA.biz>=pM.biz&&pA.fraud>pS.fraud&&pA.mood>=pM.mood,"the projection does not trade money for the toll: "+JSON.stringify([pM.disp,pS.disp,pA.disp,pM.cost,pA.cost,pM.pull,pA.pull,pM.mood,pA.mood]));
   ok(pS.pull.gdp<0&&pS.pull.health<0&&pS.pull.unemployment>0&&near(pS.boom.gdp,RB_BOOM_GDP,0.01)&&rbQuakePull("health")<0,"the projection has no drag on growth and health: "+JSON.stringify(pS.pull));
   var pg=rbPg();
-  ok(pg.querySelector("#rbSpend")&&pg.querySelectorAll(".rb-toll thead th").length===4&&/Years spent displaced/.test(pg.textContent)&&/Public health: the quake's drag/.test(pg.textContent)&&/Growth: the rebuild's lift/.test(pg.textContent)&&pg.querySelectorAll(".rb-econ .rb-t").length===3&&/before the quake/.test(pg.textContent)&&!/NaN|undefined/.test(pg.innerHTML),"the rebuild's page has no slider, toll or health and economy: "+pg.textContent.slice(0,400));
+  ok(pg.querySelector("#rbSpend")&&pg.querySelectorAll("[data-rbpace] .rb-fx").length===3&&pg.querySelectorAll("#rbLead .rb-t").length===18&&pg.querySelectorAll("#rbLead i").length===0&&/Years spent displaced/.test(pg.textContent)&&/Public health: the quake's drag/.test(pg.textContent)&&/the rebuild's lift/.test(pg.textContent)&&pg.querySelectorAll(".rb-econ .rb-t").length===3&&/before the quake/.test(pg.textContent)&&!/NaN|undefined/.test(pg.innerHTML),"the rebuild's page has no slider, toll or health and economy: "+pg.textContent.slice(0,400));
   var sl=$("#rbSpend"); sl.value="1.8"; sl.dispatchEvent(new Event("input"));
-  ok(/Your setting/.test($("#rbToll").textContent)&&$("#rbToll thead").querySelectorAll("th").length===5&&R.spend==null&&/\$1\.8B a year/.test($("#rbSpendOut").textContent),"moving the slider does not show its own column, or commits it");
+  ok(/Where this would lead/.test($("#rbLead").textContent)&&$("#rbLead i.g")&&$("#rbLead i.r")&&/fewer|less than now/.test($("#rbLead").textContent)&&R.spend==null&&/\$1\.8B a year/.test($("#rbSpendOut").textContent),"moving the slider does not show where it leads, or commits it");
   sl.dispatchEvent(new Event("change")); ok(R.spend===1.8&&$("#rbSpend").value==="1.8"&&currentView==="board","letting go of the slider does not set the pace");
   rbSetPace("steady");
+  // each choice carries its own effects: the numbers are the projections' differences
+  (function(){ var a=rbProject(rbSpendSet()), b=rbProject(rbPaceCost("allOut")), h=rbFxHTML(a,b), dl=Math.round((b.left-a.left)/100)*100;
+    ok(dl<0&&h.indexOf(Math.abs(dl).toLocaleString("en-US")+" fewer have left Oregon")>0&&h.indexOf('class="g"')>0&&!/NaN|undefined/.test(h),"full crews' effects are wrong: "+h);
+    ok((h.match(/<span class="[gr]?">/g)||[]).length<=RB_FX_MAX+1&&/B (more|less) from the state/.test(h),"the effects run long or leave out the money: "+h); ok(/Little would change/.test(rbFxHTML(a,a)),"no difference has effects");
+    var P0=JSON.stringify(R); var u=rbProject(rbSpendSet(),null,false,null,{unitLv:2}); ok(JSON.stringify(R)===P0&&u.cost>a.cost,"trying the units changes the game or costs nothing"); })();
   // where the dollars go: a share a track, diminishing returns, a finished track's share to the others
   ok(!R.split&&rbSplitEven()&&near(rbSplitX("homes"),1)&&near(rbSplitX("bridges"),1),"the dollars do not start split evenly");
   var hs1=rbStep("homes"), bs1=rbStep("bridges"), ps1=rbStep("hospitals");
@@ -615,7 +626,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(near(rbCostX(),x1*1.1)&&GAME.capital<c1&&GAME.lastDilemmaResult&&GAME.lastDilemmaResult.title==="Rebuilding Fraud","fraud does not cost capital and money: "+[rbCostX(),GAME.capital,c1].join(" "));
   endSituation("rbFraud"); GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null;
   GAME.rebuild=JSON.parse(Rs); R=GAME.rebuild; GAME.turn=tn;
-  rbPg(); var rc=$(".rbpage .rb-rec");
+  rbPg(); var rc=$("#rbp_reports .rb-rec");
   ok(rc&&rc.querySelectorAll(".rb-t").length===4&&/Have left Oregon/.test(rc.textContent)&&/season/.test($(".rbpage").textContent),"the card does not show the recovery: "+(rc?rc.textContent:"none"));
   // the budget ledger
   renderBudget(); ok(/Cascadia Rebuild/.test((document.querySelector(".budget-ledger")||{}).textContent||""),"the ledger does not show the rebuild line");
