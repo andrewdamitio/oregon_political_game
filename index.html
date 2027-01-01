@@ -1467,6 +1467,9 @@
   .rw-t{display:flex;justify-content:space-between;gap:8px;font-size:13.5px} .rw-t span{font-size:12.5px;color:var(--muted-2)} .rw-t span.ok{color:var(--good);font-weight:600} .rw svg{display:block;width:100%;height:auto}
   .rw-ok{fill:var(--good);fill-opacity:.11} .rw-g{stroke:var(--good);stroke-width:1.2;stroke-dasharray:4 3} .rw-l{fill:none;stroke:var(--rb-c1);stroke-width:2;stroke-linejoin:round;stroke-linecap:round} .rw-d{fill:var(--rb-c1);stroke:var(--paper);stroke-width:2} .rw-v{font-family:var(--font-data);font-size:12.5px;font-weight:600;fill:var(--ink)}
   @media (max-width:560px){ .rw-g4{grid-template-columns:minmax(0,1fr)} .rw .rbc-ax{font-size:11px} }
+  .sr-two{grid-template-columns:1fr 1fr} .srw-rec{fill:var(--ink);fill-opacity:.07} .srw-v{stroke:var(--muted-2);stroke-width:1;stroke-dasharray:2 3} .sr-years{width:100%;text-align:left;margin-bottom:10px}
+  .sr-turns{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:2px 22px;font-size:13.5px;line-height:1.4} .sr-turns li{display:flex;gap:8px;align-items:baseline;padding:4px 0;border-bottom:1px solid var(--line-faint)} .sr-turns em{font-style:normal;font-family:var(--font-data);font-size:12.5px;color:var(--muted-2);flex:none;width:62px} .sr-turns .ico{width:15px;height:15px;flex:none;align-self:flex-start;margin-top:2px} .re-h span{font-family:var(--font-body);font-weight:400;font-size:13.5px;color:var(--muted-2);margin-left:6px}
+  @media (max-width:700px){ .sr-two,.sr-turns{grid-template-columns:minmax(0,1fr)} .sr-two .rbc-ax{font-size:12px} }
   .rbpage .wdesk-t .sf-l{text-decoration:underline;text-underline-offset:2px;cursor:pointer}
   /* the rebuild played back, and After the Big One's last screen */
   .rf{color:var(--ink);display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px 20px;width:100%;text-align:left;margin:6px 0 12px}
@@ -15716,6 +15719,13 @@ const SITUATIONS={
     desc:"The Port of Portland's terminals are working again. Ships are unloading, trucks are moving and the warehouses along the Columbia are hiring back the people they laid off.\n\nFor three quarters the economy grows faster and business confidence climbs, and business and blue-collar voters give you some of the credit.",
     metricEffect:{gdp:0.5, unemployment:-0.3}, indicatorEffect:{businessClimate:6}, moodMag:0, minTurns:3,
     groupMood:{businessClass:3, blueCollar:2}},
+  // Severe Recession: the recovery, strongest as the recession ends
+  srRebound:{name:"The Recovery", kind:"good", category:"event", noChoice:true, scheduled:true, fixedLen:12,
+    decays:{half:8, floor:0},
+    card:"The recession is over, and employers are hiring again.",
+    desc:"The recession is over. Orders are coming back to the ports and the mills, employers who stopped hiring for three years are filling the jobs they left empty, and builders are breaking ground again.\n\nFor three years growth runs faster and unemployment lower, and business climate, in-migration and downtown get a lift. It is strongest at the start and fades a little each quarter.",
+    metricEffect:{gdp:1.3, unemployment:-1.2}, indicatorEffect:{businessClimate:30, inMigration:15, downtown:10}, moodMag:0, minTurns:12,
+    groupMood:{}},
   rbRebound:{name:"Investment Comes Back", kind:"good", category:"event", noChoice:true, scheduled:true, fixedLen:12,
     decays:{half:7, floor:0},
     card:"Insurance money, federal grants and new buildings are drawing employers back to Oregon.",
@@ -16389,7 +16399,7 @@ const EVENT_POOL=[
    hint:"Two levers: the Wildfire Resilience Fund (enacted and fully funded it takes a quarter off these odds, dialed down it adds a quarter) and Department of Forestry funding (a fifth either way, and a funded department's crews also soften a season that comes). A drought or a heat dome already running is the weather stacking on top of that."},
   // the national recession starts in the national economy: a weak national
   // cycle, which comes round about once in six years
-  {id:"recession", prob:0.18, gate:()=>(GAME.natCycle||0)<-0.1,
+  {id:"recession", prob:0.18, gate:()=>(GAME.natCycle||0)<-0.1&&GAME.scenario!=="deficit",   // Severe Recession is one long one
    why:()=>[[ fc("The national cycle below −0.10", ((GAME.natCycle||0)>=0?"+":"")+(GAME.natCycle||0).toFixed(2), (GAME.natCycle||0)<-0.1, "budget") ]]},
   {id:"federalWindfall", prob:0.06, gate:()=>true},
   {id:"droughtWater", prob:0.06, gate:()=>true, seasonal:[2,3],
@@ -17798,7 +17808,9 @@ function eventLength(s){
   // After the Big One: the emergency lasts until the rebuild averages RB_GOAL
   if(s===SITUATIONS.cascadiaQuake&&rbOn())return (GAME.situationAge.cascadiaQuake||0)+rbQuartersToEnd();
   // The Downturn's opening recession runs longer than the usual one
-  if(s===SITUATIONS.recession&&(GAME.scenario==="downturn"||GAME.scenario==="deficit")&&GAME.turn<=DOWNTURN_REC_LEN)return DOWNTURN_REC_LEN;
+  if(s===SITUATIONS.recession&&GAME.scenario==="downturn"&&GAME.turn<=DOWNTURN_REC_LEN)return DOWNTURN_REC_LEN;
+  // Severe Recession's ends before the re-election vote (a save from before recLen keeps its six quarters)
+  if(s===SITUATIONS.recession&&srOn()&&GAME.sr.recEnd==null)return GAME.sr.recLen||DOWNTURN_REC_LEN;
   const m=Math.max(1,s.minTurns||0), p=s.endChance||0.65; let k=0;
   while(Math.pow(1-p,k+1)>0.5)k++;
   return m+k;
@@ -27386,9 +27398,9 @@ function showElection(r){
   const cRows=countyResults(r);
   const wonCty=cRows.filter(c=>c.win==="you").length;
   window._shareElection={r, bigWord, won, yr, flavour, oppTotal, succ, rows:cRows, wonCty, shareYou:r.share, shareOpp:(F?1-r.share:oppTotal)};
-  const ending=rbEnding(r);   // After the Big One: Oregon first, then the vote
+  const rbEnd=rbEnding(r), srEnd=srEnding(r), ending=rbEnd||srEnd;   // After the Big One and Severe Recession: Oregon first, then the vote
   card.innerHTML=`<div class="egrand">
-    ${ending?rbEndingHTML():""}
+    ${rbEnd?rbEndingHTML():srEnd?srEndingHTML():""}
     <div class="eg-kicker">${succ?'OPEN-SEAT ELECTION':'GENERAL ELECTION'} · ${yr} · STATE OF OREGON</div>
     <div class="eg-result ${won?'win':'lose'}${ending?" small":""}">${bigWord}</div>
     ${ending?"":`<div class="wm-rule"></div>`}
@@ -27398,8 +27410,8 @@ function showElection(r){
       : `<div class="eg-sub" style="font-size:13.5px;color:var(--muted-2)">${scenEnds()?SCENARIOS[GAME.scenario].name+" ends with your second term, so you are not on the ballot. The vote is a referendum on the record you leave behind, and the scenario's verdict is "+(ending?"above":"below")+".":"You are term-limited and not on the ballot. The vote is a referendum on the record you leave behind."}</div>`
     ):``}
     ${r.recall?recallBallotSectionHTML(r.recall):""}
-    ${ending?"":rbElectionHTML()}
-    ${srElectionHTML()}
+    ${rbEnd?"":rbElectionHTML()}
+    ${srEnd?"":srElectionHTML()}
     <div class="eg-bar" role="img" aria-label="Statewide vote shares">
       <i data-w="${(barYou*100).toFixed(1)}" data-t="${who} — ${(barYou*100).toFixed(1)}%${F?" of first choices":""}" title="${who} — ${(barYou*100).toFixed(1)}%" style="width:0;background:var(--moss)"></i>
       <i data-w="${((r.thirdShareL||0)*100).toFixed(1)}" data-t="${splinterName("left")} — ${((r.thirdShareL||0)*100).toFixed(1)}%" title="${splinterName("left")} — ${((r.thirdShareL||0)*100).toFixed(1)}%" style="width:0;background:var(--slate-blue)"></i>
@@ -27429,8 +27441,8 @@ function showElection(r){
     ${legislatureSectionHTML(r.legis)}
     ${measureResultMapsHTML(r.measures)}
     ${electorateCompassHTML()}
-    ${rbRecordHTML(ending?"ended":"end")}
-    ${srRecordHTML("end")}
+    ${rbRecordHTML(rbEnd?"ended":"end")}
+    ${srRecordHTML(srEnd?"ended":"end")}
     ${recordSectionHTML({won, successor:succ})}
     ${egBlocCharts(r.blocs)}
     ${(won && !succ)||window.SANDBOX
@@ -27495,7 +27507,7 @@ function showElection(r){
     if(ctyEl)ctyEl.textContent=carried;
   }, 260+k*38));
   try{
-    if(won||(ending&&rbVerdictText().good)){ if(window.SFX)SFX.win(); if(window.confettiBurst){ confettiBurst(modal); if(marginPts>=22)setTimeout(()=>confettiBurst(modal),650); } }
+    if(won||(rbEnd&&rbVerdictText().good)||(srEnd&&srVerdictText().good)){ if(window.SFX)SFX.win(); if(window.confettiBurst){ confettiBurst(modal); if(marginPts>=22)setTimeout(()=>confettiBurst(modal),650); } }
     else if(window.SFX)SFX.lose();
   }catch(e){}
   const proceed=()=>{
@@ -28219,6 +28231,7 @@ function runSummaryText(card){
   const title=stat?res:res?res.toLowerCase().replace(/(^|[\s-])\w/g,c=>c.toUpperCase()):"";
   return [`Statecraft: Oregon${title?" · "+title:""} · ${yrs} year${yrs===1?"":"s"} as governor`,
     ...(rbScen()&&GAME.rebuild&&GAME.gameOver?["After the Big One: "+rbVerdictText().head.replace(/^T/,"t")]:[]),
+    ...(srOn()&&GAME.gameOver?["Severe Recession: "+srVerdictText().head.replace(/^[TAHS]/,c=>c.toLowerCase())]:[]),
     `Oregon better on ${T.improved}, worse on ${T.worsened} and unchanged on ${T.total-T.improved-T.worsened} of ${T.total} measures · approval ${Math.round(T.appStart)}% → ${Math.round(T.appNow)}%`,
     `Seed ${window.RUN_SEED||"—"}`,
     location.origin+location.pathname+"?seed="+(window.RUN_SEED||"")].join("\n");
@@ -32757,7 +32770,7 @@ function prPartyFull(pid){ return "the "+prParty(pid).name+" Party"; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.27";
+const GAME_VERSION="16.28";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -32899,6 +32912,7 @@ const VERSION_HISTORY=[
   ["16.25","January 1, 2027","After the Big One: the quake's own events, from the fuel shortage to federal aid, are listed under the recovery map in place of cards among the other crises, and a chart shows where today's settings lead. The map names each region with its figure and has a dark version, and the sidebar's small map shows the damage. Severe Recession opens with $5B in reserves."],
   ["16.26","January 1, 2027","After the Big One: the quarterly report opens on the recovery, with a map and a bar for what each region gained or lost. No new ballot measures or recalls start after the quake, and the legislature can change the constitution itself; in other games, what had already qualified still goes to the voters, and both return once the rebuild is finished."],
   ["16.27","January 1, 2027","After the Big One has an ending of its own: your verdict as the headline, a map that plays the whole rebuild back quarter by quarter, and what you leave in each part of Oregon, with the vote for your successor below. Your Record has the playback too, in any game with a quake. Once the rebuild is finished, the board charts each mark of bringing Oregon back since the quake."],
+  ["16.28","January 1, 2027","Severe Recession's recession now lasts about three years and ends six months to a year before you face re-election, and a recovery follows it. The scenario has an ending of its own: your verdict as the headline, unemployment and the budget charted over all eight years, and what the special sessions cost, with the vote for your successor below. Your Record has the charts too."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -45773,7 +45787,7 @@ const SCENARIOS={
   legisChooses:{name:"The Legislature Chooses", tag:"The Senate picks the governor", pr:"parliament",
     blurb:"Like Proportional Oregon, but the Senate also picks the governor. You stay in office only while your coalition holds together."},
   deficit:{name:"Severe Recession", tag:"A slump, a $2B hole, $5B in reserves",
-    blurb:"A long, deep recession, a budget $2B short and $5B in reserves, which lasts three or four quarters. Choose what they protect, and whether to call the legislature back early or wait. Keep unemployment below 6.5% for a year and balance the budget without federal money. The scenario ends with your second term.",
+    blurb:"A recession of about three years, a budget $2B short, and $5B in reserves that last three or four quarters. Choose what they protect, and whether to call the legislature back early or wait. The recession ends six months to a year before you face re-election. Keep unemployment below 6.5% for a year and balance the budget without federal money. The scenario ends with your second term.",
     endsAfter:2,
     laws:{add:["evictionMoratorium","uiExtension","workShare","bridgeLoans","stateFurloughs","srSurcharge","srPublicWorks"],
       off:{termLimitRepeal:"This scenario ends with your second term."}}},
@@ -46147,6 +46161,10 @@ const SEVERE_RD=4.4, SEVERE_ESF=0.6;
    SR_GOAL_UNEMP for SR_GOAL_RUN quarters in a row, and a budget that balances
    without the federal stimulus; meeting it pays once. The scenario ends with
    the second term. */
+/* how many quarters the recession lasts: it ends about a year to half a year
+   before you face re-election, and srRebound follows it, so unemployment is
+   falling by the vote */
+const SR_REC_MIN=11, SR_REC_MAX=13;
 const SR_GOAL_UNEMP=6.5, SR_GOAL_RUN=4, SR_GOAL_MANDATE=5, SR_GOAL_CAPITAL=5,
   SR_CLAIMS_COST=0.15, SR_SCHOOLS_COST=0.4, SR_SCHOOLS_LOAN=0.5, SR_RECOVERY_COST=0.3, SR_PW_DEBT=0.8,
   SR_REF_BASE=46, SR_REF_APPR=0.3, SR_REF_CAMPAIGN=6, SR_REF_CAPITAL=6,
@@ -46296,7 +46314,7 @@ function srTick(){
   srBudgetTick();
   // unemployment below the goal has to last: quarters in a row
   R.run=u<SR_GOAL_UNEMP?(R.run||0)+1:0;
-  if(R.recEnd==null&&GAME.turn>=1&&!A.recession){ R.recEnd=GAME.turn;
+  if(R.recEnd==null&&GAME.turn>=1&&!A.recession){ R.recEnd=GAME.turn; if(R.recLen)srStartQuiet("srRebound");
     GAME.log.push(ico('chart-up')+" The recession is over by the national figures, with unemployment at "+u.toFixed(1)+"%"); }
   if(R.met==null&&srGoalNow()&&R.run>=SR_GOAL_RUN){
     R.met=GAME.turn;
@@ -46373,7 +46391,7 @@ function srDeskHTML(){
     +tile("$"+res.toFixed(1)+"B","Reserves",res<0.05?"Spent":"Rainy Day and Education Stability",res<0.05?"bad":"","What is left in the two reserve funds. The state draws on them to cover a shortfall before it borrows.")
     +tile("$"+debt.toFixed(1)+"B","Debt",debt>(R.d0||0)+0.05?"+$"+(debt-(R.d0||0)).toFixed(1)+"B since you took office":"",debt>=10?"bad":"","What the state has borrowed to cover shortfalls. The budget pays interest on it every year.")
     +tile(String(R.sessions||0),"Special sessions","","","Once the reserves run low, the legislature comes back every two quarters while the recession lasts, and every year after that, until the hole is closed.")
-    +tile((R.uPeak||u).toFixed(1)+"%","Unemployment at its worst",R.recEnd!=null?"Recession over in "+turnLabel(R.recEnd):A.recession?"The recession goes on":"","","The highest unemployment has been since you took office.")
+    +tile(Math.max(R.uPeak||0,u).toFixed(1)+"%","Unemployment at its worst",R.recEnd!=null?"Recession over in "+turnLabel(R.recEnd):A.recession?"Recession forecast to end in "+turnLabel(GAME.turn+Math.max(1,eventLength(SITUATIONS.recession)-(GAME.situationAge.recession||0))-1):"","","The highest unemployment has been since you took office.")
     +`</div>`;
   const notes=[];
   if(A.fedStimulus){ const q=Math.max(1,eventLength(SITUATIONS.fedStimulus)-(GAME.situationAge.fedStimulus||0));
@@ -46390,14 +46408,82 @@ function srDeskHTML(){
     ${rec}${goal}${srReservesHTML()}${notes.length?`<div class="wdesk-t">${notes.join(" ")}</div>`:""}</div>`;
 }
 /* HOW IT WILL BE REMEMBERED */
-function srVerdict(){ const R=GAME.sr; if(!R)return "";
+function srVerdictText(){ const R=GAME.sr; if(!R)return null;
   const u=METRICS.unemployment.value, b=srOwnBalance(), debt=GAME.structuralDebt||0;
   const head=R.met!=null&&srGoalNow()?"The governor who brought Oregon back"
     :R.met!=null?"A recovery that slipped away"
     :(u<SR_GOAL_UNEMP||b>=0)?"Halfway back"
     :"Still in the hole";
-  const tail="Unemployment peaked at "+(R.uPeak||u).toFixed(1)+"% and stands at "+u.toFixed(1)+"%. "+(debt>=0.05?"The state owes $"+debt.toFixed(1)+"B.":"The state owes nothing.");
-  return `<div class="rb-verdict"><b>${head}</b><span>${tail}</span></div>`; }
+  const tail="Unemployment peaked at "+Math.max(R.uPeak||0,u).toFixed(1)+"% and stands at "+u.toFixed(1)+"%. "+(debt>=0.05?"The state owes $"+debt.toFixed(1)+"B.":"The state owes nothing.");
+  return {head, tail, good:R.met!=null&&srGoalNow()}; }
+function srVerdict(){ const V=srVerdictText(); return V?`<div class="rb-verdict"><b>${V.head}</b><span>${V.tail}</span></div>`:""; }
+/* THE EIGHT YEARS AS TWO CHARTS, unemployment and the budget without federal
+   money, each against its goal, with the recession shaded and the re-election
+   vote marked. R.hist holds a point for each quarter as it ended; x counts
+   quarters from the day you took office. */
+function srPoints(k){ const R=GAME.sr, P=[{x:0,v:k==="u"?R.u0:R.b0}].concat((R.hist||[]).map(h=>({x:h.t+1,v:h[k]})));
+  while(P.length>1&&P[P.length-1].x>=GAME.turn)P.pop();
+  if(GAME.turn>0)P.push({x:GAME.turn,v:k==="u"?METRICS.unemployment.value:srOwnBalance()}); return P; }
+function srChartHTML(k){
+  const R=GAME.sr, P=srPoints(k), un=k==="u", goal=un?SR_GOAL_UNEMP:0, f=un?v=>v.toFixed(1)+"%":srMoney, name=un?"Unemployment":"The budget without federal money";
+  const W=430, H=208, L=un?36:50, RT=58, T=26, B=24, N=P[P.length-1].x, vs=P.map(p=>p.v).concat(goal), a=Math.min(...vs), z=Math.max(...vs);
+  const step=[0.5,1,2,4,5,10,20,50].find(d=>Math.ceil(z/d)-Math.floor(a/d)<=5)||100, lo0=Math.floor(a/step)*step, hi0=Math.max(lo0+step,Math.ceil(z/step)*step), pad=(hi0-lo0)*0.14, lo=!un&&a-lo0<pad?lo0-step:lo0, hi=un&&hi0-z<pad?hi0+step:hi0;
+  const x=q=>L+q/Math.max(1,N)*(W-L-RT), y=v=>T+(1-(v-lo)/(hi-lo))*(H-T-B), n1=v=>v.toFixed(1), e=P[N?P.length-1:0], gy=y(goal), yr=q=>GAME.startYear+Math.round(q/4);
+  const rx=x(Math.min(N,R.recEnd!=null?R.recEnd+1:N));
+  let g=`<rect class="srw-rec" x="${L}" width="${n1(rx-L)}" y="${T}" height="${H-T-B}"/><text class="rbc-ax" x="${L}" y="${T-8}">Recession</text>`
+    +`<rect class="rw-ok" x="${L}" width="${W-L-RT}" y="${n1(un?gy:T)}" height="${n1(Math.max(0,un?H-B-gy:gy-T))}"/>`;
+  for(let v=lo;v<=hi+1e-6;v+=step)g+=`<line class="rbc-grid" x1="${L}" x2="${W-RT}" y1="${n1(y(v))}" y2="${n1(y(v))}"/><text class="rbc-ax" x="${L-6}" y="${n1(y(v)+4)}" text-anchor="end">${un?(step<1?v.toFixed(1):Math.round(v))+"%":(v<0?"\u2212":"")+"$"+(step<1?Math.abs(v).toFixed(1):Math.round(Math.abs(v)))+"B"}</text>`;
+  g+=`<line class="rw-g" x1="${L}" x2="${W-RT}" y1="${n1(gy)}" y2="${n1(gy)}"/>`;
+  const ys=N>12?8:4; for(let q=0;q<=N;q+=ys)g+=`<text class="rbc-ax" x="${n1(x(q))}" y="${H-6}" text-anchor="${q===0?"start":"middle"}">${yr(q)}</text>`;
+  const vq=GAME.termLengthTurns; if(N>vq){ const vx=x(vq-0.4); g+=`<line class="srw-v" x1="${n1(vx)}" x2="${n1(vx)}" y1="${T-5}" y2="${H-B}"/><text class="rbc-ax" x="${n1(vx)}" y="${T-8}" text-anchor="middle">Re-elected</text>`; }
+  g+=`<polyline class="rw-l" points="${P.map(p=>n1(x(p.x))+","+n1(y(p.v))).join(" ")}"/>`;
+  const w=P.reduce((m,p)=>(un?p.v>m.v:p.v<m.v)?p:m,P[0]);   // its worst, named when it is clear of both ends
+  if(w.x>2&&N-w.x>3){ const wy=y(w.v); g+=`<circle class="rw-d" cx="${n1(x(w.x))}" cy="${n1(wy)}" r="4"/><text class="rw-v" x="${n1(x(w.x))}" y="${n1(un?wy-9:wy+17)}" text-anchor="middle">${f(w.v)}</text>`; }
+  g+=`<circle class="rw-d" cx="${n1(x(N))}" cy="${n1(y(e.v))}" r="4"/><text class="rw-v" x="${W-RT+8}" y="${n1(y(e.v)+4.5)}">${f(e.v)}</text>`;
+  const cw=(W-L-RT)/Math.max(1,N);
+  g+=P.map(p=>`<rect class="rbc-hit" x="${n1(x(p.x)-cw/2)}" y="${T}" width="${n1(cw)}" height="${H-T-B}"><title>${p.x===0?"As you took office":"The end of "+turnLabel(p.x-1)}: ${f(p.v)}</title></rect>`).join("");
+  const ok=un?e.v<goal:e.v>=0;
+  return `<div class="rw"><div class="rw-t"><b>${name}</b><span class="${ok?"ok":""}">${un?"Goal: below "+goal+"%":"Goal: balanced"}</span></div><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${name} since you took office: from ${f(P[0].v)} to ${f(e.v)}, at worst ${f(w.v)}">${g}</svg></div>`; }
+/* the turning points, in order, as [quarter, icon, what happened] */
+function srTurns(){
+  const R=GAME.sr, D=GAME.dilemmaDone||{}, A=[], w=srPoints("u").reduce((m,p)=>p.v>m.v?p:m,{x:0,v:-1}), L=R.log||[], F=R.referral;
+  if(R.stim&&D.srStimulus!=null)A.push([D.srStimulus,"cash",R.stim==="build"?"The federal stimulus came, and you spent it on projects":R.stim==="bank"?"The federal stimulus came, and you banked half of it":"The federal stimulus came, and you put it in the budget"]);
+  if(L.length)A.push([L[0].t,"columns",L[0].called?"You called the legislature back to close the hole":"The reserves ran low, and the legislature came back to close the hole"]);
+  if(F&&F.share!=null)A.push([F.t,"ballot","The voters "+(F.pass?"kept":"repealed")+" the income tax surcharge"]);
+  if(w.x>0&&GAME.turn-w.x>1)A.push([w.x-1,"chart-down","Unemployment was at its worst, "+w.v.toFixed(1)+"%"]);
+  if(R.recEnd!=null)A.push([R.recEnd,"chart-up","The recession ended"]);
+  if(GAME.turn>GAME.termLengthTurns)A.push([GAME.termLengthTurns-1,"ballot","You were re-elected"]);
+  if(R.met!=null)A.push([R.met,"sparkle","The goal was met"]);
+  return A.sort((a,b)=>a[0]-b[0]); }
+function srYearsHTML(){
+  if(srPoints("u").length<3)return "";
+  const A=srTurns();
+  return `<div class="sr-years"><div class="rw-g4 rb-chart sr-two">${srChartHTML("u")}${srChartHTML("b")}</div>${A.length?`<ul class="sr-turns">${A.map(a=>`<li><em>${turnLabel(a[0])}</em>${ico(a[1])}<span>${a[2]}</span></li>`).join("")}</ul>`:""}</div>`; }
+/* THE ENDING, as After the Big One's is: Oregon first, then the vote */
+function srEnding(r){ return !!(r&&r.successor&&srOn()); }
+function srEndingHTML(){
+  const R=GAME.sr, V=srVerdictText(), u=METRICS.unemployment.value, b=srOwnBalance(), debt=GAME.structuralDebt||0, res=(GAME.rainyDay||0)+(GAME.eduStability||0), d0=R.d0||0;
+  const tile=(v,lab,sub,cls)=>`<div class="rb-t${cls?" "+cls:""}"><b>${v}</b><span>${lab}</span><i>${sub}</i></div>`;
+  const goal=R.met!=null?"The goal was met in "+turnLabel(R.met)+(V.good?", and Oregon has held on to it.":", and Oregon has since lost it.")
+    :"The goal was missed: "+(u<SR_GOAL_UNEMP&&b>=0?"unemployment is down and the budget balances, but not for long enough.":u<SR_GOAL_UNEMP?"unemployment is down, but the budget still does not balance without federal money.":b>=0?"the budget balances, but unemployment is still too high.":"unemployment is still too high, and the budget does not balance without federal money.");
+  const N={}; for(const l of R.log||[])for(const id of l.ids)N[id]=(N[id]||0)+1;
+  const times=n=>n===1?"once":n===2?"twice":(["","","","three","four","five","six","seven","eight","nine"][n]||n)+" times";
+  const did=(ids,none)=>{ const a=ids.filter(x=>N[x[0]]).map(x=>x[1]+" "+times(N[x[0]])); return a.length?"The special session"+(R.sessions===1?" ":"s ")+rbAnd(a)+".":none; };
+  const kept=k=>R.protect===k?" The reserves protected "+(k==="schools"?"the schools":"health care")+(R.spent!=null?" until "+turnLabel(R.spent)+".":" to the end."):"";
+  const card=(name,m,say,short)=>{ const a=legacyStart(m), M=METRICS[m], F=v=>String(fmtMetric({value:v,fmt:M.fmt})).replace(/^-/,"\u2212"); return `<div class="re-reg"><div class="re-t"><b>${name}</b><span>${short||M.name}: ${F(a)} to ${F(M.value)}</span></div><p>${say}</p></div>`; };
+  return `<section class="re"><div class="re-kick">Severe Recession \u00b7 ${GAME.startYear} to ${GAME.startYear+Math.floor((GAME.term*GAME.termLengthTurns-1)/4)}</div>
+    <h2 class="re-head${V.good?" good":""}">${V.head}</h2><div class="re-sub">${goal} ${V.tail}</div>
+    <div class="re-h">How it went</div>${srYearsHTML()}
+    <div class="re-h">Where you leave Oregon</div><div class="rb-rec re-marks">${tile(u.toFixed(1)+"%","Unemployment",R.u0.toFixed(1)+"% when you took office",u<SR_GOAL_UNEMP?"ok":"bad")
+      +tile(srMoney(b),"Budget a year, without federal money",srMoney(R.b0)+" when you took office",b>=0?"ok":"bad")
+      +tile("$"+debt.toFixed(1)+"B","Debt",d0>=0.05?"$"+d0.toFixed(1)+"B when you took office":"None when you took office",debt<0.05?"ok":debt>=10?"bad":"")
+      +tile("$"+res.toFixed(1)+"B","Reserves","$"+(SEVERE_RD+SEVERE_ESF).toFixed(1)+"B when you took office",res<0.05?"bad":"")}</div>
+    <div class="re-h">What it cost <span>${R.sessions?R.sessions+" special session"+(R.sessions===1?"":"s"):"No special sessions"}</span></div><div class="re-regs">${
+      card("Schools","education",did([["schools","cut the State School Fund"],["colleges","cut the public universities"]],"No special session cut the schools.")+kept("schools"))
+      +card("Health care","health",did([["health","cut the Oregon Health Plan and the state hospital"]],"No special session cut health care.")+kept("health"))
+      +card("Families","homelessness",did([["families","cut human services and housing"]],"No special session cut human services or housing."))
+      +card("Taxes and business","gdp",did([["top","raised income taxes on top earners"],["corp","raised corporate taxes"],["sin","raised tobacco, alcohol and cannabis taxes"]],"No special session raised a tax."),"GDP growth")}</div></section>
+    <div class="re-vote">The vote for your successor</div>`; }
 /* the goal at the election */
 function srElectionHTML(){
   if(GAME.scenario!=="deficit"||!GAME.sr)return "";
@@ -46406,11 +46492,11 @@ function srElectionHTML(){
 }
 /* THE RECESSION'S RECORD, for the midterm, election night and Your Record */
 function srRecordHTML(mode){
-  if(GAME.scenario!=="deficit"||!GAME.sr)return "";
-  const R=GAME.sr, u=METRICS.unemployment.value, b=srOwnBalance(), debt=GAME.structuralDebt||0;
+  if(GAME.scenario!=="deficit"||!GAME.sr)return "";   // "ended": the ending above it has the verdict, the charts and the figures
+  const ended=mode==="ended", R=GAME.sr, u=METRICS.unemployment.value, b=srOwnBalance(), debt=GAME.structuralDebt||0;
   const tile=(v,lab,sub,cls)=>`<div class="rb-t${cls?" "+cls:""}"><b>${v}</b><span>${lab}</span>${sub?`<i>${sub}</i>`:""}</div>`;
   const tiles=`<div class="rb-rec">`
-    +tile(u.toFixed(1)+"%","Unemployment","At its worst "+(R.uPeak||u).toFixed(1)+"%",u<SR_GOAL_UNEMP?"ok":"")
+    +tile(u.toFixed(1)+"%","Unemployment","At its worst "+Math.max(R.uPeak||0,u).toFixed(1)+"%",u<SR_GOAL_UNEMP?"ok":"")
     +tile(srMoney(b),"Budget a year, without federal money","",b>=0?"ok":"bad")
     +tile("$"+debt.toFixed(1)+"B","Debt",(R.d0||0)>=0.05?"$"+R.d0.toFixed(1)+"B when you took office":"",debt>=10?"bad":"")
     +tile(String(R.sessions||0),"Special sessions","","")
@@ -46424,7 +46510,8 @@ function srRecordHTML(mode){
   const note=mode==="now"?met+`Unemployment is ${u.toFixed(1)}% against a goal below ${SR_GOAL_UNEMP}% for a year, and the budget is ${srMoney(b)} a year without federal money.`
     :mode==="mid"?met+`Halfway through the term unemployment is ${u.toFixed(1)}%, and the budget is ${srMoney(b)} a year without federal money.`
     :R.met!=null?`The goal was met in ${turnLabel(R.met)}.`:`The goal, unemployment below ${SR_GOAL_UNEMP}% for a year and a budget that balances without federal money, was not met.`;
-  return `<div class="eg-section eg-rbsec"><div class="eg-h3">${ico('chart-up')} Bring Oregon back</div>${mode==="end"?srVerdict():""}<div class="eg-note">${note}</div>${tiles}${ref}${ch}</div>`;
+  if(ended&&!ref&&!ch)return "";
+  return `<div class="eg-section eg-rbsec"><div class="eg-h3">${ico('chart-up')} Bring Oregon back</div>${mode==="end"?srVerdict():""}${ended?"":`<div class="eg-note">${note}</div>${mode==="mid"?"":srYearsHTML()}${tiles}`}${ref}${ch}</div>`;
 }
 /* The Downturn: a recession that runs six quarters, not the usual three.
    Blackout Winter: the grid starts 20 points more strained, and each winter
@@ -46443,7 +46530,7 @@ function applyScenario(){
     // about a year of reserves and no debt yet: the slump eats the reserves first, and
     // the Structural Deficit Crisis comes once the shortfall is borrowed
     GAME.rainyDay=SEVERE_RD; GAME.eduStability=SEVERE_ESF;
-    // the slump that makes the hole: a recession that runs twice as long
+    // the slump that makes the hole: a recession of about three years (SR_REC_MIN)
     GAME.natCycle=-0.55; GAME.econCycle=-0.1; GAME.marketLevel=-0.15;
     startSituation("recession");
     METRICS.unemployment.value=DOWNTURN_UNEMP;
@@ -46457,7 +46544,7 @@ function applyScenario(){
     { const C=creditState(); C.r=2; C.outlook="negative"; C.since=-1;
       GAME.log.push(ico('bank')+" The rating agency has already cut Oregon to AA, on negative outlook. Its next review comes as your fourth quarter ends."); }
     GAME.sr={u0:+METRICS.unemployment.value.toFixed(2), b0:+GAME.lastBalance.toFixed(2), d0:+(GAME.structuralDebt||0).toFixed(2), uPeak:+METRICS.unemployment.value.toFixed(2),
-      sessions:0, run:0, protect:null, met:null, recEnd:null, stim:null, refVote:null, referral:null, hist:[]};
+      sessions:0, run:0, protect:null, met:null, recEnd:null, recLen:SR_REC_MIN+Math.floor(Math.random()*(SR_REC_MAX-SR_REC_MIN+1)), stim:null, refVote:null, referral:null, hist:[]};
     GAME.log.push(ico('star')+" Your goal: unemployment below "+SR_GOAL_UNEMP+"% for a full year and a budget that balances without federal money. The scenario ends with your second term.");
   } else if(id==="idaho"){
     GAME.scenShift={ruralAlienation:IDAHO_ALIENATION};

@@ -24,6 +24,10 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // the board card
   currentView="board"; detailKey=null; render(); var bd=$("#main").textContent;
   ok($(".srdesk")&&/Bring Oregon back/.test(bd)&&/budget without federal money/.test(bd)&&/Special sessions/.test(bd)&&/The scenario ends as Q4 /.test(bd),"the Governing Board has no goal card for the recession");
+  // ---- the recession: one, ending six months to about a year before the vote, as the board forecasts
+  var vote=GAME.termLengthTurns-1;
+  ok(SR_REC_MIN-1>=vote-5&&SR_REC_MAX-1<=vote-3&&eventLength(SITUATIONS.recession)===R.recLen&&bd.indexOf("Recession forecast to end in "+turnLabel(R.recLen-1))>=0,"the recession does not end before the re-election vote, or the board does not say when: "+R.recLen);
+  var ev=EVENT_POOL.find(function(e){ return e.id==="recession"; }), nc=GAME.natCycle; GAME.natCycle=-0.9; var g1=ev.gate(); GAME.scenario=""; var g2=ev.gate(); GAME.scenario="deficit"; GAME.natCycle=nc; ok(!g1&&g2,"a second national recession can come in Severe Recession, or none in any other game");
   // ---- the scenario ends with the second term, whatever the switch or the amendment
   var t0=GAME.term, e0=GAME.enforceTermLimit;
   GAME.enforceTermLimit=false; GAME.term=1; var a1=termLimited(); GAME.term=2; var a2=termLimited();
@@ -79,7 +83,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var esf=GAME.eduStability||0; answer(0); ok((GAME.eduStability||0)<esf||esf<0.01,"backfilling the schools does not draw on the Education Stability Fund");
   // the recovery card once the recession is over
   GAME.pendingDilemma=null; GAME.lastDilemmaTurn=-9; GAME.turn=6; delete GAME.activeSituations.recession; srTick();
-  ok(R.recEnd===6&&/The recession is over/.test(GAME.log.join(" ")),"the end of the recession is not noted");
+  ok(R.recEnd===6&&/The recession is over/.test(GAME.log.join(" ")),"the end of the recession is not noted"); ok(GAME.activeSituations.srRebound&&SITUATIONS.srRebound.metricEffect.unemployment<0&&/./.test(SITUATIONS.srRebound.card),"no recovery follows the recession");
   maybeFireDilemma(); ok(GAME.pendingDilemma==="srRecovery","the recovery card does not come when the recession ends: "+GAME.pendingDilemma);
   answer(1); ok(grudge("i_ruralAlienation","Salem sent the recovery money our way")&&GAME.srChoices.srRecovery==="Rural Oregon and the east","the recovery money does not go where it was sent");
   // ---- what the reserves protect: paid from the fund, holds its statistics up, and ends with it
@@ -120,8 +124,13 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   currentView="record"; render(); ok(/Bring Oregon back/.test($("#main").textContent),"Your Record has no recession section"); currentView="board";
   // ---- the end of the second term is the end of the scenario
   GAME.term=2; GAME.turn=2*GAME.termLengthTurns-2; window.SANDBOX=false; shut();
+  R.hist=[]; for(var q=0;q<=30;q++)R.hist.push({t:q,u:q<12?7+q*0.35:Math.max(5.5,11-(q-12)*0.4),b:-5+q*0.15}); R.recEnd=11; GAME.turn=2*GAME.termLengthTurns-2;
   doTermLimitEnd(); var ec=$("#electionCard")||$("#electionModal"); var et=ec?ec.textContent:"";
-  ok(/Severe Recession ends with your second term/.test(et)&&/Bring Oregon back/.test(et)&&/A recovery that slipped away/.test(et)&&/New Game/.test(et)&&!/Begin Next Term/.test(et),"the last night does not end the scenario with its verdict: "+et.slice(0,200));
+  var hd=ec.querySelector(".re-head"), TL=[].map.call(ec.querySelectorAll(".sr-turns li"),function(x){ return x.textContent; }).join("|");
+  ok(hd&&hd.textContent===srVerdictText().head&&et.indexOf(hd.textContent)<et.indexOf("The vote for your successor")&&et.indexOf("The vote for your successor")<et.indexOf("OPEN-SEAT")&&/verdict is above/.test(et)&&et.split(srVerdictText().head).length===2&&!/NaN|undefined/.test(ec.innerHTML),"the ending does not put Oregon before the vote, or says its verdict twice: "+et.slice(0,300));
+  ok(ec.querySelectorAll(".sr-two .rw svg").length===2&&ec.querySelectorAll(".srw-rec").length===2&&ec.querySelectorAll(".srw-v").length===2&&/You were re-elected/.test(TL)&&/The recession ended/.test(TL)&&/worst, 10.\d%|worst, 11.0%/.test(TL)&&ec.querySelectorAll(".re-reg").length===4,"the ending's charts or turning points are missing: "+TL);
+  GAME.gameOver=true; ok(/Severe Recession: /.test(runSummaryText(ec)),"the shared summary leaves out the verdict"); GAME.gameOver=false; ok(/<svg/.test(srRecordHTML("now"))&&!/<svg viewBox/.test(srRecordHTML("ended")),"Your Record has no charts, or the ending repeats them");
+  ok(/Severe Recession ends with your second term/.test(et)&&/Bring Oregon back/.test(et)&&/New Game/.test(et)&&!/Begin Next Term/.test(et),"the last night does not end the scenario with its verdict: "+et.slice(0,200));
   shut();
   // ---- After the Big One says it too
   start("bigOne");
