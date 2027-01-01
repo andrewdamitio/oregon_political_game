@@ -16,7 +16,9 @@ setTimeout(function(){ var out=[], W=window.innerWidth;
   // a phone's address bar hides the bottom of 100vh: stand in for one by making every vh 86px too tall, then reach each page's last button
   var BAR=86, px=window.innerHeight+BAR, grow=function(rs){ [].forEach.call(rs,function(r){ if(r.cssRules&&r.cssRules.length)grow(r.cssRules); if(r.style)[].slice.call(r.style).forEach(function(p){ var v=r.style.getPropertyValue(p); if(/[0-9]vh/.test(v))r.style.setProperty(p,v.replace(/([0-9.]+)vh/g,function(m,n){ return (n*px/100)+"px"; }),r.style.getPropertyPriority(p)); }); }); };
   [].forEach.call(document.styleSheets,function(s){ try{ grow(s.cssRules); }catch(e){} });
-  var reach=function(label,b){ if(!b){ out.push(label+" OVERFLOWS: no button"); return; } var c=b.closest(".card,.camp-popup-card"); c.scrollTop=99999; var r=b.getBoundingClientRect(), h=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+  var reach=function(label,b){ if(!b){ out.push(label+" OVERFLOWS: no button"); return; } var c=b.closest(".card,.camp-popup-card"); 
+    if(b.closest(".go-bar")){ c.scrollTop=0; var r0=b.getBoundingClientRect(); if(r0.top<0||r0.bottom>window.innerHeight)out.push(label+" OVERFLOWS: not pinned at the top of the page, bottom "+Math.round(r0.bottom)); }
+    c.scrollTop=99999; var r=b.getBoundingClientRect(), h=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
     out.push(label+(r.bottom<=window.innerHeight&&(h===b||b.contains(h))?" can be tapped":" OVERFLOWS behind the address bar: bottom "+Math.round(r.bottom)+" of "+window.innerHeight)); };
   var tt=document.getElementById("titleModal"); if(tt)tt.classList.add("hidden");
   reach("Take office",document.getElementById("welcomeGo"));
