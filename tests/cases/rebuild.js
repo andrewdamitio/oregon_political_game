@@ -823,12 +823,29 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   dh=GAME.structuralDebt; resolveDilemma(0); shut(); GAME.lastDilemmaResult=null; ok(near(GAME.structuralDebt-dh,RB_NEXT_DEBT,0.01),"the retrofits cost nothing");
   ok(GAME.rbChoices.rbHomecoming&&GAME.rbChoices.rbNextOne&&rbRecordHTML("end").indexOf(DILEMMAS.rbNextOne.title)>0,"the second term's choices are not on the record");
   // the second term's goal on the desk, then the rebuild finished, once
-  GAME.term=2; Rh.met=5; ok(/Goal for your second term/.test(rbDeskHTML())&&/Goal met in/.test(rbDeskHTML()),"the desk has no second-term goal");
+  GAME.term=2; Rh.met=5; ok(/Finish the rebuild, every track at 100%/.test(rbDeskHTML())&&/Goal met in/.test(rbDeskHTML()),"the desk has no second-term goal");
   GAME.pendingDilemma=null; GAME.splashNext=null; GAME.splashLater=null; GAME.lastDilemmaResult=null; Rh.homes=Rh.bridges=Rh.hospitals=99.9; Rh.mile=Rh.mile||{}; RB_MILESTONES.forEach(function(M){ if(!M.own&&Rh.mile[M.k]==null)Rh.mile[M.k]=20; }); var mf=GAME.mandateShock||0; GAME.capital=50; GAME.turn=23; rbTick();
   ok(Rh.done===23&&near(GAME.mandateShock-mf,RB_DONE_MANDATE)&&GAME.capital===50+RB_DONE_CAPITAL&&allS().some(function(r){ return r.title==="The Last Home"; }),"finishing the rebuild is not marked: "+[Rh.done,GAME.mandateShock-mf,GAME.capital,JSON.stringify(allS().map(function(r){ return r.title; }))].join(" "));
   shut(); GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null; GAME.turn=24; rbTick(); ok(near(GAME.mandateShock-mf,RB_DONE_MANDATE),"finishing the rebuild pays twice");
   ok(/was finished in/.test(rbRecordHTML("end"))&&/rebuild is finished/.test(rbDeskHTML()),"the record does not say the rebuild was finished");
-  ok(/The governor who rebuilt Oregon/.test(rbRecordHTML("end"))&&!/rb-verdict/.test(rbRecordHTML("now")),"the record has no verdict on a finished rebuild");
+  ok(/class="[^"]*rb-verdict/.test(rbRecordHTML("end"))&&!/rb-verdict/.test(rbRecordHTML("now")),"the record has no verdict on a finished rebuild");
+  // the second goal: bring Oregon back
+  (function(){ var was={}, keep={left:Rh.left,perm:Rh.perm,ee:Rh.emergEnd,turn:GAME.turn,md:GAME.mandateShock,cap:GAME.capital};
+    RB_MARKS.forEach(function(M){ if(M.m)was[M.m]=METRICS[M.m].value; });
+    function setM(k,good){ var M=RB_MARKS.filter(function(x){ return x.k===k; })[0]; if(k==="away"){ Rh.left=good?RB_BACK_AWAY-1000:RB_BACK_AWAY+20000; return; } METRICS[M.m].value=M.goal()+((M.low?1:-1)*(good?-0.1:5)); }
+    function quiet(){ shut(); GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null; }
+    var ks=RB_MARKS.map(function(M){ return M.k; }); Rh.perm=5000; Rh.back=null; Rh.backAll=null; Rh.worst=null; GAME.mandateShock=0; GAME.capital=40;
+    ks.forEach(function(k){ setM(k,false); }); Rh.emergEnd=null; rbBackTick(); ok(!rbBackOn()&&rbBackHTML(Rh)===""&&!Rh.back&&Rh.worst.away===RB_BACK_AWAY+20000,"the second goal starts before the emergency is over");
+    Rh.emergEnd=10; Rh.worst=null; ok(/Bring Oregon back/.test(rbBackHTML(Rh))&&!/NaN|undefined/.test(rbBackHTML(Rh)),"an older save's marks read badly");
+    rbBackTick(); ok(rbBackCount(Rh)===0&&near(GAME.mandateShock,0)&&/the state did not/.test(rbVerdict(Rh)),"no marks is not judged so: "+rbVerdict(Rh));
+    setM("jobs",true); rbBackTick(); rbBackTick(); ok(near(GAME.mandateShock,RB_BACK_MANDATE)&&GAME.capital===40+RB_BACK_CAPITAL&&/The governor who rebuilt Oregon/.test(rbVerdict(Rh)),"a mark does not pay once: "+[GAME.mandateShock,GAME.capital]);
+    setM("jobs",false); rbBackTick(); ok(/and since lost/.test(rbBackHTML(Rh))&&/0 of 4 marks hold now/.test(rbBackHTML(Rh)),"a lost mark is not called lost"); setM("jobs",true); rbBackTick(); ok(near(GAME.mandateShock,RB_BACK_MANDATE),"a mark won back pays twice");
+    quiet(); ks.forEach(function(k){ setM(k,true); }); rbBackTick(); var tot=4*RB_BACK_MANDATE+RB_BACKALL_MANDATE;
+    ok(near(GAME.mandateShock,tot)&&GAME.capital===40+4*RB_BACK_CAPITAL+RB_BACKALL_CAPITAL&&allS().some(function(r){ return r.title==="Oregon Is Back"; }),"all four marks do not pay: "+[GAME.mandateShock,GAME.capital]);
+    quiet(); rbBackTick(); ok(near(GAME.mandateShock,tot)&&/The governor who brought Oregon back/.test(rbVerdict(Rh))&&/4 of 4 marks hold/.test(rbRecordHTML("end"))&&/Bring Oregon back/.test(rbDeskHTML())&&!/NaN|undefined/.test(rbRecordHTML("end")),"all four marks pay twice or are not on the record");
+    quiet(); Rh.back=null; Rh.backAll=null; Rh.worst=null; rbBackTick(); ok(near(GAME.mandateShock,tot)&&rbBackCount(Rh)===4&&Rh.backAll==null,"marks the quake never took are paid for");
+    Rh.perm=RB_BACK_AWAY+2000; setM("away",false); ok(/out of reach/.test(rbBackHTML(Rh)),"a mark out of reach is not called one");
+    quiet(); for(var m in was)METRICS[m].value=was[m]; Rh.left=keep.left; Rh.perm=keep.perm; Rh.emergEnd=keep.ee; GAME.mandateShock=keep.md; GAME.capital=keep.cap; GAME.turn=keep.turn; })();
   var dn=Rh.done; Rh.done=null; Rh.met=null; Rh.homes=Rh.bridges=Rh.hospitals=30; Rh.left=120000; ok(/The rebuild that stalled/.test(rbVerdict())&&/gave up waiting/.test(rbVerdict()),"a stalled rebuild is not called one: "+rbVerdict());
   var st1=rbStep("bridges"); GAME.activeSituations.wildfireSeason=true; ok(near(rbStep("bridges"),st1*RB_FIRE_X,0.001)&&/wildfire season has pulled crews/.test(rbPageHTML()),"a fire season does not slow the rebuild"); delete GAME.activeSituations.wildfireSeason;
   Rh.done=dn; Rh.homes=Rh.bridges=Rh.hospitals=100; Rh.left=38000;

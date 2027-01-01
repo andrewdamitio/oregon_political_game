@@ -18089,7 +18089,10 @@ function rbFireX(){ return rbOn()&&GAME.activeSituations.wildfireSeason?RB_FIRE_
    and the record */
 function rbVerdict(R){ R=R||GAME.rebuild; if(!R)return "";
   const left=R.left||0;
-  const head=R.done!=null?"The governor who rebuilt Oregon"
+  const nb=rbBackOn(R)?rbBackCount(R):1;
+  const head=R.done!=null&&nb===RB_MARKS.length?"The governor who brought Oregon back"
+    :R.done!=null&&nb===0?"The buildings came back, and the state did not"
+    :R.done!=null?"The governor who rebuilt Oregon"
     :R.met!=null?"A rebuild that kept its promise"
     // out of office before the goal was due: judged on the pace, not the goal
     :R.goalT!=null&&GAME.turn<=R.goalT?(rbGap()<=1?"A rebuild left on pace":"A rebuild left behind schedule")
@@ -18824,7 +18827,7 @@ function rbRecordHTML(mode){
   const note=R.goalT!=null&&R.met==null&&GAME.turn<=R.goalT&&mode!=="now"?`The rebuild averages ${Math.round(rbAvg())}%, and the goal is due as ${turnLabel(R.goalT)} ends.`:mode==="now"?`The rebuild averages ${Math.round(rbAvg())}%, and voters expect ${Math.round(rbExpected())}% by now.`:mode==="mid"?`Halfway through the term the rebuild averages ${Math.round(rbAvg())}%, and voters expected ${Math.round(rbExpected())}% by now.`
     :R.done!=null?`The rebuild was finished in ${turnLabel(R.done)}: every home, bridge and hospital the quake brought down is standing again.`
     :R.met!=null?`The goal was met in ${turnLabel(R.met)}.`:`The goal, every track at ${RB_GOAL}% and fewer than ${RB_DISPLACED_GOAL.toLocaleString("en-US")} displaced, was not met.`;
-  return `<div class="eg-section eg-rbsec"><div class="eg-h3">${ico('wrench')} The rebuild</div>${mode==="end"?rbVerdict(R):""}<div class="eg-note">${note}</div>${rbChartHTML(R,560)}${tiles}${(()=>{ const s=rbElectorateText(mode!=="now"); return s?`<div class="eg-note">${s}</div>`:""; })()}${rbMileRecordHTML(R)}${ch}</div>`;
+  return `<div class="eg-section eg-rbsec"><div class="eg-h3">${ico('wrench')} The rebuild</div>${mode==="end"?rbVerdict(R):""}<div class="eg-note">${note}</div>${rbChartHTML(R,560)}${tiles}${(()=>{ const s=rbElectorateText(mode!=="now"); return s?`<div class="eg-note">${s}</div>`:""; })()}${rbMileRecordHTML(R)}${rbBackOn(R)?`<div class="rb-ph">Bringing Oregon back <span>${rbBackCount(R)} of ${RB_MARKS.length} marks hold</span></div><div class="rb-rows rb-back">${rbBackRowsHTML(R)}</div>`:""}${ch}</div>`;
 }
 function rbAvg(R){ R=R||GAME.rebuild; return R?(R.homes+R.bridges+R.hospitals)/3:0; }
 function rbDisplaced(R){ R=R||GAME.rebuild; if(!R)return 0; return Math.round(R.d0*Math.pow(1-clamp(R.homes,0,100)/100,1.6)/100)*100; }
@@ -18882,6 +18885,62 @@ function rbSetSpend(v){
   R.spend=v; R.pace=k;
   GAME.log.push(ico('wrench')+" The rebuild's pace is set to $"+(v*rbCostX()).toFixed(1)+"B a year");
 }
+/* BRING OREGON BACK. The buildings come back years before the state does, so
+   once the emergency is over the rebuild has a second goal: four marks, each
+   read against the quarter the quake struck (rbBefore). The first time one is
+   won back (a mark the quake never took pays nothing) it pays RB_BACK_MANDATE and RB_BACK_CAPITAL, all four pay
+   RB_BACKALL_MANDATE and RB_BACKALL_CAPITAL more, and the record counts the
+   marks that hold as you leave office. R.worst keeps the worst each has been
+   since the quake, which is where its bar starts. People settled away for
+   good (R.perm) can put the first mark out of reach. */
+const RB_BACK_AWAY=30000, RB_BACK_JOBS=1.5, RB_BACK_HOMELESS=5, RB_BACK_HEALTH=20, RB_BACK_MANDATE=2, RB_BACK_CAPITAL=2, RB_BACKALL_MANDATE=4, RB_BACKALL_CAPITAL=4;
+const RB_MARKS=[
+  {k:"away", name:"People still away", icon:"truck", low:true, now:R=>R.left||0, goal:()=>RB_BACK_AWAY, was:()=>0, fmt:v=>(Math.round(v/100)*100).toLocaleString("en-US"),
+    say:"away from Oregon"},
+  {k:"jobs", name:"Jobs", icon:"briefcase", m:"unemployment", low:true, goal:()=>rbBefore("unemployment")+RB_BACK_JOBS, fmt:v=>v.toFixed(1)+"%", say:"unemployment"},
+  {k:"homeless", name:"Homelessness", icon:"tent", m:"homelessness", low:true, goal:()=>rbBefore("homelessness")+RB_BACK_HOMELESS, fmt:v=>String(Math.round(v)), say:"on the homelessness score"},
+  {k:"health", name:"Public health", icon:"hospital", m:"health", low:false, goal:()=>rbBefore("health")-RB_BACK_HEALTH, fmt:v=>String(Math.round(v)), say:"on the public health score"}
+];
+function rbBackNow(M,R){ return M.now?M.now(R||GAME.rebuild):METRICS[M.m].value; }
+function rbBackOk(M,R,v){ if(v==null)v=rbBackNow(M,R); const g=M.goal(); return M.low?v<=g:v>=g; }
+function rbBackCount(R){ return RB_MARKS.filter(M=>rbBackOk(M,R)).length; }
+/* the second goal is on once the emergency is over */
+function rbBackOn(R){ R=R||GAME.rebuild; return !!R&&R.emergEnd!=null; }
+function rbBackLost(R){ return (R.perm||0)>RB_BACK_AWAY; }
+function rbBackTick(){
+  const R=GAME.rebuild; R.worst=R.worst||{};
+  for(const M of RB_MARKS){ const v=rbBackNow(M,R), w=R.worst[M.k]; R.worst[M.k]=w==null?v:M.low?Math.max(w,v):Math.min(w,v); }
+  if(!rbBackOn(R))return;
+  R.back=R.back||{};
+  for(const M of RB_MARKS){ if(R.back[M.k]!=null||!rbBackOk(M,R)||rbBackOk(M,R,R.worst[M.k]))continue;   // a mark never lost is not won back
+    R.back[M.k]=GAME.turn;
+    GAME.mandateShock=(GAME.mandateShock||0)+RB_BACK_MANDATE; GAME.capital=clamp(GAME.capital+RB_BACK_CAPITAL,0,100);
+    GAME.log.push(ico(M.icon)+" Bringing Oregon back: "+M.name.toLowerCase()+" has reached its mark. +"+RB_BACK_MANDATE+" mandate, +"+RB_BACK_CAPITAL+" political capital"); }
+  if(R.backAll==null&&rbDone(R)&&Object.keys(R.back).length&&rbBackCount(R)===RB_MARKS.length){
+    R.backAll=GAME.turn;
+    GAME.mandateShock=(GAME.mandateShock||0)+RB_BACKALL_MANDATE; GAME.capital=clamp(GAME.capital+RB_BACKALL_CAPITAL,0,100);
+    GAME.log.push("\u2605 Oregon is back. +"+RB_BACKALL_MANDATE+" mandate, +"+RB_BACKALL_CAPITAL+" political capital");
+    recordEvent("bright","rbBackAll","Oregon came back from the quake",{link:"s_cascadiaQuake"});
+    pushSplash({title:"Oregon Is Back", icon:"sparkle", choice:"No decision: good news", noChoice:true,
+      fx:[{who:"Your mandate",val:RB_BACKALL_MANDATE,kind:"mand"},{who:"Political Capital",val:RB_BACKALL_CAPITAL,kind:"cap"}],
+      desc:rbSinceText(rbQ())+" after the quake, the state has caught up with its buildings. Unemployment is "+METRICS.unemployment.value.toFixed(1)+"%, homelessness and public health are close to where they stood before the fault broke, and fewer than "+RB_BACK_AWAY.toLocaleString("en-US")+" of the Oregonians who left are still away.\n\nYour mandate rises by "+RB_BACKALL_MANDATE+", and you gain "+RB_BACKALL_CAPITAL+" political capital. Your record counts the marks that still hold when you leave office."});
+  }
+}
+function rbBackRowsHTML(R){
+  return RB_MARKS.map(M=>{ const v=rbBackNow(M,R), g=M.goal(), ok=rbBackOk(M,R), w=(R.worst&&R.worst[M.k]!=null)?R.worst[M.k]:v, span=w-g,
+      pct=ok?100:Math.abs(span)<1e-6?0:clamp((w-v)/span*100,0,100), gone=M.k==="away"&&rbBackLost(R), law=M.k==="away"?rbLawRef("rightToReturn"):null;
+    const need=(M.low?M.fmt(g)+" or fewer":M.fmt(g)+" or more").replace("% or fewer","% or lower"), was=M.m?" · "+M.fmt(rbBefore(M.m))+" before the quake":"";
+    const note=gone?`${M.fmt(R.perm)} have settled elsewhere for good, so this mark is out of reach`:ok?(R.back&&R.back[M.k]!=null?"Reached in "+turnLabel(R.back[M.k])+", and holding":"At the mark"):R.back&&R.back[M.k]!=null?"Reached in "+turnLabel(R.back[M.k])+", and since lost":"";
+    return `<div class="rb-row${ok?" ok":""}"><span class="rb-n">${ico(M.icon)} ${M.m?`<span class="sf-l" data-detail="m_${M.m}">${M.name}</span>`:M.name}</span><b class="rb-v">${M.fmt(v)}</b>
+      <span class="rb-bar"><i style="width:${pct.toFixed(0)}%"></i></span>
+      <span class="rb-s">Mark: ${need}${M.m?"":" "+M.say}${was}${law&&!ok&&!gone&&rbLawOn("rightToReturn")<0.005?` · <span class="sf-l" data-detail="${law.link}">${law.p.name}</span> brings them home faster`:""}</span>${note?`<span class="rb-s">${note}</span>`:""}</div>`; }).join("");
+}
+function rbBackHTML(R){
+  if(!rbBackOn(R))return "";
+  return `<div class="rb-ph">Bring Oregon back <span>${rbBackCount(R)} of ${RB_MARKS.length} marks hold now</span></div>
+    <div class="rb-how">The buildings come back before the state does. ${R.goalT==null?`Your goal through the end of ${turnLabel(SCENARIOS.bigOne.endsAfter*GAME.termLengthTurns-1)}`:"Your goal for the rest of your time in office"}: reach these four marks and hold them. The first time you win one back adds ${RB_BACK_MANDATE} to your mandate and ${RB_BACK_CAPITAL} political capital, and all four together, with the rebuild finished, add ${RB_BACKALL_MANDATE} and ${RB_BACKALL_CAPITAL} more.</div>
+    <div class="rb-rows rb-back">${rbBackRowsHTML(R)}</div>`;
+}
 /* THE MILESTONES: named points on the way, each with the quarter it was
    reached or, at the current settings, when it will be (rbProject). Each
    reached adds RB_MILE_MANDATE to your mandate (the emergency's end and the
@@ -18925,7 +18984,7 @@ function rbTick(){
   if(GAME.turn<=R.t0)return;
   rbCapTick(R); rbGuestTick(R);
   rbOldProblems(); rbBoomTick();
-  if(rbDone()){ if(R.done==null)rbFinished(); rbMigrate(); return; }
+  if(rbDone()){ if(R.done==null)rbFinished(); rbMigrate(); rbBackTick(); return; }
   const portWas=R.bridges;
   const steps={}; for(const k in RB_TRACKS)steps[k]=rbStep(k);
   for(const k in RB_TRACKS){
@@ -18961,7 +19020,7 @@ function rbTick(){
     GAME.log.push("\u2605 The rebuild's goal is met: every track is at "+RB_GOAL+"% or more and fewer than "+RB_DISPLACED_GOAL.toLocaleString("en-US")+" Oregonians are still displaced. +"+RB_GOAL_MANDATE+" mandate, +"+RB_GOAL_CAPITAL+" political capital");
     recordEvent("bright","rebuildGoal","The rebuild's goal was met",{link:"s_cascadiaQuake"});
   }
-  rbMileTick();
+  rbMileTick(); rbBackTick();
 }
 /* the rebuild finished: the last home, bridge and hospital, once */
 function rbFinished(){
@@ -19009,7 +19068,7 @@ function rbGoalHTML(R){
   }
   return R.met!=null
     ? `<div class="rb-goal met">${ico('check')} Goal met in ${turnLabel(R.met)}: +${RB_GOAL_MANDATE} mandate, +${RB_GOAL_CAPITAL} political capital.</div>`
-    +(GAME.term>=2?`<div class="rb-goal">Goal for your second term: finish the rebuild, every track at 100%, before ${turnLabel(endT)} ends. Finishing adds ${RB_DONE_MANDATE} to your mandate and ${RB_DONE_CAPITAL} political capital. The scenario ends then.</div>`:"")
+    +(GAME.term>=2?`<div class="rb-goal">Finish the rebuild, every track at 100%, before ${turnLabel(endT)} ends. Finishing adds ${RB_DONE_MANDATE} to your mandate and ${RB_DONE_CAPITAL} political capital. The scenario ends then.</div>`:"")
     : `<div class="rb-goal">Goal for the term: every track at ${RB_GOAL}% and fewer than ${RB_DISPLACED_GOAL.toLocaleString("en-US")} Oregonians displaced as ${turnLabel(endT)} ends. Meeting it adds ${RB_GOAL_MANDATE} to your mandate and ${RB_GOAL_CAPITAL} political capital.</div>`;
 }
 /* what is speeding or slowing the rebuild this quarter */
@@ -19252,12 +19311,12 @@ function rbPageHTML(){
   if(rbDone()){
     let h=`<div class="wdesk-h">${ico('wrench')} The rebuild is finished</div>`;
     h+=`<div class="wdesk-t">Every home, bridge and hospital that came down has been rebuilt${R.met!=null?", and the goal was met in "+turnLabel(R.met):""}. The state no longer pays for the rebuild itself.${rbLawsLeftText()}</div>`;
-    return box(h+rbExcuseHTML()+rbReadHTML(R));
+    return box(h+rbBackHTML(R)+rbExcuseHTML()+rbReadHTML(R));
   }
   let h=`<div class="wdesk-h">${ico('wrench')} The rebuild</div>`;
   h+=`<div class="wdesk-t">The homes, bridges and roads, and hospitals and clinics the quake brought down come back a share each quarter, at the pace you set below. How far they have come sets how hard the quake still bites: on the budget, on health and the economy, and on how soon families come home.</div>`;
   h+=`<div class="rb-top"><div class="rb-big${d<RB_DISPLACED_GOAL?" ok":""}"><b>${d.toLocaleString("en-US")}</b><span>Oregonians still displaced</span></div><div class="rb-rows">${rbTrackRowsHTML(R)}</div></div>`;
-  h+=rbGoalHTML(R)+rbExcuseHTML()+rbLinkDeskHTML(R);
+  h+=rbGoalHTML(R)+rbBackHTML(R)+rbExcuseHTML()+rbLinkDeskHTML(R);
   h+=`<div class="rb-ph">This quarter</div><ul class="rb-notes">${rbNotes().map(t=>`<li>${t}</li>`).join("")}</ul>`;
   h+=rbPaceHTML()+rbPrioHTML()+rbHousingHTML(R)+rbReadHTML(R);
   h+=`<div class="rb-foot"><span class="sf-l" data-detail="s_cascadiaQuake">The Cascadia Earthquake's own page →</span></div>`;
@@ -31517,7 +31576,7 @@ function prPartyFull(pid){ return "the "+prParty(pid).name+" Party"; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.14";
+const GAME_VERSION="16.15";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -31646,6 +31705,7 @@ const VERSION_HISTORY=[
   ["16.12","January 1, 2027","After a Cascadia quake, voters blame part of the damage on the quake instead of you: more when the rebuild is ahead of what they expected, much less when it is behind. The excuse wears out in the years after. Recovery figures in a regular game now compare with the quarter the quake struck."],
   ["16.13","January 1, 2027","The rebuild's top pace is now Full crews: everything the building trades can take on, and no wasted money past it. To go faster, hire out-of-state crews for a year, and the button says what that would buy."],
   ["16.14","January 1, 2027","Where the rebuild goes first now matters. The Portland metro brings back businesses and tax money, the valley reconnects the state and your laws, the coast keeps its towns from emptying, and spreading the crews evenly leaves no region behind."],
+  ["16.15","January 1, 2027","The Big One has a goal for the years after the rebuild: bring Oregon back. Once the emergency ends, the board tracks four marks against the state before the quake (people still away, jobs, homelessness and public health), and your record says how many you held."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
