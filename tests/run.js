@@ -162,7 +162,7 @@ const CASES=[
   {name:"share", about:"the share popups save, copy and link correctly", run:async b=>{
     const t=result((await chrome(b+"/"+build("share.js","share.html")+"?seed=MWZZWBGV&m=test",{budget:120000})).out)||"";
     return {ok:/errors: \[\]/.test(t)&&/statecraft-oregon-election/.test(t), detail:(t.match(/election popup:.*/)||["no result"])[0].slice(0,140)}; }},
-  {name:"phone", about:"no screen runs off the side of a 390px phone", run:async b=>{
+  {name:"phone", about:"no screen runs off the side of a 390px phone, and the buttons that start a game stay clear of the address bar", run:async b=>{
     const page=build("phone.js","phone.html");
     fs.writeFileSync(path.join(OUT,"phone-frame.html"),'<!doctype html><html><body style="margin:0"><iframe src="phone.html?seed=MVY8TEST" style="width:390px;height:844px;border:0"></iframe>'
       +'<script>addEventListener("message",function(e){ if(e.data&&e.data.result){ var t=document.createElement("textarea"); t.id="__dom"; t.textContent=e.data.result; document.body.appendChild(t); } });</script></body></html>');

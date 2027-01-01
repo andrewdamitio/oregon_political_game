@@ -13,6 +13,16 @@ setTimeout(function(){ var out=[], W=window.innerWidth;
  try{
   // the opening screen
   var wm=document.getElementById("welcomeModal"); if(wm&&wm.classList.contains("hidden"))showWelcome(function(){}); scan("opening screen",wm);
+  // a phone's address bar hides the bottom of 100vh: stand in for one by making every vh 86px too tall, then reach each page's last button
+  var BAR=86, px=window.innerHeight+BAR, grow=function(rs){ [].forEach.call(rs,function(r){ if(r.cssRules&&r.cssRules.length)grow(r.cssRules); if(r.style)[].slice.call(r.style).forEach(function(p){ var v=r.style.getPropertyValue(p); if(/[0-9]vh/.test(v))r.style.setProperty(p,v.replace(/([0-9.]+)vh/g,function(m,n){ return (n*px/100)+"px"; }),r.style.getPropertyPriority(p)); }); }); };
+  [].forEach.call(document.styleSheets,function(s){ try{ grow(s.cssRules); }catch(e){} });
+  var reach=function(label,b){ if(!b){ out.push(label+" OVERFLOWS: no button"); return; } var c=b.closest(".card,.camp-popup-card"); c.scrollTop=99999; var r=b.getBoundingClientRect(), h=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+    out.push(label+(r.bottom<=window.innerHeight&&(h===b||b.contains(h))?" can be tapped":" OVERFLOWS behind the address bar: bottom "+Math.round(r.bottom)+" of "+window.innerHeight)); };
+  var tt=document.getElementById("titleModal"); if(tt)tt.classList.add("hidden");
+  reach("Take office",document.getElementById("welcomeGo"));
+  hide(); var pl=window._scenPick; titleScreen("scenOne",{scen:"bigOne"}); reach("a scenario's Take office",document.querySelector("[data-tsplay]")); hide(); window._scenPick=pl; localStorage.removeItem("sc_scenario"); bootWorld(activeStartId());
+  showPlatformModal(); reach("the platform's Take office",document.querySelector(".platform-commit-bottom [data-commit]"));
+  showHowToPlay(); reach("How to play's close",document.querySelector("#helpClose"));
   hide();
   ["board","policies","caucus","execorders","appointments","voters","budget","camphq","compass","countymap"].forEach(function(v){ currentView=v; detailKey=null; render(); scan("view "+v); });
   // the Campaign HQ popup at the end of a quarter, its folder tabs on one row
