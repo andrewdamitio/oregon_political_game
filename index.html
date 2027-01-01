@@ -764,7 +764,7 @@
 .ctr-bad{color:var(--clay)}
 .ctr-why{font-size:13px;display:flex;flex-direction:column;gap:3px}
 .ctr-k{color:var(--muted-1);margin-top:2px}
-.ctr-term{padding-left:8px} .ctr-term.ok{color:var(--muted-1)} .ctr-term.bad{color:var(--clay)}
+.ctr-term{padding-left:8px} .ctr-term.ok{color:var(--muted-1)} .ctr-term.bad{color:var(--clay)} .ctr-term.wait{color:var(--warn-ink)}
 .ctr-term i{font-size:11.5px;color:var(--muted-2)}
 .ctr-term .cf-chbtn{margin-left:6px}
 /* a law the agreement still needs passed: the term that holds the partnership together */
@@ -2682,7 +2682,7 @@
   .coal-bar i.good{background:var(--moss)} .coal-bar i.warn{background:var(--gold)} .coal-bar i.bad{background:var(--clay)}
   .coal-line{position:absolute;top:-2px;bottom:-2px;width:1.5px;background:var(--ink);opacity:.45}
   .coal-terms{display:flex;flex-direction:column;gap:2px;font-size:13px;margin-top:3px}
-  .coal-terms .ok{color:var(--muted-1)} .coal-terms .bad{color:var(--clay)}
+  .coal-terms .ok{color:var(--muted-1)} .coal-terms .bad{color:var(--clay)} .coal-terms .wait{color:var(--warn-ink)}
   .coal-warn{font-size:13px;color:var(--clay);margin-top:3px}
   .ausr-head{display:flex;align-items:center;gap:16px;padding:12px 14px;border-radius:6px;
     background:var(--paper-2);margin:10px 0 4px}
@@ -11605,8 +11605,7 @@ const DILEMMAS={
          if(GAME.coalition&&GAME.coalition.mood){ const b=coalitionMood(pid); GAME.coalition.mood[pid]=Math.max(b,74); partyNote(pid,"Ultimatum: you gave them the win",coalitionMood(pid)-b,"event"); }
          // re-baseline what they are measuring you against: you have just
          // met them, so the clock starts again from here
-         if(GAME.coalition&&GAME.coalition.snap&&GAME.coalition.snap[pid])
-           for(const d of coalTerms(pid)){ try{ GAME.coalition.snap[pid][d.id]=d.snap(); }catch(e){} }
+         if(GAME.coalition&&GAME.coalition.snap&&GAME.coalition.snap[pid])coalBaseline(pid);
          for(const q of coalitionPartners())if(q!==pid&&GAME.coalition.mood)
            { GAME.coalition.mood[q]=clamp(coalitionMood(q)-7,0,100); partyNote(q,"Resented the win you gave "+prParty(pid).short,-7,"event"); }
          createGrudge("v_moderate",-3,0.9,"Gave in to a coalition ultimatum");
@@ -16667,21 +16666,35 @@ function policyLevel(p){
 let _minCostCache={turn:-1, map:{}};
 /* all or nothing on the floor: a law with no dial, and any amendment unless the legislature is passing one that has a dial */
 function billWhole(pol){ return pol.binary===true||(!!pol.reform&&(isReferral(pol)||pol.mechanic==="law")); }
+/* the strengths a bill can go to the floor at, strongest first */
+function floorLevels(pol){
+  return billWhole(pol) ? [1]
+    : (pol.mechanic==="tier"&&pol.tiers&&pol.tiers.length>1)
+      ? (()=>{ const t=pol.tiers.length-1, lo=Math.max(1,pol.tierMin||0), a=[];
+               for(let i=t;i>=lo;i--)a.push(i/t); return a.slice(0,4); })()
+      : [1,0.8,0.6,0.45];
+}
+/* The version the floor opens on: the strongest you can pass and afford, or
+   failing that the strongest that can pass at all. Full strength if none can. */
+function floorOpenLevel(id){
+  const pol=CATALOG[id]; if(!pol)return 1;
+  let can=null;
+  for(const nv of floorLevels(pol)){ const w=whipCount(id,"enact",nv,0,true); if(!w||!w.possible)continue;
+    if(window.SANDBOX||GAME.capital>=w.cost)return nv; if(can===null)can=nv; }
+  return can===null?1:can;
+}
+/* Can only a weaker version pass? Said on the card, before the floor opens. */
+function floorOnlyWeaker(id){ return minFloorCost(id,"enact")!==null&&!!(_minCostCache.weak||{})[id]; }
 function minFloorCost(id, dir){
   if(_minCostCache.turn!==GAME.turn)_minCostCache={turn:GAME.turn, map:{}};
   const ck=dir+"|"+id;
   if(ck in _minCostCache.map)return _minCostCache.map[ck];
   const pol=(dir==="repeal")?POLICIES[id]:CATALOG[id];
   if(!pol)return null;
-  const levels=billWhole(pol) ? [1]
-    : (pol.mechanic==="tier"&&pol.tiers&&pol.tiers.length>1)
-      ? (()=>{ const t=pol.tiers.length-1, lo=Math.max(1,pol.tierMin||0), a=[];
-               for(let i=t;i>=lo;i--)a.push(i/t); return a.slice(0,4); })()
-      : [1,0.8,0.6,0.45];
   let best=null;
-  for(const nv of levels){
+  for(const nv of floorLevels(pol)){
     const w=whipCount(id,dir,nv,0,true);
-    if(!w||!w.possible)continue;
+    if(!w||!w.possible){ if(nv===1&&dir==="enact")(_minCostCache.weak=_minCostCache.weak||{})[id]=1; continue; }
     if(best===null||w.cost<best)best=w.cost;
   }
   _minCostCache.map[ck]=best;
@@ -22711,13 +22724,8 @@ function drawCoalExit(){
   const st=legisStanding();
   const broken=coalTerms(X.pid);
   let terms="";
-  for(const d of broken){
-    let ok=true;
-    try{ const sn=(GAME.coalition&&GAME.coalition.snap&&GAME.coalition.snap[X.pid])||{};
-         ok=!!d.met(sn[d.id]); }catch(e){ ok=true; }
-    terms+='<div class="coal-terms"><span class="'+(ok?"ok":"bad")+'">'
-      +(ok?"\u2713":"\u2717")+' '+d.label+'</span></div>';
-  }
+  for(const r of coalitionCheck(X.pid))
+    terms+='<div class="coal-terms"><span class="'+(r.grace?"wait":r.ok?"ok":"bad")+'">'+coalTermMark(r)+' '+r.d.label+(r.grace?" (not true yet, and not due)":"")+'</span></div>';
   card.innerHTML='<div class="sectionhdr">'+ico('ban')+' The Government Has Fallen</div>'
     +'<div class="sectionsub"><b>'+p.name+'</b> has left the government and taken <b>'+lost+'</b> seats with them. '
     +'They signed '+broken.length+' commitment'+(broken.length===1?'':'s')+' when they came in, and this is where those stood the day they went:</div>'
@@ -22821,6 +22829,8 @@ function drawCoalition(next){
       +det("why_"+p.id,'Why '+sg(S.total),'<div class="coal-parts">'+parts.map(x=>x[0]+' '+sg(x[1])).join(' · ')+'</div>',"coal-why");
     // a term another party's promise rules out is not on offer
     const sug=coalSuggest(p.id,S)||[], menuV=coalMenu(p.id).filter(d=>ids.indexOf(d.id)>=0||!coalRuledOutBy(p.id,d.id));
+    // a partner already signed is held to the day it signed, not to today
+    const had={}; if(coalSignedNow(p.id))for(const r of coalitionCheck(p.id))had[r.d.id]=r;
     const item=d=>{
       const inn=ids.indexOf(d.id)>=0;
       let st, cls;
@@ -22830,8 +22840,9 @@ function drawCoalition(next){
       else if(d.kind==="gavel"){ st="handed over when you sign; taking it back breaks the agreement"; cls="held"; }
       else if(d.kind==="pledge"){ st="on your platform for the whole term, and it cannot come off"; cls="held"; }
       else if(d.kind==="deadline"){ st="due "+COAL_DEADLINE+" quarters after you sign; missing it counts double"; cls="due"; }
+      else if(had[d.id]){ const r=had[d.id]; st=r.grace?coalTermNote(r).replace(/^ \(|\)$/g,""):r.ok?"kept so far":"broken"; cls=r.grace?"due":r.ok?"held":"owed"; }
       else { const ok=coalTermToday(d); let nw=""; try{ nw=d.now?d.now():""; }catch(e){}
-             st=ok?"true today":"not true today"+(nw?" ("+nw+")":"")+". They can still sign, and their trust in you runs about "+coalTermWeight(p.id,ids,d)+" points lower until it is"; cls=ok?"held":"owed"; }
+             st=ok?"true today":"not true today"+(nw?" ("+nw+")":"")+". You have "+COAL_GRACE+" quarters to change that; after them their trust in you runs about "+coalTermWeight(p.id,ids,d)+" points lower until it is true"; cls=ok?"held":"due"; }
       return '<li class="pick '+cls+(inn?' in':'')+'" data-coalitem="'+p.id+'|'+d.id+'" title="'+String(d.why||"").replace(/"/g,"&quot;")+'">'
         +'<span class="coal-val">+'+d.value+'</span><b>'+(inn?'☑ ':'☐ ')+d.label+(d.red?'<i class="coal-red" title="They will not sign without this one">must have</i>':'')
         +(!inn&&sug.indexOf(d.id)>=0?'<i class="coal-sug">Suggested</i>':'')+'</b>'
@@ -22845,9 +22856,11 @@ function drawCoalition(next){
     else ask=(S.redOk?'Short by '+Math.ceil(-S.total)+'.':'Nothing happens without “'+S.red.label+'”.')
       +(coalSuggest(p.id,S)?' The terms marked Suggested would close it.':' Nothing left on their list closes it.');
     const look=coalOfferOutlook(p.id,ids,S.total);
-    const brk=!look.broken?"":'<div class="coal-look'+(look.walk?" bad":"")+'"><b>'+(look.broken===1?"One promise here is":look.broken+" promises here are")+' not true today.</b> '
-      +(look.walk?"Left as it is, they would leave in about "+look.walk+" quarter"+(look.walk===1?"":"s")+": their trust in you would start at "+look.start+" and fall past "+COAL_WALK+", where a party leaves."
-        :"They would not leave over it. Their trust in you would start at "+look.start+" and head for "+look.settle+". "+(look.settle<COAL_GOOD?"Below "+COAL_GOOD+" they stop voting with you, and below "+COAL_WALK+" they leave.":"They vote with you at "+COAL_GOOD+" or above and leave below "+COAL_WALK+"."))+'</div>';
+    const itN=look.broken===1?"it":"them";
+    const brk=!look.broken||coalSignedNow(p.id)?"":'<div class="coal-look'+(look.walk?" bad":"")+'"><b>'+(look.broken===1?"One promise here is":look.broken+" promises here are")+' not true today.</b> '
+      +'You have '+COAL_GRACE+' quarters to make '+itN+' true before '+(look.broken===1?"it counts":"they count")+' against you. '
+      +(look.walk?"If "+(look.broken===1?"it never is":"they never are")+", they would leave about "+look.walk+" quarter"+(look.walk===1?"":"s")+" after signing: their trust in you would fall past "+COAL_WALK+", where a party leaves."
+        :"If "+(look.broken===1?"it never is":"they never are")+", they would stay, and their trust in you would settle near "+look.settle+". "+(look.settle<COAL_GOOD?"Below "+COAL_GOOD+" they stop voting with you, and below "+COAL_WALK+" they leave.":"They vote with you at "+COAL_GOOD+" or above and leave below "+COAL_WALK+"."))+'</div>';
     const terms=S.agree
       ? '<ul>'+menuV.filter(d=>ids.indexOf(d.id)>=0).map(item).join("")+'</ul>'
         +(menuV.some(d=>ids.indexOf(d.id)<0)?det("more_"+p.id,'Other terms ('+menuV.filter(d=>ids.indexOf(d.id)<0).length+')','<ul>'+menuV.filter(d=>ids.indexOf(d.id)<0).map(item).join("")+'</ul>',"coal-more"):'')
@@ -22880,7 +22893,7 @@ function drawCoalition(next){
       ? ''
       : '<div class="fnote" style="margin-top:6px;color:var(--clay)">You can refuse to deal. A minority governor keeps the veto and the executive order and passes almost nothing else.</div>'))
     +'<div class="fnote" style="margin:12px 0 2px">Invite a party, then build its offer. A party signs once its support reaches 0 with its must-have included.</div>'
-    +det("how",'How a deal works','<div class="fnote">Each promise adds support. A term marked in red is not true today. You can still sign it, and it holds their trust in you down until you put it right. '
+    +det("how",'How a deal works','<div class="fnote">Each promise adds support. A promise can be one that is not true today. You can still sign it: you have '+COAL_GRACE+' quarters to make it true, and after them it holds their trust in you down until it is. '
     +'Every promise except a payment up front is a standing condition, checked each quarter for the rest of the term. Keep them and partners whip their benches and pay you capital. '
     +'Their trust in you moves up to 11 points a quarter toward what your record with them justifies: they vote with you at '+COAL_GOOD+' or above, and leave below '+COAL_WALK+'. One broken promise among several lowers it without ending the deal. Break most of them and they go, with no second negotiation before the next election. A pledged law has a deadline, and missing it counts double. '
     +'Promises cannot contradict each other: promise one party a tax rise and you cannot promise another no new taxes, and the same goes for tax cuts and new programs. The first promise holds.'
@@ -29132,12 +29145,12 @@ function coalitionBriefHTML(){
   let h="";
   for(const pid of C.partners){
     const p=prParty(pid), m=coalitionMood(pid), rows=coalitionCheck(pid);
-    const broken=rows.filter(r=>!r.ok);
+    const broken=rows.filter(r=>!r.ok), wait=rows.filter(r=>r.grace);
     const col=m>=COAL_GOOD?"var(--good)":m>=COAL_WALK+12?"var(--gold)":"var(--clay)";
     const state=m>=COAL_GOOD?"with you":m>=COAL_WALK+12?"not helping":"leaving";
     const o=coalitionOutlook(pid);
     h+=`<div class="rrow"><span class="rlabel">${ico('handshake')} ${p.short}</span>`
-      +`<span class="rval" style="color:${col}">${state} (trust ${Math.round(m)})${broken.length?` · ${broken.length} broken`:""}${o.walk?` · leaves in ~${o.walk}q`:""}</span></div>`;
+      +`<span class="rval" style="color:${col}">${state} (trust ${Math.round(m)})${broken.length?` · ${broken.length} broken`:""}${wait.length?` · ${wait.length} to make true by ${caucusQ(GAME.turn+Math.min(...wait.map(r=>r.grace)))}`:""}${o.walk?` · leaves in ~${o.walk}q`:""}</span></div>`;
   }
   return h;
 }
@@ -29159,8 +29172,8 @@ function coalitionStatusHTML(){
       +Math.round(m)+' · '+state+'</span></div>'
       +'<div class="coal-bar"><i class="'+(m>=COAL_GOOD?"good":m>=COAL_WALK+12?"warn":"bad")+'" style="width:'+Math.round(m)+'%"></i>'
       +'<span class="coal-line" style="left:'+COAL_GOOD+'%"></span></div>'
-      +'<div class="coal-terms">'+rows.map(r=>'<span class="'+(r.ok?"ok":"bad")+'">'
-      +(r.ok?"✓":"✗")+' '+r.d.label+(r.d.note?r.d.note(r.v):"")+'</span>').join("")+'</div>'
+      +'<div class="coal-terms">'+rows.map(r=>'<span class="'+(r.grace?"wait":r.ok?"ok":"bad")+'">'
+      +coalTermMark(r)+' '+r.d.label+coalTermNote(r)+'</span>').join("")+'</div>'
       +(kept<rows.length?'<div class="coal-warn">'+(rows.length-kept)+' commitment'+(rows.length-kept===1?"":"s")+' broken — they are counting.</div>':"")
       +'</div>';
   }
@@ -29312,7 +29325,7 @@ const PR_DEMANDS={
     {id:"cutTax", label:"The tax burden comes down, not sideways",
      why:"We did not join a government to hold the line. Hold it and we leave.",
      snap:()=>METRICS.taxBurden.value,
-     now:()=>"it has to fall from "+METRICS.taxBurden.value.toFixed(1)+" to "+(METRICS.taxBurden.value-1.5).toFixed(1),
+     now:v=>"it has to fall from "+METRICS.taxBurden.value.toFixed(1)+" to "+((v==null?METRICS.taxBurden.value:v)-1.5).toFixed(1),
      met:v=>METRICS.taxBurden.value<=v-1.5},
     {id:"overhead", label:"Administrative overhead under 68",
      why:"Every point of it is a person paid to stand between Oregonians and their own money.",
@@ -29339,6 +29352,7 @@ function totalPolicySpend(){
 // party's opening asks alone leave it a little short, and you bargain
 const COAL_JOIN_COST=26;
 const COAL_DEADLINE=6;     // quarters to deliver a pledged law
+const COAL_GRACE=3;        // quarters to make true a promise that was not true when they signed
 const COAL_BONUS_CAP=0;    // the priorities fund is budget money, not capital (COAL_FUND)
 /* THEIR PRIORITIES, IN THE BUDGET. The concession a partner can be bought
    with outright: a line for the programmes its voters sent it to win, paid
@@ -29604,6 +29618,17 @@ function coalTerms(pid){
   if(C&&C.terms&&C.terms[pid])return (COAL_MENU[pid]||[]).filter(d=>C.terms[pid].indexOf(d.id)>=0&&d.kind!=="upfront");
   return PR_DEMANDS[pid]||[];
 }
+/* The day they sign: what each promise is measured against, and for one that
+   is not true yet, the quarter it starts to count. Until then it is neither
+   broken nor held against you. */
+function coalBaseline(pid){
+  const C=GAME.coalition; if(!C)return;
+  const sn=(C.snap=C.snap||{})[pid]={}, gr=(C.grace=C.grace||{})[pid]={};
+  for(const d of coalTerms(pid)){
+    try{ sn[d.id]=d.snap(); }catch(e){ sn[d.id]=0; }
+    if(d.kind==="standing"&&!coalTermToday(d))gr[d.id]=GAME.turn+COAL_GRACE;
+  }
+}
 /* A party brought in mid-term: its terms, its seats, and the baseline. */
 function coalSignLate(pid){
   const C=GAME.coalition, ids=coalAutoOffer(pid);
@@ -29611,8 +29636,7 @@ function coalSignLate(pid){
   C.terms[pid]=ids; C.posts[pid]=coalPostsFor(pid,ids);
   apptInstallPartners([pid]);
   coalitionFlankReaction([pid]);
-  C.snap[pid]={};
-  for(const d of coalTerms(pid)){ try{ C.snap[pid][d.id]=d.snap(); }catch(e){ C.snap[pid][d.id]=0; } }
+  coalBaseline(pid);
 }
 const COAL_GOOD=55, COAL_WALK=22;
 // far enough gone that they will say so out loud, while there is still
@@ -29718,17 +29742,17 @@ function formCoalition(partners,offers,walked){
   const RS=GAME._coalReshuffle; GAME._coalReshuffle=null;
   if(RS){
     // the existing government, with whoever was added
-    const C=GAME.coalition||{partners:[],mood:{},snap:{},terms:{},posts:{}};
+    const C=GAME.coalition=GAME.coalition||{partners:[],mood:{},snap:{},terms:{},posts:{}};
     const fresh=partners.filter(p=>RS.partners.indexOf(p)<0), dropped=RS.partners.filter(p=>partners.indexOf(p)<0);
     let bonus=0;
     C.partners=partners.slice(); C.walked=(walked||C.walked||[]).slice();
-    for(const pid of dropped){ delete C.mood[pid]; delete C.terms[pid]; delete C.posts[pid]; delete C.snap[pid]; if(typeof apptPartnerWalked==="function")apptPartnerWalked(pid); }
+    for(const pid of dropped){ delete C.mood[pid]; delete C.terms[pid]; delete C.posts[pid]; delete C.snap[pid]; if(C.grace)delete C.grace[pid]; if(typeof apptPartnerWalked==="function")apptPartnerWalked(pid); }
     for(const pid of fresh){
       const ids=((offers&&offers[pid])||coalDefaultOffer(pid)).slice();
       C.terms[pid]=ids; C.posts[pid]=coalPostsFor(pid,ids);
       if(ids.indexOf("bonus")>=0)bonus+=COAL_BONUS_CAP;
       C.mood[pid]=coalitionStartMood(pid, coalSupport(pid,ids,partners).total);
-      C.snap[pid]={}; for(const d of coalTerms(pid)){ try{ C.snap[pid][d.id]=d.snap(); }catch(e){ C.snap[pid][d.id]=0; } }
+      coalBaseline(pid);
     }
     GAME.coalition=C; GAME._coalWalked=null; GAME.pendingCoalition=null;
     if(bonus)GAME.capital=clamp(GAME.capital-bonus,0,CAPITAL_MAX);
@@ -29752,10 +29776,7 @@ function formCoalition(partners,offers,walked){
     GAME.lockedPromises={term:GAME.term, ids}; }
   GAME._coalWalked=null;
   // record what every promise is measured against
-  for(const pid of partners){
-    snap[pid]={};
-    for(const d of coalTerms(pid)){ try{ snap[pid][d.id]=d.snap(); }catch(e){ snap[pid][d.id]=0; } }
-  }
+  for(const pid of partners)coalBaseline(pid);
   if(bonus)GAME.capital=clamp(GAME.capital-bonus,0,CAPITAL_MAX);
   apptInstallPartners(partners);   // the departments the agreement promised
   GAME.pendingCoalition=null;
@@ -29767,10 +29788,21 @@ function formCoalition(partners,offers,walked){
   else
     GAME.log.push(ico('warning')+" No coalition — you govern as a minority");
 }
-/* Which promises are being kept, right now. */
+/* Which promises are being kept, right now. `grace` is the quarters left to
+   make one true that was not true at the signing; it is ok until they run out. */
 function coalitionCheck(pid){
   const C=GAME.coalition; if(!C||!C.snap[pid])return [];
-  return coalTerms(pid).map(d=>({d, v:C.snap[pid][d.id], ok:!!d.met(C.snap[pid][d.id])}));
+  const gr=(C.grace&&C.grace[pid])||{};
+  return coalTerms(pid).map(d=>{ const v=C.snap[pid][d.id], met=!!d.met(v), left=met?0:Math.max(0,(gr[d.id]||0)-GAME.turn);
+    return {d, v, ok:met||left>0, grace:left}; });
+}
+/* the mark and the note a term carries wherever a signed agreement is listed */
+function coalTermMark(r){ return r.grace?"…":r.ok?"✓":"✗"; }
+function coalTermNote(r){
+  if(r.d.note)return r.d.note(r.v);
+  if(!r.grace)return "";
+  let nw=""; try{ nw=r.d.now?r.d.now(r.v):""; }catch(e){}
+  return " (not true yet"+(nw?": "+nw:"")+"; it counts from "+caucusQ(GAME.turn+r.grace)+")";
 }
 /* Where a partner's trust is heading. A partnership where everything is
    being honoured drifts up toward 92; one where nothing is drifts down
@@ -29785,30 +29817,34 @@ function coalitionTarget(pid,rows){
 }
 /* The same for an offer not yet signed: each term as it would stand on the
    first day (an appointment, a gavel, a pledge or a law with a deadline is
-   kept until you break it), where their trust would start and settle, and the
-   quarters until they stop voting with you or leave if nothing changes. */
+   kept until you break it; one that is not true has COAL_GRACE quarters), where
+   their trust would start and settle, and the quarters until they stop voting
+   with you or leave if nothing changes. */
 function coalTermToday(d){ if(d.kind!=="standing")return true; try{ return !!d.met(d.snap()); }catch(e){ return true; } }
 function coalOfferOutlook(pid,ids,support){
   const rows=coalMenu(pid).filter(d=>ids.indexOf(d.id)>=0&&d.kind!=="upfront").map(d=>({d, ok:coalTermToday(d)}));
-  const start=coalitionStartMood(pid,support), settle=coalitionTarget(pid,rows); let m=start, walk=null, quiet=null;
-  for(let q=1;q<=12;q++){ m=clamp(m+clamp(settle-m,-11,11),0,100); if(quiet==null&&m<COAL_GOOD)quiet=q; if(m<COAL_WALK){ walk=q; break; } }
+  const start=coalitionStartMood(pid,support), settle=coalitionTarget(pid,rows), early=coalitionTarget(pid,rows.map(r=>({d:r.d, ok:true}))); let m=start, walk=null, quiet=null;
+  for(let q=1;q<=12;q++){ m=clamp(m+clamp((q<=COAL_GRACE?early:settle)-m,-11,11),0,100); if(quiet==null&&m<COAL_GOOD)quiet=q; if(m<COAL_WALK){ walk=q; break; } }
   return {rows, broken:rows.filter(r=>!r.ok).length, start:Math.round(start), settle:Math.round(settle), walk, quiet};
 }
 /* how far one broken term holds their trust down, in this offer */
 function coalTermWeight(pid,ids,d){ const w=coalMenu(pid).filter(x=>x.kind!=="upfront"&&(x.id===d.id||ids.indexOf(x.id)>=0)).reduce((a,x)=>a+(x.weight||1),0); return Math.round(84*(d.weight||1)/Math.max(1,w)); }
 /* If nothing changes: the trust a quarter at a time, with every pledged law
-   still unpassed breaking on its deadline. Returns the quarters until they
+   still unpassed breaking on its deadline, and every promise not true yet
+   counting once its quarters run out. Returns the quarters until they
    walk (null if they would not within three years) and where trust settles. */
 function coalitionOutlook(pid){
   const C=GAME.coalition, rows=coalitionCheck(pid);
   let m=coalitionMood(pid), walk=null;
   // the pledged laws still to pass, soonest first: each breaks on its deadline
   const due=rows.filter(r=>r.d.kind==="deadline"&&r.ok&&!POLICIES[r.d.id.slice(5)]&&!pendingMeasure(r.d.id.slice(5)))
-    .map(r=>({id:r.d.id.slice(5), q:(r.v||0)+COAL_DEADLINE-GAME.turn})).sort((a,b)=>a.q-b.q);
-  const after=rows.map(r=>due.some(x=>"pass_"+x.id===r.d.id)?{d:r.d, v:r.v, ok:false}:r);
+    .map(r=>({id:r.d.id.slice(5), term:r.d.id, q:(r.v||0)+COAL_DEADLINE-GAME.turn}))
+    .concat(rows.filter(r=>r.grace).map(r=>({id:null, term:r.d.id, label:r.d.label, q:r.grace}))).sort((a,b)=>a.q-b.q);
+  const after=rows.map(r=>due.some(x=>x.term===r.d.id)?{d:r.d, v:r.v, ok:false}:r);
   for(let q=1;q<=12;q++){
-    const t=GAME.turn+q;
-    const at=rows.map(r=>{ if(r.d.kind!=="deadline"||!r.ok)return r;
+    const t=GAME.turn+q-1;   // the quarter that ends with this check
+    const at=rows.map(r=>{ if(r.grace)return q<=r.grace?r:{d:r.d, v:r.v, ok:false};
+      if(r.d.kind!=="deadline"||!r.ok)return r;
       const id=r.d.id.slice(5), done=!!POLICIES[id]||!!pendingMeasure(id);
       return done||t<(r.v||0)+COAL_DEADLINE?r:{d:r.d, v:r.v, ok:false}; });
     const tg=coalitionTarget(pid,at);
@@ -29830,7 +29866,8 @@ function coalitionTrustHTML(){
     const cls=m>=COAL_GOOD?"good":m>=COAL_WALK+12?"warn":"bad";
     const state=m>=COAL_GOOD?"Voting with you":m>=COAL_WALK?"In government, not voting with you":"Leaving";
     const nm=id=>(CATALOG[id]||POLICIES[id]||{name:id}).name, d0=o.due[0];
-    const turn=d0&&o.settleAfter<t-1?` If ${nm(d0.id)} is not passed within ${d0.q} quarter${d0.q===1?"":"s"}${o.due.length>1?(o.due.length>2?" (or the other pledged laws by their deadlines)":" (or the other pledged law by its deadline)"):""}, their trust turns and falls toward ${o.settleAfter}.`:"";
+    const oth=o.due.length>1?(o.due.every(x=>x.id)?"pledged law":"promise"):"";
+    const turn=d0&&o.settleAfter<t-1?` If ${d0.id?nm(d0.id)+" is not passed":"“"+d0.label+"” is not true"} within ${d0.q} quarter${d0.q===1?"":"s"}${oth?(o.due.length>2?` (or the other ${oth}s by their deadlines)`:` (or the other ${oth} by its deadline)`):""}, ${o.settleAfter>=m?`their trust heads for ${o.settleAfter} instead of ${t}`:`their trust turns and falls toward ${o.settleAfter}`}.`:"";
     const risk=o.walk?`<b class="ctr-bad">${turn?"Then they leave":"At this rate they leave"} in about ${o.walk} quarter${o.walk===1?"":"s"}.</b>`
       :Math.min(t,o.settleAfter)<COAL_GOOD?"If nothing changes they stay, but below 55 their members stop voting with you.":"Not at risk of leaving.";
     const trust=Math.round(partyTrust(pid)), ms=prSeated().filter(x=>x.party===pid), ang=ms.filter(x=>x.L<prAngryAt(x)).length;
@@ -29844,9 +29881,9 @@ function coalitionTrustHTML(){
       <div class="ctr-scale"><span style="left:${COAL_WALK}%">${COAL_WALK} leave</span><span style="left:${COAL_GOOD}%">${COAL_GOOD} vote with you</span></div>
       <div class="ctr-out">${(turn+" "+risk).trim()}</div>
       <div class="ctr-why">
-        <div class="ctr-k">The agreement: ${rows.filter(r=>r.ok).length} of ${rows.length} kept</div>
+        <div class="ctr-k">The agreement: ${rows.filter(r=>r.ok&&!r.grace).length} of ${rows.length} kept${rows.some(r=>r.grace)?`, ${rows.filter(r=>r.grace).length} not true yet`:""}</div>
         ${rows.map(r=>{ const law=r.d.kind==="deadline"&&!r.ok||(r.d.kind==="deadline"&&r.d.note&&/due/.test(r.d.note(r.v)))?r.d.id.slice(5):null;
-          return `<div class="ctr-term ${r.ok?"ok":"bad"}${law&&(CATALOG[law]||POLICIES[law])?" due":""}">${r.ok?"✓":"✗"} ${r.d.label}${r.d.note?r.d.note(r.v):""}${(r.d.weight||1)>1?' <i>counts double</i>':""}${law&&(CATALOG[law]||POLICIES[law])?` <button class="cf-chbtn" data-coalgo="${law}">Go to the law</button>`:""}</div>`; }).join("")}
+          return `<div class="ctr-term ${r.grace?"wait":r.ok?"ok":"bad"}${law&&(CATALOG[law]||POLICIES[law])?" due":""}">${coalTermMark(r)} ${r.d.label}${coalTermNote(r)}${(r.d.weight||1)>1?' <i>counts double</i>':""}${law&&(CATALOG[law]||POLICIES[law])?` <button class="cf-chbtn" data-coalgo="${law}">Go to the law</button>`:""}</div>`; }).join("")}
         <div class="ctr-k">Their voters' view of you: <b>${trust}</b> ${trust>=55?"(helps)":trust>=45?"(about even)":"(drags trust down)"}</div>
         ${ang?`<div class="ctr-k">${ang} of their ${ms.length} members at odds with their own leadership${ang/Math.max(1,ms.length)>=0.25?", costing trust each quarter":""}</div>`:""}
         <div class="ctr-k">Worth ${cap>=0?"+":"−"}◈${Math.abs(cap).toFixed(1)} a quarter in capital</div>
@@ -29854,7 +29891,7 @@ function coalitionTrustHTML(){
       </div></div>`;
   }
   for(const pid of (C.walked||[]))h+=`<div class="coal-row gone"><b>${prParty(pid).name}</b> walked out of the government.</div>`;
-  return h+`<div class="lpr-note">Each quarter trust moves up to 11 points toward what the agreement you signed and their voters' view of you justify, and an ultimatum or a bench in revolt moves it at once. A pledged law counts double, and breaks the quarter its deadline passes. Below ${COAL_WARN} a partner may issue an ultimatum; below ${COAL_WALK} it leaves.</div></div>`;
+  return h+`<div class="lpr-note">Each quarter trust moves up to 11 points toward what the agreement you signed and their voters' view of you justify, and an ultimatum or a bench in revolt moves it at once. A promise that was not true when they signed does not count against you for the first ${COAL_GRACE} quarters. A pledged law counts double, and breaks the quarter its deadline passes. Below ${COAL_WARN} a partner may issue an ultimatum; below ${COAL_WALK} it leaves.</div></div>`;
 }
 /* WHAT MOVED EACH PARTY. A short record per party, newest last: laws you
    changed, scored by how far they moved that party's voters on you;
@@ -29905,7 +29942,7 @@ function tickCoalition(){
   for(const pid of C.partners.slice()){
     { const ok=C.okPrev=C.okPrev||{}, was=ok[pid]=ok[pid]||{};
       for(const r of coalitionCheck(pid)){ if(was[r.d.id]!=null&&was[r.d.id]!==r.ok)
-          partyNote(pid,(r.ok?"Back in line: ":r.d.kind==="deadline"?"Missed the deadline: ":"Broke the agreement: ")+r.d.label,(r.ok?1:-1)*(r.d.weight||1)*84/Math.max(1,coalitionCheck(pid).reduce((a,x)=>a+(x.d.weight||1),0)),"term");
+          partyNote(pid,(r.ok?"Back in line: ":r.d.kind==="deadline"?"Missed the deadline: ":C.grace&&C.grace[pid]&&C.grace[pid][r.d.id]===GAME.turn?"Not made true in time: ":"Broke the agreement: ")+r.d.label,(r.ok?1:-1)*(r.d.weight||1)*84/Math.max(1,coalitionCheck(pid).reduce((a,x)=>a+(x.d.weight||1),0)),"term");
         was[r.d.id]=r.ok; } }
     const target=coalitionTarget(pid);
     const cur=C.mood[pid]==null?68:C.mood[pid];
@@ -31859,8 +31896,8 @@ function caucusOppFlashpoint(){
   // hardest on the members whose districts care about it
   ks.forEach(k=>{ const m=C.m[k], w=(m.v[i]&&m.v[i].int>=1)?1:0.5, a=12*w;
     m.g=clamp((m.g||0)+a,-30,30); m.gg=m.gg||{}; m.gg[i]=clamp((m.gg[i]||0)+a,-30,30); m.lf=i;
-    caucusNote(m,"_lead",oppPartyName()+" leadership whipped them on "+ISSUES[i].name.toLowerCase(),a); m.L=clamp(m.L-5*w,0,100); });
-  GAME.log.push(ico('people')+" The "+oppPartyName()+" leadership whipped its members on "+ISSUES[i].name.toLowerCase()+". "+ks.length+" who break with the party on it balked.");
+    caucusNote(m,"_lead",oppPartyName()+" leadership ordered them to the party line on "+ISSUES[i].name.toLowerCase(),a); m.L=clamp(m.L-5*w,0,100); });
+  GAME.log.push(ico('people')+" The "+oppPartyName()+" leadership ordered its members to vote the party line on "+ISSUES[i].name.toLowerCase()+". "+ks.length+" of them disagree with the party on it, and are less loyal to their leaders for it.");
   caucusNews("flash",{i, n:ks.length});
 }
 function caucusFormFactions(){
@@ -32055,7 +32092,7 @@ function showCaucusNews(news,next){
   const oppAny=oppF.length||oppB.length||(N.flash||[]).length||(N.oppDropped||[]).length||(N.wavering||[]).length;
   if(oppAny)h+=`<div class="cn-party">The ${oppPartyPlural()}</div>`;
   h+=sec("New factions among them", oppF, fk=>{ const F=C.facs[fk]; return `<div class="cn-fac"><b>${caucusFactionName(fk)}</b> · ${F?F.keys.length:0} members. At odds with their own leadership, they want ${caucusFactionWant(fk).toLowerCase()}, and carry less of their party's discipline against you while it lasts.</div>`; });
-  h+=sec("Their own fights", N.flash, x=>`<div class="cn-fac">Their leadership whipped them on ${ISSUES[x.i].name.toLowerCase()}, and ${x.n} who break with the party on it balked.</div>`);
+  h+=sec("Their own fights", N.flash, x=>`<div class="cn-fac">Their leadership ordered them to vote the party line on ${ISSUES[x.i].name.toLowerCase()}. ${x.n} of them disagree with the party on it, and are less loyal to their leaders for it.</div>`);
   h+=sec("Wavering on their party", N.wavering, k=>row(k,"open to your bills"));
   h+=sec("Losing faith in their party", N.oppDropped, k=>row(k,caucusWhyOpp(C.m[k])));
   h+=sec("Their factions that broke up", oppB, fk=>`<div class="cn-fac">The ${caucusFactionName(fk)}: its members have made up with their leadership.</div>`);
@@ -32923,7 +32960,7 @@ function prPartyFull(pid){ return "the "+prParty(pid).name+" Party"; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.31";
+const GAME_VERSION="16.32";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -33069,6 +33106,7 @@ const VERSION_HISTORY=[
   ["16.29","January 1, 2027","After the Big One: the quarterly report follows the four marks of bringing Oregon back, and says when one is reached, slipping or lost. The rebuild chart no longer ends in a flat stretch that looked like a stalled quarter, and a second term is no longer told its next ballot is your re-election."],
   ["16.30","January 1, 2027","After the Big One: a crisis that starts once the quake has hit now has a name, a cause and a story from the disaster, and is listed on the rebuild's board. Major aftershocks are gone, and the three choices about building codes move Infrastructure Strain further instead. The quarterly report no longer warns of crises that cannot start yet. Severe Recession is closed while it is being worked on, though a saved game in it still opens, and both it and After the Big One are stamped as works in progress."],
   ["16.31","January 1, 2027","Coalition talks say what a promise that is not true today would do: where that party's trust in you would start and settle, and whether they would leave over it. \"See their members\" on a party's profile now works during the talks."],
+  ["16.32","January 1, 2027","A promise to a coalition partner that is not true on the day they sign does not count against you for the first three quarters, and a bill opens on the floor at the strongest version that can pass. An opposition party's quarrels with its own members no longer stop the quarter with a popup."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -33481,7 +33519,11 @@ function prBillShock(pid,delta,nm){
 function prTick(){
   prEnsure(); const P=GAME.pr; if(!P)return;
   prListDay();
-  const news=[], before={}; for(const m of prSeated())before[m.id]=m.L;
+  // WHAT IS WORTH A POPUP, as in the two-party game: your party and your
+  // partners. An opposition party's own squabbles go in the log, and show
+  // here only alongside something that is.
+  const news=[], quiet=[], before={}; for(const m of prSeated())before[m.id]=m.L;
+  const inGov=pid=>pid===prMyParty()||coalitionPartners().includes(pid);
   for(const m of prSeated()){ m.g=(m.g||0)*0.8; if(Math.abs(m.g)<0.3)m.g=0;
     for(const i in (m.gg||{})){ m.gg[i]*=0.8; if(Math.abs(m.gg[i])<0.3)delete m.gg[i]; }
     if(m.hist)m.hist=m.hist.filter(x=>Math.abs(x.a*Math.pow(0.8,GAME.turn-x.t))>=0.3);
@@ -33493,10 +33535,11 @@ function prTick(){
     const pid=pids[Math.floor(r()*pids.length)];
     if(pid){ const by={}; prSeated().filter(m=>m.party===pid).forEach(m=>prBreaks(m).forEach(i=>(by[i]=by[i]||[]).push(m)));
       const iss=Object.keys(by).filter(i=>by[i].length>=2);
-      if(iss.length){ const i=iss[Math.floor(r()*iss.length)];
-        by[i].forEach(m=>{ m.g=clamp((m.g||0)-8,-20,20); m.gg=m.gg||{}; m.gg[i]=clamp((m.gg[i]||0)-8,-20,20); caucusNote(m,"_lead",prPartyWord(pid)+" leadership whipped them on "+ISSUES[i].name.toLowerCase(),-8); m.L=clamp(m.L-3,0,100); });
-        const t="The "+prPartyWord(pid)+" leadership whipped its members on "+ISSUES[i].name.toLowerCase()+"; "+by[i].length+" balked.";
-        GAME.log.push(ico('people')+" "+t); news.push(t); } } }
+      if(iss.length){ const i=iss[Math.floor(r()*iss.length)], ally=inGov(pid), a=ally?-8:8;   // outside the government a grievance that helps you is positive
+        by[i].forEach(m=>{ m.g=clamp((m.g||0)+a,-20,20); m.gg=m.gg||{}; m.gg[i]=clamp((m.gg[i]||0)+a,-20,20); caucusNote(m,"_lead",prPartyWord(pid)+" leadership ordered them to the party line on "+ISSUES[i].name.toLowerCase(),a); m.L=clamp(m.L-3,0,100); });
+        const t="The "+prPartyWord(pid)+" leadership ordered its senators to vote the party line on "+ISSUES[i].name.toLowerCase()+". "+by[i].length+" of them disagree with the party on it, and are less loyal to their leaders for it."
+          +(ally?" They are your partners: if a quarter of their members turn on their leadership, the party's trust in you falls.":"");
+        GAME.log.push(ico('people')+" "+t); (ally?news:quiet).push(t); } } }
   // wings form from anger, per party
   const groups={};
   for(const m of prSeated()){ if(m.party==="ind")continue;
@@ -33504,10 +33547,10 @@ function prTick(){
     if(m.L<prAngryAt(m)){ const st=prSat(m), fk=prGrievanceKey(m,st); if(fk)(groups[m.f||fk]=groups[m.f||fk]||[]).push(m); } }
   const was=P.facs||{}; P.facs={};
   for(const fk in groups){ const ms=groups[fk]; if(ms.length>=4||(was[fk]&&ms.length>=3)){ P.facs[fk]={since:was[fk]?was[fk].since:GAME.turn, ids:ms.map(m=>m.id)}; ms.forEach(m=>m.f=fk);
-      if(!was[fk]){ const t=ms.length+" "+prPartyWord(ms[0].party)+" members have formed the "+prFacName(fk)+": they want "+prFacWantLower(fk)+"."; GAME.log.push(ico('warning')+" "+t); news.push(t); } }
+      if(!was[fk]){ const t=ms.length+" "+prPartyWord(ms[0].party)+" members have formed the "+prFacName(fk)+": they want "+prFacWantLower(fk)+"."; GAME.log.push(ico('warning')+" "+t); (inGov(ms[0].party)||ms.length>=5?news:quiet).push(t); } }
     else ms.forEach(m=>{ if(m.f===fk)m.f=null; }); }
   for(const m of prSeated())if(m.f&&!P.facs[m.f])m.f=null;
-  for(const fk in was)if(!P.facs[fk]){ const t="The "+prFacName(fk)+" has broken up."; GAME.log.push(ico('people')+" "+t); news.push(t); }
+  for(const fk in was)if(!P.facs[fk]){ const t="The "+prFacName(fk)+" has broken up."; GAME.log.push(ico('people')+" "+t); (inGov(fk.split(":")[0])?news:quiet).push(t); }
   // a partner whose members are in revolt against their leadership strains the coalition
   if(GAME.coalition&&GAME.coalition.mood)for(const pid of coalitionPartners()){
     const ms=prSeated().filter(m=>m.party===pid); if(!ms.length)continue;
@@ -33527,6 +33570,7 @@ function prTick(){
     else if(m.L<prAngryAt(m)&&b>=prAngryAt(m))news.push(prTitle(m)+" (list #"+(P.lists[m.party].indexOf(m.id)+1)+") is now angry with you: loyalty "+fmtL(b)+" → "+fmtL(m.L)+", under the "+fmtL(prAngryAt(m))+" where a member counts as angry, so no longer reliable on a tax increase."+why()); }
   lpCheck().forEach(t=>news.push(t));
   P.qFrom=before;
+  if(news.length)news.push(...quiet);
   if(news.length&&GAME.turn>1)GAME.pendingCaucusNews={turn:GAME.turn, pr:true, lines:news, title:news.length===1?"The Senate":"The Senate: "+news.length+" developments"};
 }
 /* WHAT AN ANGRY MEMBER IS ANGRIEST ABOUT. Usually an issue gone the wrong
@@ -35598,7 +35642,8 @@ function whipPreviewHTML(id, dir){
   if(!pol||!goesToFloor(pol,dir))return "";
   const w=whipCount(id,dir); if(!w)return "";
   const cls=!w.possible?"dead":w.free?"have":(GAME.capital>=w.cost?"buy":"broke");
-  const txt=!w.possible?(prOn()?"Cannot pass the Senate at any price":"Cannot pass either chamber at any price")
+  const txt=!w.possible&&dir==="enact"&&floorOnlyWeaker(id)?"Cannot pass at full strength. A weaker version can"
+    :!w.possible?(prOn()?"Cannot pass the Senate at any price":"Cannot pass either chamber at any price")
     :(w.free?"You have the votes":"Short "+(w.house.short+w.senate.short)+" — whipping them costs ◈"+w.cost)
       +" · <b>"+Math.round(w.odds*100)+"%</b> to pass as it stands";
   return `<div class="whip-prev ${cls}">${ico('columns')} ${prOn()?`Senate <b>${w.house.yes}</b>/${w.house.need}`:`House <b>${w.house.yes}</b>/${w.house.need} · Senate <b>${w.senate.yes}</b>/${w.senate.need}`}${w.needsSuper?' <span class="wpv-s">three-fifths, it raises revenue</span>':''} — ${txt}</div>`;
@@ -35721,8 +35766,7 @@ function teachOnce(key){
 const FISCAL_POINTER=" — the Fiscal Machinery board on the State Budget tab is where this is tracked";
 function floorBlockLabel(w){
   // priced past the ceiling: not a matter of saving up, it cannot be done
-  if(w.overCap)
-    return "Beyond any whip — ◈"+w.cost+" when you can never hold more than ◈"+CAPITAL_MAX;
+  if(w.overCap)return "The votes are not there";
   if(!w.possible){
     const seg=(C,name)=>{ if(!C||C.short<=0)return null;
       const u=C.unbuyable||0;
@@ -35928,7 +35972,7 @@ function showFloor(id, dir){
   const pol=(dir==="repeal")?POLICIES[id]:CATALOG[id];
   if(!pol)return;
   if(floorShutFor("p_"+id,dir)){ showFloorShut(pol.name); return; }
-  GAME.pendingFloor={id, dir, narrowed:1, cushion:0};
+  GAME.pendingFloor={id, dir, narrowed:dir==="enact"?floorOpenLevel(id):1, cushion:0};
   drawFloor();
 }
 /* WHAT IS ON THE FLOOR. Both floor screens open with what the law does: its
@@ -36237,13 +36281,9 @@ function drawFloor(){
   };
   // on a tier policy the options ARE the tiers — four fixed fractions mapped
   // onto three named steps just prints the same name twice
-  const levels=binary ? [1]
-    : (pol.mechanic==="tier"&&pol.tiers&&pol.tiers.length>1)
-      ? (()=>{ const n=pol.tiers.length-1, lo=Math.max(1,pol.tierMin||0), a=[];
-               for(let i=n;i>=lo;i--)a.push(i/n); return a.slice(0,4); })()
-      : [1,0.8,0.6,0.45];
-  const opts=levels.map(nv=>{
-    const q=whipCount(F.id,F.dir,nv,F.cushion);
+  let other=false;   // could it pass at another strength?
+  const opts=floorLevels(pol).map(nv=>{
+    const q=whipCount(F.id,F.dir,nv,F.cushion); if(q.possible&&Math.abs(nv-F.narrowed)>=0.001)other=true;
     const on=Math.abs(nv-F.narrowed)<0.001;
     const lab=dialed?dialLab(nv):(nv>=1?"Full bill":Math.round(nv*100)+"% strength");
     return `<button class="conc ${on?'on':''}${(GAME.capital>=q.cost&&q.possible)?'':' broke'}" data-conc="${nv}">
@@ -36268,7 +36308,7 @@ function drawFloor(){
       :`<div class="conc-h">${ico('handshake')} ${dialed
       ? "Starting Level: a lower level is easier to pass"
       : "Bill Strength: a narrower bill costs less and can draw votes from both parties"}</div>
-    <div class="conc-row">${opts}</div>`}
+    <div class="conc-row">${opts}</div>${F.dir!=="repeal"&&F.narrowed<1&&!whipCount(F.id,F.dir,1,0,true).possible?`<div class="fnote">The votes are not there for ${dialed?"“"+dialLab(1)+"”":"the full bill"}. A weaker version can pass.</div>`:""}`}
     ${courtFloorHTML(F.id,(()=>{ const c=CATALOG[F.id]||POLICIES[F.id]; if(!c||F.dir==="repeal")return -1; return (c.mechanic==="tier"&&c.tiers)?Math.max(c.tierMin||0,Math.round((F.narrowed==null?1:F.narrowed)*(c.tiers.length-1))):0; })())}
     ${cmteFloorHTML(F.id,cmS)}
     <div class="odds-box ${w.odds>=0.8?'good':w.odds>=0.5?'mid':'bad'}">
@@ -36290,12 +36330,13 @@ function drawFloor(){
         courtPreview(c,F.id,true); });
       return expectedFxHTML("policy",now,null); }catch(e){ return ""; } })()}
     <div class="whip-cost">
-      <span>${(w.house.buy.length+w.senate.buy.length)?"Whipping "+(w.house.buy.length+w.senate.buy.length)+" vote"+((w.house.buy.length+w.senate.buy.length)===1?"":"s")+" plus floor time":"Floor time only — you already have the votes"}</span>
-      <span class="wc-num ${afford?'':'broke'}">◈ ${w.cost} <span class="wc-have">of ◈ ${GAME.capital}</span></span></div>
-    ${(w.house.buy.length+w.senate.buy.length)?`<div class="whip-owed">Members you whip will owe you nothing afterward — they have already paid. The next bill that hurts their seat, they are gone.</div>`:``}
+      <span>${w.overCap?`Winning the votes you are short would take ◈ ${w.cost}, and you can never hold more than ◈ ${CAPITAL_MAX}`:(w.house.buy.length+w.senate.buy.length)?"Whipping "+(w.house.buy.length+w.senate.buy.length)+" vote"+((w.house.buy.length+w.senate.buy.length)===1?"":"s")+" plus floor time":"Floor time only — you already have the votes"}</span>
+      ${w.overCap?"":`<span class="wc-num ${afford?'':'broke'}">◈ ${w.cost} <span class="wc-have">of ◈ ${GAME.capital}</span></span>`}</div>
+    ${w.possible&&(w.house.buy.length+w.senate.buy.length)?`<div class="whip-owed">Members you whip will owe you nothing afterward — they have already paid. The next bill that hurts their seat, they are gone.</div>`:``}
     <div class="floor-act"><div class="floor-btns">
       <button class="enactbtn" id="floorGo" ${((w.possible||window.SANDBOX)&&afford&&!cmBlock)?'':'disabled'}>${
         cmBlock?cmteBlockLabel(cmS)
+        :!w.possible&&other?"The votes are not there at this strength"
         :(!w.possible||!afford)?floorBlockLabel(w)
         :"Call the vote"+(variants?" — "+variants[curVar].label.toLowerCase():binary?"":" — "+(dialed?dialLab(F.narrowed):(F.narrowed>=1?"full bill":Math.round(F.narrowed*100)+"% strength")))
           +((w.house.buy.length+w.senate.buy.length)?", whipping "+(w.house.buy.length+w.senate.buy.length):"")}</button>
@@ -41475,6 +41516,7 @@ function renderDetail(){
         // an amendment is bought outright; a bill is whipped, and what it costs
         // is whatever the floor asks on the day
         const cFloor=goesToFloor(c,"enact");
+        _minCostCache={turn:GAME.turn, map:{}};   // as the chamber stands now, not as it did earlier this quarter
         const cMin=cFloor?minFloorCost(id,"enact"):null;
         const afford=window.SANDBOX ? true : (cFloor ? (cMin!==null&&GAME.capital>=cMin) : GAME.capital>=ec);
         h+=`<div class="sectionhdr">${ico(c.icon)} ${c.name}</div><div class="sectionsub">${descHTML(c.desc)}</div>${rbHoldNote(c)}`;
@@ -41482,6 +41524,7 @@ function renderDetail(){
           <span class="pill">Not yet enacted — a proposal on the table</span>${publicSupportPill(publicSupport(id,"enact"))}
           ${cFloor
             ? `<span class="pill cap">${cMin===null?'No version of this can pass the floor'
+                :floorOnlyWeaker(id)?'Only a weaker version can pass'+(cMin<=2?'':', from ◈ '+cMin)
                 :cMin<=2?'Passes on floor time alone':'From ◈ '+cMin+' to whip'}</span>`
             : `<span class="pill cap">◈ ${ec} to refer</span>`}</div>`;
         h+=`<button class="ebtoggle" data-eb="${id}">▸ Projected effects if enacted</button>
@@ -42302,6 +42345,7 @@ function renderPolicies(){
       <div class="cat-meta"><span class="pill ${isRevPol?'rev':'spend'}">${costLabel}</span>${publicSupportPill(publicSupport(id,"enact"))}
         ${floorPol
           ? `<span class="pill cap">${floorMin===null?'No version of this can pass the floor'
+              :floorOnlyWeaker(id)?'Only a weaker version can pass'+(floorMin<=2?'':', from ◈ '+floorMin)
               :floorMin<=2?'Passes on floor time alone':'From ◈ '+floorMin+' to whip'}</span>`
           : `<span class="pill cap">◈ ${ecost} to refer${oppTax>0?` <span style="opacity:.7">(+${oppTax} opposition)</span>`:''}</span>`}</div>
       <button class="ebtoggle" data-eb="${id}">▸ Projected effects if enacted</button>
@@ -42310,7 +42354,7 @@ function renderPolicies(){
         beaten?'Defeated — back in '+back+'q'
         :pendingMeasure(id)?'On the ballot'
         :floorLockWord("p_"+id,"enact")?floorLockWord("p_"+id,"enact")
-        :floorPol?(afford?'To the floor':(floorMin===null?'The votes are not there':'Need ◈ '+floorMin+' at its narrowest'))
+        :floorPol?(afford?(floorOnlyWeaker(id)?'Take a weaker version to the floor':'To the floor'):(floorMin===null?'The votes are not there':'Need ◈ '+floorMin+' at its narrowest'))
         :(afford?'Refer to the voters':'Need ◈ '+ecost+' capital')}</button>
     </div>`;
   };
