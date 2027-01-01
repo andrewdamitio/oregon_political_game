@@ -18584,6 +18584,50 @@ function rbBust(){
     desc:lead+(rbLawOn("retrofitProgram")>0?" The Older Buildings Retrofit Program keeps some of the crews at work, but not most of them.":"")+" "+gone.toLocaleString("en-US")+" building-trades workers are following the work to other states.\n\n"
       +"The lift the rebuild gave jobs and growth fades over the next year, and the layoffs push unemployment up by "+u.toFixed(1)+" points and growth down by "+g.toFixed(1)+" points on top of that, easing as the economy finds other work."});
 }
+/* WHAT VOTERS LAY TO THE QUAKE. The quake costs every group's approval far
+   more through the statistics than any governor could win back, so unless
+   voters tell the two apart, nothing done about the rebuild can show. They
+   excuse a share of what the statistics have lost since the quake: RB_EXCUSE
+   of it while the rebuild is where they expected, more ahead of that and much
+   less behind it. From RB_EXCUSE_Q quarters after the quake the excuse wears
+   out, and RB_EXCUSE_FADE quarters later the state of things is the
+   governor's alone. Only statistics the quake hit, or that follow from those,
+   are compared; taxes, spending and laws are always the governor's. */
+const RB_EXCUSE=0.6, RB_EXCUSE_HI=0.8, RB_EXCUSE_LO=0.15, RB_EXCUSE_UP=0.01, RB_EXCUSE_DOWN=0.02, RB_EXCUSE_Q=12, RB_EXCUSE_FADE=12,
+  RB_EXCUSE_LABEL="What voters blame on the quake, not you",
+  RB_EXCUSE_M=["gdp","unemployment","homelessness","health","behavioralHealth","environment","disposableIncome","povertyRate","propertyCrime","violentCrime","drugUse","education","eduOutcomes","electricRate","gasPrice"],
+  RB_EXCUSE_I=["businessClimate","downtown","inMigration"];
+function rbStat0(){ const o={m:{},i:{}}; for(const k of RB_EXCUSE_M)o.m[k]=METRICS[k].value; for(const k of RB_EXCUSE_I)o.i[k]=INDICATORS[k].value; return o; }
+/* a game saved before this was kept reads it from its own history */
+function rbStat0Of(R){
+  if(!R)return null; if(R.stat0)return R.stat0;
+  const o={m:{},i:{}}, qt=GAME.quakeTurn??0, past=(h,to,k)=>{ let v=null; for(const e of h||[])if(e.turn<=qt)v=e.value; if(v!=null)to[k]=v; };
+  for(const k of RB_EXCUSE_M)past(GAME.history["m_"+k],o.m,k); for(const k of RB_EXCUSE_I)past(GAME.history["i_"+k],o.i,k);
+  return R.stat0=o;
+}
+function rbExcuseAt(q,gap){
+  const x=q<2?RB_EXCUSE:gap>0?Math.max(RB_EXCUSE_LO,RB_EXCUSE-RB_EXCUSE_DOWN*gap):Math.min(RB_EXCUSE_HI,RB_EXCUSE-RB_EXCUSE_UP*gap);
+  return x*clamp(1-(q-RB_EXCUSE_Q)/RB_EXCUSE_FADE,0,1);
+}
+function rbExcuse(){ return rbOn()?rbExcuseAt(rbQ(),rbGap()):0; }
+/* the points a group gives back: the excused share of what it takes off you
+   for these statistics now, over what it would if they stood where they did */
+function rbExcusePts(sid){
+  const s0=rbStat0Of(GAME.rebuild), S=SIMULANTS[sid], x=s0?rbExcuse():0; if(!(x>0)||!S||S.static)return 0;
+  const now=metricMood(S,sid), m={}, i={}; let was=now;
+  for(const k in s0.m){ m[k]=METRICS[k].value; METRICS[k].value=s0.m[k]; } for(const k in s0.i){ i[k]=INDICATORS[k].value; INDICATORS[k].value=s0.i[k]; }
+  try{ was=metricMood(S,sid); } finally { for(const k in m)METRICS[k].value=m[k]; for(const k in i)INDICATORS[k].value=i[k]; }
+  return x*Math.max(0,was-now);
+}
+function rbExcuseAvg(){ let n=0,d=0; for(const k in SIMULANTS){ const S=SIMULANTS[k]; if(S.static)continue; const w=S.size*turnoutOf(S,k); n+=rbExcusePts(k)*w; d+=w; } return d?n/d:0; }
+function rbExcuseHTML(){
+  if(!GAME.rebuild)return "";
+  const x=rbExcuse(), q=rbQ(), qt=GAME.quakeTurn||0, pc=v=>Math.round(v*100)+"%", end=turnLabel(qt+RB_EXCUSE_Q+RB_EXCUSE_FADE);
+  if(!(x>0))return `<div class="rb-goal">Voters no longer blame the quake for the state of Oregon. Its statistics are yours to answer for.</div>`;
+  const g=rbGap(), pts=rbExcuseAvg();
+  const where=q<2?"It is too soon for them to judge the rebuild":Math.abs(g)<1?"The rebuild is where they expected":`The rebuild is ${Math.round(Math.abs(g))} points ${g>0?"behind":"ahead of"} what they expected`;
+  return `<div class="rb-goal"><b>Who voters blame.</b> ${where}, so they blame the quake for ${pc(x)} of what Oregon's statistics have lost since it struck, and you for the rest.${pts>=0.5?` That is worth about ${Math.round(pts)} point${Math.round(pts)===1?"":"s"} of approval to you.`:""} ${q>RB_EXCUSE_Q?`The excuse is wearing out, and is gone by ${end}.`:`The further ahead it is, the more they excuse, up to ${pc(RB_EXCUSE_HI)}; fall behind and it drops to as little as ${pc(RB_EXCUSE_LO)}. It starts to wear out after ${turnLabel(qt+RB_EXCUSE_Q)}, and is gone by ${end}.`}</div>`;
+}
 /* voters' patience with the pace of the rebuild */
 function rbPatienceTick(){
   if(rbQ()<2||rbAvg()>=RB_GOAL)return;
@@ -18686,6 +18730,7 @@ function rbStart(){
     left:0, leftQ:0, backQ:0, leaveX:1, shocks:0, fuelLen:RB_FUEL_LEN, powerBoost:0};
   const R=GAME.rebuild;
   R.hist=[{t:GAME.turn, h:R.homes, b:R.bridges, p:R.hospitals}];
+  R.stat0=GAME._preQuake||rbStat0(); GAME._preQuake=null;
   if(!rbScen())R.goalT=GAME.turn+RB_GOAL_Q;
 }
 /* THE REBUILD SO FAR, as a chart: each track quarter by quarter since the
@@ -19062,6 +19107,7 @@ function rbTollHTML(sel,split){
     ["Political"],
     ["Rebuilt against what voters expect", p=>pct(p.avg)+" / "+pct(p.exp), "As the term ends"],
     ["Every group's mood from the pace", p=>rbSigned(p.mood,1), "Points with every voter group, from how the rebuild compares with what they expected"],
+    ["Share of the quake's damage voters blame on the quake", p=>pct(p.excuse*100), "The rest they blame on you, as the term ends"],
     ["Your mandate from the rebuild", p=>rbSigned(p.mandate,0), "The anniversaries, and the goal if it is met"],
     [R.goalT!=null?"The rebuild's goal":"The term's goal", p=>R.met!=null?"Met":p.met==null?"Missed":"Met in "+turnLabel(p.met)],
     ["The emergency ends", p=>p.emergEnd==="over"?"Already over":when(p.emergEnd)],
@@ -19143,6 +19189,13 @@ function rbReadHTML(R){
     `<div class="rb-how">The laws and agencies behind each deliver only part of their effect until it reopens. Open one to see ${done?"what is holding it back":"how to reopen it faster"}.</div>`+rbSvcTilesHTML(R));
   return h+rbFold("voters","The electorate","Who is left to vote, and where",rbElectorateDeskHTML());
 }
+/* the quake's laws still on the budget once the rebuild is finished */
+function rbLawsLeftText(){
+  const L=Object.keys(POLICIES).filter(id=>POLICIES[id].scen==="bigOne"&&POLICIES[id].enacted!==false&&policyNetCost(POLICIES[id])>0.005);
+  if(!L.length)return "";
+  const t=L.reduce((a,id)=>a+policyNetCost(POLICIES[id])*govOpsEffMult(),0), N=L.map(id=>`<span class="sf-l" data-detail="p_${id}">${POLICIES[id].name}</span>`);
+  return ` ${L.length===1?"One law":L.length+" laws"} you passed after the quake still cost${L.length===1?"s":""} $${t.toFixed(2)}B a year until repealed: ${N.length>1?N.slice(0,-1).join(", ")+" and "+N[N.length-1]:N[0]}.`;
+}
 function rbPageHTML(){
   const R=GAME.rebuild;
   if(!R)return "";
@@ -19150,13 +19203,13 @@ function rbPageHTML(){
   const box=h=>`<div class="wdesk rbdesk rbpage" id="rbBoard">${h}</div>`;
   if(rbDone()){
     let h=`<div class="wdesk-h">${ico('wrench')} The rebuild is finished</div>`;
-    h+=`<div class="wdesk-t">Every home, bridge and hospital that came down has been rebuilt${R.met!=null?", and the goal was met in "+turnLabel(R.met):""}. The Cascadia Rebuild line is off the budget.</div>`;
-    return box(h+rbReadHTML(R));
+    h+=`<div class="wdesk-t">Every home, bridge and hospital that came down has been rebuilt${R.met!=null?", and the goal was met in "+turnLabel(R.met):""}. The state no longer pays for the rebuild itself.${rbLawsLeftText()}</div>`;
+    return box(h+rbExcuseHTML()+rbReadHTML(R));
   }
   let h=`<div class="wdesk-h">${ico('wrench')} The rebuild</div>`;
   h+=`<div class="wdesk-t">The homes, bridges and roads, and hospitals and clinics the quake brought down come back a share each quarter, at the pace you set below. How far they have come sets how hard the quake still bites: on the budget, on health and the economy, and on how soon families come home.</div>`;
   h+=`<div class="rb-top"><div class="rb-big${d<RB_DISPLACED_GOAL?" ok":""}"><b>${d.toLocaleString("en-US")}</b><span>Oregonians still displaced</span></div><div class="rb-rows">${rbTrackRowsHTML(R)}</div></div>`;
-  h+=rbGoalHTML(R)+rbLinkDeskHTML(R);
+  h+=rbGoalHTML(R)+rbExcuseHTML()+rbLinkDeskHTML(R);
   h+=`<div class="rb-ph">This quarter</div><ul class="rb-notes">${rbNotes().map(t=>`<li>${t}</li>`).join("")}</ul>`;
   h+=rbPaceHTML()+rbPrioHTML()+rbHousingHTML(R)+rbReadHTML(R);
   h+=`<div class="rb-foot"><span class="sf-l" data-detail="s_cascadiaQuake">The Cascadia Earthquake's own page →</span></div>`;
@@ -19285,8 +19338,8 @@ function rbQuakePull(k){
   const S=SITUATIONS.cascadiaQuake, m=METRICS[k]; if(!GAME.activeSituations.cascadiaQuake||!S||!m||S.metricEffect[k]==null)return 0;
   return effExpr(S.metricEffect[k],sitSeverity("cascadiaQuake"),"s:cascadiaQuake:"+k)/m.inertia*sitMitigation("cascadiaQuake",k);
 }
-/* a statistic as the game opened, before the quake */
-function rbBefore(k){ const h=GAME.history["m_"+k]||[], qt=GAME.quakeTurn??0; return (h.length&&h[0].turn<=qt)?h[0].value:METRICS[k].baseline; }
+/* a statistic as the quake struck (in an older save, as the game opened) */
+function rbBefore(k){ const s0=GAME.rebuild&&GAME.rebuild.stat0; if(s0&&s0.m&&s0.m[k]!=null)return s0.m[k]; const h=GAME.history["m_"+k]||[], qt=GAME.quakeTurn??0; return (h.length&&h[0].turn<=qt)?h[0].value:METRICS[k].baseline; }
 /* THE PACE'S TOLL. What the rebuild would look like at the term's end at one
    pace (a dollar figure a year), played forward from now on a copy, with the
    laws, priorities and choices as they are: no aftershocks, cards or
@@ -19346,7 +19399,7 @@ function rbProject(spend,split){
       for(const k of svcK){ const v=rbServiceOpen(k,P), A=o.svcAt[k]; if(A[50]==null&&v>=50)A[50]=t; if(A[90]==null&&v>=90)A[90]=t; }
       if(rbSchools(P)<RB_SVC_OPEN)o.schShut++;
     }
-    o.homes=P.homes; o.bridges=P.bridges; o.hospitals=P.hospitals; o.avg=rbAvg(P); o.exp=rbExpectAt(endT-qt);
+    o.homes=P.homes; o.bridges=P.bridges; o.hospitals=P.hospitals; o.avg=rbAvg(P); o.exp=rbExpectAt(endT-qt); o.excuse=rbExcuseAt(endT-qt,o.exp-o.avg);
     o.disp=rbDisplaced(P); o.left=P.left||0; o.perm=P.perm||0; o.biz=rbBusiness(P); o.sch=rbSchools(P);
     o.svcOpen=svcK.filter(k=>rbServiceOpen(k,P)>=RB_SVC_OPEN).length; o.svcN=svcK.length; o.cap=rbCap(P); o.shelter=rbHousing(P,endT-qt).S;
     if(typeof o.emergEnd==="number")o.mile.emerg=o.emergEnd; if(o.done!=null&&R.done==null)o.mile.done=o.done;
@@ -19437,6 +19490,7 @@ function startSituation(sid){
     const mit=sitMitigation(sid);
     if(s.onTrigger.capital)GAME.capital=clamp(GAME.capital+s.onTrigger.capital*mit,0,100);
     if(s.onTrigger.fedHit){GAME.fedIndex=clamp(GAME.fedIndex-0.12,0.6,1.1);GAME.log.push(ico('globe')+" Federal funds cut ~12% — auto-conformity bites the General Fund");}
+    if(sid==="cascadiaQuake")GAME._preQuake=rbStat0();
     for(const m in (s.onTrigger.metrics||{}))if(METRICS[m])METRICS[m].value=clamp(METRICS[m].value+s.onTrigger.metrics[m]*mit,METRICS[m].min,METRICS[m].max);
     // a decaying scar: a lingering drag on a metric that fades as the state recovers
     for(const g of (s.onTrigger.grudges||[]))createGrudge(g.target,g.value*mit,g.decay,g.label);
@@ -20250,6 +20304,7 @@ function blocMoodContributors(sid){
     const cut=all>0?all*(serviceStrainMult()-1):0;
     if(Math.abs(cut)>0.08)mc.push({lbl:ico('warning')+" Administrative strain: less credit for your programs",v:cut,lnk:"i_adminOverhead"}); }
   for(const row of conditionMoodRows(sid))if(Math.abs(row.v)>0.05)mc.push(row);
+  { const ex=rbExcusePts(sid); if(ex>0.05)mc.push({lbl:ico('wrench')+" "+RB_EXCUSE_LABEL,v:ex,lnk:"s_cascadiaQuake"}); }
   { const gp=groundPerception(sid); if(Math.abs(gp)>0.05)mc.push({lbl:ico('handshake')+" Your campaign's persuasion",v:gp,lnk:null}); }
   { const hm=honeymoonLift(); if(hm>0)mc.push({lbl:"A new governor's honeymoon, gone after a year",v:hm,lnk:null}); }
   mc.sort((a,b)=>Math.abs(b.v)-Math.abs(a.v));
@@ -20518,7 +20573,7 @@ function approvalTarget(sid, raw){
     // below 50, so simply holding steady erodes you and re-election must be
     // earned through visible results. Complacency adds late-term landslide
     // resistance on top of this.
-    let a=30+(sim.calib||0)+policyMood+metricMood(sim,sid)+sitMood
+    let a=30+(sim.calib||0)+policyMood+metricMood(sim,sid)+rbExcusePts(sid)+sitMood
       +groupGrudge(sid)-(sim.cynicism||0)-(sim.complacency||0)+groundPerception(sid);
     if(raw)return a;   // pre-squash — calibration needs this to anchor a bloc exactly
     // Honeymoon: a new administration gets the benefit of the doubt. A small
@@ -31409,7 +31464,7 @@ function prPartyFull(pid){ return "the "+prParty(pid).name+" Party"; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.11";
+const GAME_VERSION="16.12";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -31535,6 +31590,7 @@ const VERSION_HISTORY=[
   ["16.9","January 1, 2027","On phones the Take office button could sit out of reach behind the browser's address bar, so a new game could not be started. Every popup and full-screen page now fits the part of the screen you can see, and Take office stays at the bottom as you scroll."],
   ["16.10","January 1, 2027","After the Cascadia quake the board puts what you set first, and folds the charts, tables and regions into lines you can open. A quake late in your last term is judged on whether you left the rebuild on pace, not on a goal that was never due."],
   ["16.11","January 1, 2027","The first 72 hours. When the Cascadia quake strikes you choose where the search teams go, which road opens first and where people sleep, and each choice changes where the rebuild starts. The emergency managers' request before the quake is gone."],
+  ["16.12","January 1, 2027","After a Cascadia quake, voters blame part of the damage on the quake instead of you: more when the rebuild is ahead of what they expected, much less when it is behind. The excuse wears out in the years after. Recovery figures in a regular game now compare with the quarter the quake struck."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;

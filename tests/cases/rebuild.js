@@ -53,6 +53,14 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   var R=GAME.rebuild;
   // extraordinary politics: capital, a lift to the mandate, and an opposition ready to work with you
   ok(GAME.activeSituations.quakeRally&&eventLength(SITUATIONS.quakeRally)===RALLY_LEN&&rallyStrength()===1&&GAME.capital>50&&GAME.mandateShock>0,"the quake does not bring extraordinary politics: capital "+GAME.capital+" mandate "+GAME.mandateShock);
+  // voters lay part of the quake's damage to the quake: more when the rebuild is ahead, less behind, none in the end
+  ok(R.stat0&&R.stat0.m.gdp>METRICS.gdp.value&&rbBefore("gdp")===R.stat0.m.gdp,"the statistics before the quake are not kept");
+  var xp=rbExcusePts("moderate"), xs=JSON.stringify([METRICS.gdp.value,INDICATORS.downtown.value]);
+  ok(xp>0&&near(xp,RB_EXCUSE*(function(){ var n=metricMood(SIMULANTS.moderate,"moderate"), k={}, i={}; for(var a in R.stat0.m){ k[a]=METRICS[a].value; METRICS[a].value=R.stat0.m[a]; } for(var b in R.stat0.i){ i[b]=INDICATORS[b].value; INDICATORS[b].value=R.stat0.i[b]; } var w=metricMood(SIMULANTS.moderate,"moderate"); for(a in k)METRICS[a].value=k[a]; for(b in i)INDICATORS[b].value=i[b]; return w-n; })(),0.02),"the excuse is not its share of the loss: "+xp);
+  ok(xs===JSON.stringify([METRICS.gdp.value,INDICATORS.downtown.value]),"working out the excuse moves the statistics");
+  ok(rbExcuseAt(6,-20)===RB_EXCUSE_HI&&near(rbExcuseAt(6,0),RB_EXCUSE)&&rbExcuseAt(6,10)<rbExcuseAt(6,0)&&rbExcuseAt(6,60)===RB_EXCUSE_LO&&rbExcuseAt(RB_EXCUSE_Q+RB_EXCUSE_FADE,-20)===0,"the excuse does not follow the rebuild's pace, or never wears out");
+  ok(blocMoodContributors("moderate").some(function(c){ return c.lbl.indexOf(RB_EXCUSE_LABEL)>=0; })&&/Who voters blame/.test(rbPageHTML()),"the excuse is not among a group's reasons or on the board");
+  { var keep=R.stat0; delete R.stat0; pushHistory(); ok(rbStat0Of(R)&&R.stat0.m.gdp!=null,"an older save does not find the statistics before the quake"); R.stat0=keep; }
   // the honeymoon ends with the quake, and the voters' rally lift drains fast
   GAME.turn=1; ok(honeymoonLift()===0,"the honeymoon outlasts the quake"); GAME.turn=0;
   var lift=GAME.grudges.filter(function(g){ return g.target==="v_moderate"&&g.label===RALLY_LABEL; });
@@ -607,6 +615,9 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // finished: the line comes off the budget
   R.homes=R.bridges=R.hospitals=100; ok(rbSpend()===0&&!(spendingByArea().rebuild>0),"a finished rebuild still costs money");
   currentView="board"; detailKey=null; render(); ok(/rebuild is finished/.test(($(".rbdesk")||{}).textContent||""),"the card does not say the rebuild is finished");
+  ok(rbLawsLeftText()===""||/you passed after the quake/.test(rbLawsLeftText()),"the finished board misstates the laws still costing money");
+  { var thHad=!!POLICIES.tempHousing; if(!thHad)_applyEnact("tempHousing"); POLICIES.tempHousing.eff=1; render();
+    ok(/you passed after the quake still cost/.test(($(".rbdesk")||{}).textContent||"")&&!!$('.rbdesk [data-detail="p_tempHousing"]'),"the finished board does not name a quake law still on the budget"); if(!thHad)delete POLICIES.tempHousing; }
   R.homes=30; R.bridges=40; R.hospitals=40; R.met=null;
   // the Rebuilding Authority speeds every track once it is running; the bonds borrow 60% of the state's share
   var st0=rbStep("homes"); _applyEnact("cascadiaAuthority"); POLICIES.cascadiaAuthority.eff=1;
