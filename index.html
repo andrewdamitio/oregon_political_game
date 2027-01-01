@@ -1292,6 +1292,8 @@
   .rb-step:first-child{border-top:0} .rb-step:hover{background:rgba(176,92,62,.10)}
   .rb-step>.ico{width:18px;height:18px;color:var(--slate-blue)} .rb-step>.ico:last-child{width:14px;height:14px;color:var(--muted-2)}
   .rb-step span{flex:1;min-width:0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px} .rb-step b{font-weight:600;font-size:14.5px} .rb-step i{font-style:normal;font-size:13px;color:var(--muted-2)}
+  .rb-step[aria-expanded="true"]{background:rgba(176,92,62,.10)} .rb-step[aria-expanded="true"]>.ico:last-child{transform:rotate(90deg)}
+  .rb-actp{padding:10px 12px 12px;border-top:1px solid var(--line);background:var(--paper-2)} .rb-actp>*+*{margin-top:8px} .rb-actp .rb-pace{margin-bottom:0} .rb-actp .rb-go{display:block}
   .rb-act{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;margin-top:8px;border:1px solid var(--line);border-radius:7px;background:var(--paper)}
   .rb-act>div{display:flex;flex-direction:column;gap:2px;min-width:0} .rb-act b{font-size:14.5px} .rb-act em{font-style:normal;font-size:12.5px;color:var(--muted-2);flex:none} .rb-act.on em{color:var(--good);font-weight:600}
   .rb-act .sf-l{text-decoration:underline;text-underline-offset:2px;cursor:pointer}
@@ -10551,7 +10553,7 @@ const DILEMMAS={
     options:[
       {label:"Build temporary housing sites",
        text:"The state opens 25,000 places in modular units on state land in the valley and on the coast, and you can run more or fewer from the rebuild on the Governing Board. FEMA pays most of their cost while the disaster declaration lasts. Homelessness falls over the next year, winters in the shelters are half as hard, and renters and poor voters approve. Homes rebuild 10% slower for the rest of the rebuild, and suburban voters near the sites object.",
-       apply:()=>{ const R=GAME.rebuild; if(R){ R.mods.homes*=0.9; R.sites=true; R.unitLv=Math.max(R.unitLv||0,1); }
+       apply:()=>{ const R=GAME.rebuild; if(R){ R.mods.homes*=0.9; R.sites=true; if(R.unitAt){ for(const r in R.unitAt)R.unitAt[r]=Math.max(R.unitAt[r],1); } else R.unitLv=Math.max(R.unitLv||0,1); }
          createGrudge("m_homelessness",-3,0.9,"Temporary housing sites after the quake");
          createGrudge("v_renters",3,0.9,"Temporary housing for the displaced");
          createGrudge("v_poor",3,0.9,"Temporary housing for the displaced");
@@ -15636,8 +15638,8 @@ const SITUATIONS={
     metricEffect:{health:1}, moodMag:0, minTurns:2,
     groupMood:{retirees:4, parents:2}},
   rbPortOpen:{name:"The Port Reopens", kind:"good", category:"event", noChoice:true, scheduled:true, fixedLen:3,
-    card:"Ships are unloading in Portland and freight is moving on I-5 again.",
-    desc:"The Port of Portland's terminals are working again and the I-5 freight bridges have reopened. Ships are unloading, trucks are moving and the warehouses along the Columbia are hiring back the people they laid off.\n\nFor three quarters the economy grows faster and business confidence climbs, and business and blue-collar voters give you some of the credit.",
+    card:"Ships are unloading in Portland again.",
+    desc:"The Port of Portland's terminals are working again. Ships are unloading, trucks are moving and the warehouses along the Columbia are hiring back the people they laid off.\n\nFor three quarters the economy grows faster and business confidence climbs, and business and blue-collar voters give you some of the credit.",
     metricEffect:{gdp:0.5, unemployment:-0.3}, indicatorEffect:{businessClimate:6}, moodMag:0, minTurns:3,
     groupMood:{businessClass:3, blueCollar:2}},
   rbRebound:{name:"Investment Comes Back", kind:"good", category:"event", noChoice:true, scheduled:true, fixedLen:12,
@@ -17939,12 +17941,14 @@ const RB_REG_DISP={metro:0.36,valley:0.34,coast:0.30};
    the state (RB_METRO_TAX, rbMetroTaxX), and how many of the coast's people
    settle elsewhere for good follows how far the coast is behind
    (rbCoastLagX): about a fifth as many when it is well ahead, twice as many
-   when it is well behind, and fewer as the coast's own homes come back. */
+   when it is well behind, and fewer as the coast's own homes and hospitals
+   come back: its people are the oldest in the state. */
 const RB_REG_USE={metro:{metro:0.65,valley:0.27,coast:0.08}, valley:{metro:0.25,valley:0.6,coast:0.15}};
 const RB_METRO_TAX=0.0015, RB_LAG_PERM0=0.9, RB_LAG_PERM=0.05, RB_LAG_PERM_MIN=0.2, RB_LAG_PERM_MAX=2, RB_COAST_HOME=0.75;
 function rbAt(k,use,R){ const w=RB_REG_USE[use]; let s=0; for(const r in w)s+=w[r]*rbRegVal(r,k,R); return s; }
 function rbMetroTaxX(){ const R=GAME.rebuild; if(!rbOn()||!R)return 1; return 1+RB_METRO_TAX*Math.max(0,rbRegAvg("metro",R)-rbAvg(R)); }
-function rbCoastLagX(R){ return clamp(RB_LAG_PERM0+RB_LAG_PERM*(rbAvg(R)-rbRegAvg("coast",R)),RB_LAG_PERM_MIN,RB_LAG_PERM_MAX)*(1.25-RB_COAST_HOME*rbRegVal("coast","homes",R)/100); }
+const RB_COAST_WAIT={homes:0.3,bridges:0.25,hospitals:0.45};   // what the coast's people wait on before they give up
+function rbCoastLagX(R){ R=R||GAME.rebuild; let lag=0; for(const k in RB_COAST_WAIT)lag+=RB_COAST_WAIT[k]*(R[k]-rbRegVal("coast",k,R)); return clamp(RB_LAG_PERM0+RB_LAG_PERM*lag,RB_LAG_PERM_MIN,RB_LAG_PERM_MAX)*(1.3-RB_COAST_HOME*(0.35*rbRegVal("coast","homes",R)+0.65*rbRegVal("coast","hospitals",R))/100); }
 const RB_COAST_LINK=60, RB_LAG_AT=8, RB_LAG_MOOD=0.3, RB_LAG_DECAY=0.85;
 function rbRegVal(r,k,R){ R=R||GAME.rebuild; if(!R)return 0; const o=(R.reg&&R.reg[r]&&R.reg[r][k])||0; return clamp(R[k]+o*(100-R[k])/100,0,100); }
 function rbRegAvg(r,R){ return (rbRegVal(r,"homes",R)+rbRegVal(r,"bridges",R)+rbRegVal(r,"hospitals",R))/3; }
@@ -17962,8 +17966,8 @@ function rbPrioSpeed(p,R){ R=R||GAME.rebuild; let s=0; for(const k in RB_TRACKS)
 /* a quarter of one track, region by region: returns the statewide track.
    Crews that finish a region move on to the regions still at work. */
 function rbRegStep(R,k,step){
-  const base=step/Math.max(0.01,rbCrewM(k,R)), d=rbRegD(k,R), c=rbCrew(k,R), W=RB_REG_W[k], v={}; let s=0;
-  for(const r in RB_REGIONS)v[r]=rbRegVal(r,k,R)+base*c[r]*d[r]/W[r];
+  const base=step/Math.max(0.01,rbCrewM(k,R)*rbFirstM(k,R)), d=rbRegD(k,R), c=rbCrew(k,R), W=RB_REG_W[k], v={}; let s=0;
+  for(const r in RB_REGIONS)v[r]=rbRegVal(r,k,R)+base*c[r]*d[r]*rbFirstX(r,k,R)/W[r];
   for(let i=0;i<3;i++){ let L=0, cs=0;
     for(const r in v)if(v[r]>100){ L+=W[r]*(v[r]-100); v[r]=100; }
     for(const r in v)if(v[r]<100)cs+=c[r];
@@ -17991,12 +17995,85 @@ function bumpCountyMood(spec,value,decay,label){
 }
 /* a quarter of the regions' feelings about where the repairs went */
 function rbPrioTick(){
+  for(const r in RB_REGIONS)if(rbFirst(r)==="hospitals"&&rbRegVal(r,"hospitals")<100)bumpCountyMood(RB_REGIONS[r].counties,RB_FIRST_THANKS,RB_PRIO_DECAY,"Hospitals in "+RB_REGIONS[r].name+" came first");
   const P=RB_PRIORITY[rbPrio()]; if(!P.region)return;
   const first=RB_REGIONS[P.region];
   bumpCountyMood(first.counties,RB_PRIO_UP,RB_PRIO_DECAY,"Repairs went to "+first.name+" first");
   for(const r in P.down)bumpCountyMood(RB_REGIONS[r].counties,-RB_PRIO_DOWN*P.down[r],RB_PRIO_DECAY,"Repairs went to "+first.name+" ahead of "+RB_REGIONS[r].name);
   for(const g in P.groups)bumpGrudge(g,P.groups[g],RB_PRIO_DECAY,"Repairs went to "+first.name+" first");
 }
+/* WHAT EACH REGION FIXES FIRST (R.first[r], a track or nothing). The other
+   two give up RB_FIRST_TAKE of their speed there, and that track gains
+   RB_FIRST_KEEP of what they give, so it buys order at a small price in
+   speed. Bridges and hospitals are heavy construction and draw mostly on
+   each other's crews; homes draw on both. The statewide step follows (rbFirstM), each region
+   counting for its crews. Homes bring the displaced home, bridges reopen
+   businesses and reconnect the state, and hospitals bring public health back,
+   keep people who would leave a region that cannot treat them (rbHospStay),
+   on the coast for good (rbCoastLagX), and win the region's thanks
+   (RB_FIRST_THANKS a quarter): everyone there needs one. */
+const RB_FIRST_TAKE={homes:{bridges:0.17,hospitals:0.17}, bridges:{homes:0.07,hospitals:0.24}, hospitals:{homes:0.07,bridges:0.24}},
+  RB_FIRST_KEEP=0.85, RB_FIRST_THANKS=0.6, RB_HOSP_STAY=0.5, RB_HOSP_MID=0.25;
+/* the pull of a region's closed hospitals on its displaced: 1 on average over the rebuild */
+function rbHospStay(r,R){ return 1+RB_HOSP_STAY*(1-rbRegVal(r,"hospitals",R)/100)-RB_HOSP_MID; }
+function rbFirst(r,R){ R=R||GAME.rebuild; const f=R&&R.first&&R.first[r]; return RB_TRACKS[f]?f:null; }
+function rbFirstX(r,k,R){ const f=rbFirst(r,R); if(!f||rbRegVal(r,f,R)>=100)return 1; const T=RB_FIRST_TAKE[f]; if(k!==f)return 1-T[k];
+  let n=0; for(const x in T)if(rbRegVal(r,x,R)<100)n+=T[x]; return 1+RB_FIRST_KEEP*n; }
+function rbFirstM(k,R){ R=R||GAME.rebuild; if(!R||!R.first)return 1; const d=rbRegD(k,R), c=rbCrew(k,R); let a=0,b=0; for(const r in c){ a+=c[r]*d[r]*rbFirstX(r,k,R); b+=c[r]*d[r]; } return b>0?a/b:1; }
+function rbSetFirst(r,k){ if(!rbOn()||!RB_REGIONS[r])return; const R=GAME.rebuild; k=RB_TRACKS[k]?k:null; if(rbFirst(r,R)===k)return;
+  R.first=Object.assign({},R.first); if(k)R.first[r]=k; else delete R.first[r]; if(!Object.keys(R.first).length)delete R.first;
+  GAME.log.push(ico('wrench')+" The crews in "+RB_REGIONS[r].name+(k?" now fix "+RB_TRACKS[k].name.toLowerCase()+" first":" now work on everything at the same pace")); }
+/* ONE SPECIAL PROJECT FOR EACH REGION (R.spec[r]: {t, done}). Each runs len
+   quarters and costs the state cost a year while it does, with no help from
+   Washington. The first three take crews from the rest of the work
+   (RB_SPEC_CREW off every track), so only one of them runs at a time, and
+   each stops being worth starting once the permanent repairs have caught up
+   (need). The money for the host towns takes no crews and can run beside
+   them.
+     metro  the port reopens early, and businesses get RB_SPEC_BIZ points,
+            fading as the metro's own bridges come back
+     valley RB_SPEC_LINK points toward reconnecting the state
+     coast  RB_SPEC_101 points of the coast's bridges each quarter it runs
+     east   RB_SPEC_HOST of the displaced housed by the towns, who resent
+            them half as much; RB_SPEC_EAST more move there each quarter */
+const RB_SPEC_CREW=0.05, RB_SPEC_BIZ=10, RB_SPEC_LINK=18, RB_SPEC_101=6, RB_SPEC_HOST=12000, RB_SPEC_EAST=1000, RB_SPEC_EASE=0.5;
+const RB_SPECIAL={
+  metro:{name:"Reopen the Port of Portland early", icon:"truck", len:3, cost:0.5, crew:true, need:R=>!R.port&&R.bridges<RB_PORT_AT-5, past:"The port is open again",
+    say:"Crews brace two of the port's terminals and dredge the channel ahead of the permanent repairs, so ships can unload sooner.",
+    title:"The Port Opens Early", desc:"The first container ship since the quake is unloading at Terminal 6, on a dock held up by temporary steel. The warehouses along the Columbia are calling people back to work.", mood:3},
+  valley:{name:"A temporary I-5 crossing", icon:"bridge", len:3, cost:0.5, crew:true, need:R=>R.linked==null&&rbLink(R)<RB_LINK_AT-5, past:"Oregon is reconnected",
+    say:"A floating crossing and a detour around the broken I-5 bridges, so trucks can drive from Portland to Medford.",
+    title:"I-5 Is Open End to End", desc:"Trucks are crossing the Willamette on a floating bridge and driving from Portland to Medford for the first time since the quake. It is one lane each way, and it is enough to get supplies and state workers moving.", mood:3},
+  coast:{name:"Reopen Highway 101", icon:"wave", len:3, cost:0.5, crew:true, need:R=>rbRegVal("coast","bridges",R)<RB_COAST_LINK, past:"The coast's bridges are back",
+    say:"Crews work north and south from Newport, replacing one washed-out span at a time. The coast's homes and hospitals go faster once its bridges are back.",
+    title:"Highway 101 Is Open", desc:"You can drive the coast again. Highway 101 is open from Astoria to Brookings, on temporary spans in eleven places, and the building supplies that came by barge now come by truck.", mood:4},
+  east:{name:"Pay the towns hosting the displaced", icon:"people", len:4, cost:0.3, crew:false, need:R=>rbDisplaced(R)>=30000, past:"Too few are still displaced to need it",
+    say:"Money for the towns east of the Cascades to rent apartments, add classrooms and hire deputies for the families they have taken in.",
+    title:"The Host Towns' Year Is Up", desc:"The state's year of payments to the towns east of the Cascades is over. The apartments they rented are leased through the winter, and the mayors say it is the first time in memory Salem paid for something it asked of them.", mood:3}};
+function rbSpecState(r,R){ R=R||GAME.rebuild; const s=R&&R.spec&&R.spec[r]; return !s?null:s.done!=null?"done":"on"; }
+function rbSpecOn(r,R){ return rbSpecState(r,R)==="on"; }
+function rbSpecCrewOn(R){ for(const r in RB_SPECIAL)if(RB_SPECIAL[r].crew&&rbSpecOn(r,R))return r; return null; }
+function rbSpecCost(R){ R=R||GAME.rebuild; if(!R||!R.spec||rbDone(R))return 0; let c=0; for(const r in RB_SPECIAL)if(rbSpecOn(r,R))c+=RB_SPECIAL[r].cost; return c; }
+function rbSpecCrewX(R){ return rbSpecCrewOn(R)?1-RB_SPEC_CREW:1; }
+/* why a project cannot start now, in a few words; "" when it can */
+function rbSpecLock(r,R){ R=R||GAME.rebuild; if(!R||rbDone(R)||!RB_SPECIAL[r].need(R))return RB_SPECIAL[r].past;
+  const b=RB_SPECIAL[r].crew?rbSpecCrewOn(R):null; return b&&b!==r?"The crews are busy: "+RB_SPECIAL[b].name.charAt(0).toLowerCase()+RB_SPECIAL[b].name.slice(1):""; }
+function rbSpecStart(r){ const P=RB_SPECIAL[r]; if(!rbOn()||!P||rbSpecState(r)||rbSpecLock(r))return; const R=GAME.rebuild;
+  R.spec=Object.assign({},R.spec); R.spec[r]={t:GAME.turn};
+  GAME.log.push(ico(P.icon)+" Special project: "+P.name.charAt(0).toLowerCase()+P.name.slice(1)+", $"+(P.cost*P.len/4).toFixed(2)+"B over "+P.len+" quarters"); }
+/* a quarter of the projects, on any copy of the rebuild: returns those that finished */
+function rbSpecTick(R,t){ const fin=[]; if(!R.spec)return fin;
+  for(const r in RB_SPECIAL){ if(!rbSpecOn(r,R))continue; const P=RB_SPECIAL[r];
+    if(r==="coast")rbRegAdd(R,"bridges","coast",RB_SPEC_101);
+    if(r==="east")R.eastN=(R.eastN||0)+RB_SPEC_EAST;
+    if(t>=R.spec[r].t+P.len-1){ R.spec[r].done=t; fin.push(r); } }
+  return fin; }
+function rbSpecDone(r){ const P=RB_SPECIAL[r], R=GAME.rebuild;
+  const spec=r==="east"?rbHostSpec():RB_REGIONS[r].counties; createCountyMood(spec,P.mood,0.93,r==="east"?"Salem paid the host towns":P.title);
+  if(r==="metro"&&!R.port){ R.port=GAME.turn; startSituation("rbPortOpen"); }
+  GAME.log.push(ico(P.icon)+" "+P.title);
+  pushSplash({title:P.title, icon:P.icon, choice:"No decision: your special project is finished", noChoice:true,
+    fx:[{who:r==="east"?"The host counties":rbRegName(r),val:P.mood,kind:"c"}], desc:P.desc}); }
 function rbSetPrio(k){
   if(!rbOn()||!RB_PRIORITY[k]||rbPrio()===k)return;
   GAME.rebuild.prio=k;
@@ -18129,7 +18206,7 @@ const RB_LINK_AT=70, RB_LINK_FLOOR=0.4, RB_LINK_STEP=0.6, RB_LINK_POWER=0.15, RB
   RB_ODOT_K=0.25, RB_TRANSIT_K=0.1, RB_INFRA_K=0.2, RB_FUELTAX_X=0.1;
 function rbLink(R){ R=R||GAME.rebuild; if(!R)return 100;
   const b=rbAt("bridges","valley",R), pw=rbPower(R);
-  return +clamp(b*(1-RB_LINK_POWER+RB_LINK_POWER*pw/100)+RB_SPAN_PTS*clamp(1-b/RB_LINK_AT,0,1)*rbLawOn("tempBridges"),0,100).toFixed(1); }
+  return +clamp(b*(1-RB_LINK_POWER+RB_LINK_POWER*pw/100)+RB_SPAN_PTS*clamp(1-b/RB_LINK_AT,0,1)*rbLawOn("tempBridges")+(rbSpecState("valley",R)==="done"?RB_SPEC_LINK:0),0,100).toFixed(1); }
 function rbLinkDone(R){ return clamp(rbLink(R)/RB_LINK_AT,0,1); }
 function rbLinkX(){ if(!rbOn())return 1; return RB_LINK_FLOOR+(1-RB_LINK_FLOOR)*rbLinkDone(); }
 function rbLinkStepX(R){ if(!rbOn())return 1; return RB_LINK_STEP+(1-RB_LINK_STEP)*rbLinkDone(R); }
@@ -18435,7 +18512,7 @@ function rbRallyEnd(){
   }
 }
 function rbBusiness(R){ R=R||GAME.rebuild; if(!R)return 0;
-  return +clamp(20+0.45*rbAt("bridges","metro",R)+0.2*rbAt("homes","metro",R)+0.15*rbPower(R)-150*(R.left||0)/RB_OR_POP+RB_BIZ_LAW*rbLawOn("reopenGrants")*rbLinkX(),0,100).toFixed(1); }
+  return +clamp(20+0.45*rbAt("bridges","metro",R)+0.2*rbAt("homes","metro",R)+0.15*rbPower(R)-150*(R.left||0)/RB_OR_POP+RB_BIZ_LAW*rbLawOn("reopenGrants")*rbLinkX()+(rbSpecState("metro",R)==="done"?RB_SPEC_BIZ*(1-rbRegVal("metro","bridges",R)/100):0),0,100).toFixed(1); }
 function rbSchools(R){ R=R||GAME.rebuild; if(!R)return 0;
   return +clamp(rbSvcDrv("schools",R)+RB_SCHOOL_LAW*rbLawOn("schoolsFirst")*rbLinkX(),0,100).toFixed(1); }
 function rbMeasure(k,R){ R=R||GAME.rebuild; return k==="power"?rbPower(R):k==="business"?rbBusiness(R):k==="schools"?rbSchools(R):(R?R[k]:0); }
@@ -18460,7 +18537,7 @@ function rbTaxLost(){ if(rbTaxBaseX()>=1)return 0; revenueBySource(); return _rb
 /* a quarter of people leaving and coming home: the counts alone, on any copy of the rebuild */
 function rbMigrateStep(R,q){
   if(q<1){ R.leftQ=0; R.backQ=0; return {out:0, back:0, np:0}; }
-  const wait=clamp((q-1)/RB_LEAVE_WAIT,0,1), lx=R.leaveX||1, biz=rbBusiness(R);
+  const wait=clamp((q-1)/RB_LEAVE_WAIT,0,1), lx=R.leaveX||1, biz=rbBusiness(R), cx=rbCoastPoolX(R,q);
   const fromHomes=rbLeavePool(R,q)*(0.015+0.045*wait)*(rbRainy()?1.2:1)*lx*(1-RB_TEMP_STAY*rbLawOn("tempHousing"))*(1-RB_CREDIT_STAY*rbLawOn("rebuildCredit"));
   const fromJobs=RB_OR_POP*(1-biz/100)*0.003*(0.5+wait)*lx*(1-RB_JOBS_STAY*rbLawOn("rebuildJobs"));
   const out=Math.round((fromHomes+fromJobs)/100)*100+rbStudentsLeaving(R);
@@ -18470,7 +18547,7 @@ function rbMigrateStep(R,q){
   const back=Math.round(pool*0.06*(R.backX||1)*(1+RB_RETURN_LAW_X*rl)*clamp((Math.min(R.homes,biz)-at)/35,0,1)/100)*100;
   // the coast's share of those away, and those of them who settle elsewhere for good
   const cAway=Math.max(0,(R.leftCoast||0)-(R.perm||0));
-  R.leftCoast=Math.max(R.perm||0,Math.round((R.leftCoast||0)+out*rbCoastShare()-(pool>0?back*cAway/pool:0)));
+  R.leftCoast=Math.max(R.perm||0,Math.round((R.leftCoast||0)+out*Math.min(1,rbCoastShare()*cx)-(pool>0?back*cAway/pool:0)));
   R.left=Math.max(0,(R.left||0)+out-back); R.leftQ=out; R.backQ=back;
   let np=0;
   if(q>=RB_PERM_WAIT){ np=Math.round(Math.max(0,R.leftCoast-(R.perm||0))*RB_PERM_RATE*rbPermX(R)*rbCoastLagX(R)/100)*100;
@@ -18893,7 +18970,7 @@ const RB_CREDIT_X=0.06, RB_CREDIT_STAY=0.1;
    Older Buildings Retrofit Program: after the rebuild, part of its lift stays and the
    layoffs are smaller. Rebuild Beyond the Growth Boundaries: homes faster. */
 const RB_HOST_EASE=0.5, RB_COAST_KEEP=0.3, RB_SAFE_LIFT=0.35, RB_SAFE_BUST=0.4, RB_UGB_X=0.08;
-function rbHostX(){ return 1-RB_HOST_EASE*rbLawOn("hostFund"); }
+function rbHostX(){ return (1-RB_HOST_EASE*rbLawOn("hostFund"))*(rbSpecOn("east")?RB_SPEC_EASE:1); }
 /* WHERE THE DISPLACED LIVE. Those still displaced in Oregon (rbDisplaced)
    live in temporary units (R.unitCap places, built toward the level you set,
    R.unitLv, at RB_UNIT_BUILD a quarter, closing as people move home), with
@@ -18905,29 +18982,61 @@ function rbHostX(){ return 1-RB_HOST_EASE*rbLawOn("hostFund"); }
    units cost RB_UNIT_COST a year for each 10,000 places, three times as
    much once FEMA stops paying most of it with the disaster declaration; the
    stipends RB_STIP_COST a year for each 10,000 hosted. Sheltering on the
-   campuses (the shelter card) adds RB_CAMPUS places for two years. */
+   campuses (the shelter card) adds RB_CAMPUS places for two years.
+   REGION BY REGION. Each region has its own level (RB_UNIT_REG, whose sums
+   are RB_UNIT_LV): R.unitLv everywhere, or R.unitAt[r] where you set one.
+   Units house only the displaced of the region they stand in, so places
+   nobody there needs close. All the regions share RB_UNIT_BUILD a quarter.
+   What they do differs: the metro's shelters weigh most on homelessness, the
+   valleys' places cost least, and the coast's cost most, with so little flat
+   ground outside the tsunami zone, but keep people who would be gone for
+   good (rbCoastPoolX). */
+const RB_UNIT_REG={metro:[0,10000,20000,30000], valley:[0,8000,16000,25000], coast:[0,7000,14000,25000]},
+  RB_UNIT_COSTX={metro:1.05, valley:0.72, coast:1.22}, RB_SHELTER_W={metro:1.25, valley:0.85, coast:0.85};
 const RB_UNIT_LV=[0,25000,50000,80000], RB_UNIT_BUILD=15000, RB_UNIT_COST=0.06, RB_UNIT_NOAID=3, RB_STIP_COST=0.04, RB_CAMPUS=15000,
   RB_FAMILY0=0.45, RB_FAMILY_WEAR=0.85, RB_FAMILY_STIP=0.95, RB_LEAVE_W={S:1.25, F:1, T:0.45, n:1.15}, RB_SHELTER_HOME=5, RB_SHELTER_HEALTH=3;
 function rbFamilyShare(R,q){ q=q==null?rbQ():q; return RB_FAMILY0*Math.pow(R&&R.stipend?RB_FAMILY_STIP:RB_FAMILY_WEAR,Math.max(0,q-1)); }
-function rbPlaces(R){ R=R||GAME.rebuild; if(!R)return 0; return (R.unitCap||0)+(R.campus!=null&&GAME.turn<=R.campus?RB_CAMPUS:0); }
-function rbHousing(R,q){ R=R||GAME.rebuild; if(!R)return {D:0,T:0,F:0,S:0};
-  const D=rbDisplaced(R), T=Math.min(D,rbPlaces(R)), F=Math.min(D-T,Math.round(D*rbFamilyShare(R,q)/100)*100);
-  return {D, T, F, S:D-T-F}; }
+function rbUnitAt(r,R){ R=R||GAME.rebuild; if(!R)return 0; return R.unitAt&&R.unitAt[r]!=null?R.unitAt[r]:R.unitLv||0; }
+function rbUnitTotal(R){ let n=0; for(const r in RB_UNIT_REG)n+=RB_UNIT_REG[r][rbUnitAt(r,R)]||0; return n; }
+/* the places standing in each region: R.unitCap in all, as R.unitReg divides it */
+function rbUnitCaps(R){ const g=R.unitReg||{}, o={}; let s=0; for(const r in RB_UNIT_REG)s+=g[r]||0;
+  for(const r in RB_UNIT_REG)o[r]=(R.unitCap||0)*(s>0?(g[r]||0)/s:RB_UNIT_REG[r][3]/RB_UNIT_LV[3]); return o; }
+/* the displaced by the region they are from, before rounding */
+function rbRegD0(R){ const D=rbDisplaced(R), o={}; let s=0; for(const r in RB_REGIONS){ o[r]=RB_REG_DISP[r]*Math.pow(1-rbRegVal(r,"homes",R)/100,1.6); s+=o[r]; } for(const r in o)o[r]=s>0?D*o[r]/s:0; return o; }
+function rbHousing(R,q){ R=R||GAME.rebuild; if(!R)return {D:0,T:0,F:0,S:0,reg:{}};
+  const D=rbDisplaced(R), d=rbRegD0(R), c=rbUnitCaps(R), fs=rbFamilyShare(R,q), reg={}; let T=0, F=0;
+  if(R.campus!=null&&GAME.turn<=R.campus)c.valley+=RB_CAMPUS;
+  const host=rbSpecOn("east",R)?Math.min(1,RB_SPEC_HOST/Math.max(1,D)):0;
+  for(const r in d){ const a=Math.min(d[r],c[r]+d[r]*host), f=Math.min(d[r]-a,d[r]*fs); reg[r]={D:d[r], T:a, F:f, S:d[r]-a-f}; T+=a; F+=f; }
+  T=Math.min(D,Math.round(T)); F=Math.min(D-T,Math.round(F/100)*100);
+  return {D, T, F, S:D-T-F, reg}; }
+/* how much likelier the coast's displaced are to leave than the state's, by where they live */
+function rbCoastPoolX(R,q){ const h=rbHousing(R,q), c=h.reg.coast; if(!c||c.D<1||h.D<1)return 1;
+  let a=0; for(const r in h.reg)a+=rbLeaveW(r,h.reg[r],R); return a>0?clamp(rbLeaveW("coast",c,R)/c.D/(a/h.D),0.4,1.6):1; }
 /* the shelters with no units and no stipends, for the measure of what yours do */
 function rbShelterBase(R,q){ const D=rbDisplaced(R); return D-Math.min(D,Math.round(D*RB_FAMILY0*Math.pow(RB_FAMILY_WEAR,Math.max(0,(q==null?rbQ():q)-1))/100)*100); }
-function rbLeavePool(R,q){ const h=rbHousing(R,q); return (RB_LEAVE_W.S*h.S+RB_LEAVE_W.F*h.F+RB_LEAVE_W.T*h.T)/RB_LEAVE_W.n; }
-function rbUnitCost(R,aid){ R=R||GAME.rebuild; if(!R)return 0; aid=aid==null?!!GAME.activeSituations.fedDisasterAid:aid; return (R.unitCap||0)/10000*RB_UNIT_COST*(aid?1:RB_UNIT_NOAID); }
+function rbLeaveW(r,x,R){ return (RB_LEAVE_W.S*x.S+RB_LEAVE_W.F*x.F+RB_LEAVE_W.T*x.T)*rbHospStay(r,R); }
+function rbLeavePool(R,q){ R=R||GAME.rebuild; const h=rbHousing(R,q).reg; let s=0; for(const r in h)s+=rbLeaveW(r,h[r],R); return s/RB_LEAVE_W.n; }
+function rbUnitCost(R,aid){ R=R||GAME.rebuild; if(!R)return 0; aid=aid==null?!!GAME.activeSituations.fedDisasterAid:aid; const c=rbUnitCaps(R); let n=0; for(const r in c)n+=c[r]*RB_UNIT_COSTX[r]; return n/10000*RB_UNIT_COST*(aid?1:RB_UNIT_NOAID); }
 function rbStipCost(R,q){ R=R||GAME.rebuild; return R&&R.stipend?rbHousing(R,q).F/10000*RB_STIP_COST:0; }
 function rbHousingCost(R,aid,q){ return rbUnitCost(R,aid)+rbStipCost(R,q); }
 /* the units: built toward the level set, and closing as people move home */
-function rbUnitTick(R){ const tgt=RB_UNIT_LV[R.unitLv||0]||0, D=rbDisplaced(R); let c=R.unitCap||0;
-  c=c<tgt?Math.min(tgt,c+RB_UNIT_BUILD):tgt; c=Math.min(c,Math.ceil(D/5000)*5000); R.unitCap=c; }
+function rbUnitTick(R){ const c=rbUnitCaps(R), d=rbRegD0(R), tgt={}, o={}; let need=0, n=0;
+  for(const r in c){ tgt[r]=Math.min(RB_UNIT_REG[r][rbUnitAt(r,R)]||0,Math.ceil(d[r]/1000)*1000); need+=Math.max(0,tgt[r]-c[r]); }
+  const x=need>0?Math.min(1,RB_UNIT_BUILD/need):0;
+  for(const r in c){ o[r]=Math.round(c[r]<tgt[r]?c[r]+(tgt[r]-c[r])*x:tgt[r]); n+=o[r]; }
+  R.unitReg=o; R.unitCap=n; }
+/* the shelters against where they would be with no units and no stipends, in hundreds of thousands, as they weigh on homelessness */
+function rbShelterGap(R,q){ const H=rbHousing(R,q).reg, fam=RB_FAMILY0*Math.pow(RB_FAMILY_WEAR,Math.max(0,(q==null?rbQ():q)-1)); let d=0; for(const r in H)d+=RB_SHELTER_W[r]*(H[r].S-H[r].D*(1-fam))/100000; return d; }
 function rbHousingTick(){ const R=GAME.rebuild; rbUnitTick(R);
-  const d=(rbHousing(R).S-rbShelterBase(R))/100000;
+  const d=rbShelterGap(R);
   rbSetGrudge("m_homelessness",RB_SHELTER_HOME*d,0.8,"Where the displaced are living");
   rbSetGrudge("m_health",-RB_SHELTER_HEALTH*d,0.8,"Where the displaced are living"); }
-function rbSetUnits(lv){ if(!rbOn())return; const R=GAME.rebuild; lv=clamp(Math.round(+lv),0,RB_UNIT_LV.length-1); if((R.unitLv||0)===lv)return; R.unitLv=lv;
+function rbSetUnits(lv){ if(!rbOn())return; const R=GAME.rebuild; lv=clamp(Math.round(+lv),0,RB_UNIT_LV.length-1); if((R.unitLv||0)===lv&&!R.unitAt)return; R.unitLv=lv; delete R.unitAt;
   GAME.log.push(ico('tent')+(lv?" The state will run "+RB_UNIT_LV[lv].toLocaleString("en-US")+" places in temporary units for the displaced":" The state stops running temporary units for the displaced")); }
+function rbSetUnitAt(r,lv){ if(!rbOn()||!RB_UNIT_REG[r])return; const R=GAME.rebuild; lv=clamp(Math.round(+lv),0,3); if(rbUnitAt(r,R)===lv)return;
+  const o={}; for(const x in RB_UNIT_REG)o[x]=x===r?lv:rbUnitAt(x,R); R.unitAt=o; if(Object.keys(o).every(x=>o[x]===lv)){ R.unitLv=lv; delete R.unitAt; }
+  GAME.log.push(ico('tent')+(lv?" The state will run "+RB_UNIT_REG[r][lv].toLocaleString("en-US")+" places in temporary units in "+RB_REGIONS[r].name:" The state stops running temporary units in "+RB_REGIONS[r].name)); }
 function rbSetStipend(on){ if(!rbOn())return; const R=GAME.rebuild; on=!!on; if(!!R.stipend===on)return; R.stipend=on;
   GAME.log.push(ico('house')+(on?" The state pays families who take in the displaced":" The state stops paying families who host the displaced")); }
 /* winter in the shelters: worse the more are in them, half as bad with temporary housing sites */
@@ -19007,7 +19116,7 @@ function rbRecordHTML(mode){
 }
 function rbAvg(R){ R=R||GAME.rebuild; return R?(R.homes+R.bridges+R.hospitals)/3:0; }
 function rbDisplaced(R){ R=R||GAME.rebuild; if(!R)return 0; return Math.round(R.d0*Math.pow(1-clamp(R.homes,0,100)/100,1.6)/100)*100; }
-function rbStep(k,R,t){ R=R||GAME.rebuild; return (k==="homes"?(1-RB_FREEZE_SLOW*rbLawOn("quakeRentFreeze"))*(1+RB_CREDIT_X*rbLawOn("rebuildCredit"))*(1+RB_UGB_X*rbLawOn("ugbRebuild")):1)*RB_TRACKS[k].rate*rbWorkX(R)*rbSplitX(k,R)*((R.mods&&R.mods[k])||1)*rbPrioM(k,R)*rbAuthorityX()*rbFireX()*rbPowersX()*rbJobsX()*(1+RB_FAST_X*rbLawOn("fastContracts"))*rbSeasonX(t)*rbFuelX(t)*rbPkgX(k,R,t)*(k==="bridges"?rbRoadsX():rbLinkStepX(R)); }
+function rbStep(k,R,t){ R=R||GAME.rebuild; return (k==="homes"?(1-RB_FREEZE_SLOW*rbLawOn("quakeRentFreeze"))*(1+RB_CREDIT_X*rbLawOn("rebuildCredit"))*(1+RB_UGB_X*rbLawOn("ugbRebuild")):1)*RB_TRACKS[k].rate*rbWorkX(R)*rbSplitX(k,R)*((R.mods&&R.mods[k])||1)*rbPrioM(k,R)*rbFirstM(k,R)*rbSpecCrewX(R)*rbAuthorityX()*rbFireX()*rbPowersX()*rbJobsX()*(1+RB_FAST_X*rbLawOn("fastContracts"))*rbSeasonX(t)*rbFuelX(t)*rbPkgX(k,R,t)*(k==="bridges"?rbRoadsX():rbLinkStepX(R)); }
 /* the Cascadia Rebuilding Authority: every track 15% faster once it is running */
 const RB_AUTHORITY_X=0.15, RB_BOND_SHARE=0.6;
 function rbAuthorityX(){ const p=POLICIES.cascadiaAuthority; return (p&&p.enacted!==false)?1+RB_AUTHORITY_X*clamp(effLevelOf(p),0,1):1; }
@@ -19017,7 +19126,7 @@ function rbDone(R){ R=R||GAME.rebuild; return !!R&&R.homes>=100&&R.bridges>=100&
 /* what a choice has added to the price for a while: each {x, until} */
 function rbCostX(R){ R=R||GAME.rebuild; let x=1+RB_CODE_COST*rbLawOn("seismicCode"); for(const s of (R&&R.surcharge)||[])if(GAME.turn<=s.until)x*=s.x; return x; }
 function rbSurchargeLeft(R){ R=R||GAME.rebuild; let u=-1; for(const s of (R&&R.surcharge)||[])if(GAME.turn<=s.until)u=Math.max(u,s.until); return u<0?0:u-GAME.turn+1; }
-function rbSpend(){ if(!rbOn())return 0; return (rbDone()?0:rbWorkCost()+rbGuestCost()+rbTrainCost())+rbHousingCost(); }
+function rbSpend(){ if(!rbOn())return 0; return (rbDone()?0:rbWorkCost()+rbGuestCost()+rbTrainCost()+rbSpecCost())+rbHousingCost(); }
 /* WHAT WASHINGTON SENDS. Five streams, all from the disaster declaration on:
      1. FED_AID_SHARE of the emergency's costs, while the declaration lasts
      2. RB_FED_SHARE of the rebuild's work, until the work is finished
@@ -19216,7 +19325,7 @@ function rbBackHTML(R){
 const RB_MILE_MANDATE=1;
 const RB_MILESTONES=[
   {k:"link", name:"Oregon reconnected", icon:"bridge", test:P=>rbLink(P)>=RB_LINK_AT},
-  {k:"port", name:"The Port of Portland reopens", icon:"truck", test:P=>P.bridges>=RB_PORT_AT},
+  {k:"port", name:"The Port of Portland reopens", icon:"truck", test:P=>P.bridges>=RB_PORT_AT||!!P.port},
   {k:"homes50", name:"Half the lost homes rebuilt", icon:"houses", test:P=>P.homes>=50},
   {k:"hosp75", name:"Every hospital admitting patients", icon:"hospital", test:P=>P.hospitals>=75},
   {k:"schools", name:"Nine in ten schools open", icon:"school", test:P=>rbSchools(P)>=90},
@@ -19253,13 +19362,14 @@ function rbTick(){
   rbCapTick(R); rbGuestTick(R); rbLoanTick(R);
   rbOldProblems(); rbBoomTick();
   if(rbDone()){ if(R.done==null)rbFinished(); rbMigrate(); rbBackTick(); return; }
-  const portWas=R.bridges;
+  const portWas=R.bridges, specs=rbSpecTick(R,GAME.turn);
   const steps={}; for(const k in RB_TRACKS)steps[k]=rbStep(k);
   for(const k in RB_TRACKS){
     const was=R[k]; R[k]=rbRegStep(R,k,steps[k]);
     for(const m of [50,RB_GOAL,100])if(was<m&&R[k]>=m)
       GAME.log.push(ico(RB_TRACKS[k].icon)+" The rebuild: "+RB_TRACKS[k].name.toLowerCase()+(m===100?" are fully rebuilt":" are "+m+"% rebuilt"));
   }
+  specs.forEach(rbSpecDone);
   if(R.linked==null&&rbLink(R)>=RB_LINK_AT)rbReconnected();
   // THE REBOUND. A quarter after the emergency ends, the insurance money and
   // federal grants still being spent draw investment back: rbRebound lifts
@@ -19304,11 +19414,11 @@ function rbFinished(){
       +"\n\nYour mandate rises by "+RB_DONE_MANDATE+", and you gain "+RB_DONE_CAPITAL+" political capital."});
 }
 /* THE REBUILD ON THE GOVERNING BOARD (rbPageHTML). The figures and the goal
-   first, then the map (rbRegMapHTML) with a panel beside it for the state or
-   one region, where you say who goes first. Tabs under it hold the rest: the
-   pace, the dollars and the crews; where the displaced live; what Washington
-   pays; the goals; and the reports, with a page for each public service
-   ("rbs_<key>"). Every choice carries its own effects (rbFxHTML) in place of
+   first, then the map (rbRegMapHTML) with a card beside it for the state or
+   one region. A region's card has its recovery and its own decisions
+   (rbRegActs); the state's lists the rest (rbSecs): the pace, the dollars and
+   the crews; where the displaced live; what Washington pays; the goals; and
+   the reports, with a page for each public service ("rbs_<key>"). Every choice carries its own effects (rbFxHTML) in place of
    a table that compared them all. */
 function rbTrackRowsHTML(R){
   const endT=rbGoalTurn()>=GAME.turn?rbGoalTurn():rbEndTurn(), left=Math.max(0,endT-GAME.turn+1);
@@ -19452,6 +19562,7 @@ const RB_FX=[
   {v:p=>p.bizYear==null?p.biz:p.bizYear, step:3, min:1, good:1, say:d=>_fxP(d,0)+" point"+(Math.round(Math.abs(d))===1?"":"s")+" of businesses open in a year"},
   {v:p=>p.schShut, step:1.5, min:0.9, good:-1, say:d=>"Most schools shut "+Math.abs(d)+" quarter"+(Math.abs(d)===1?"":"s")+(d>0?" longer":" less")},
   {v:p=>p.pull.health, step:0.8, min:0.2, good:1, say:d=>"Public health "+_fxP(d,1)},
+  {v:p=>p.home, step:0.5, min:0.15, good:-1, say:d=>"Homelessness "+_fxP(d,1)},
   {v:p=>p.pull.gdp+p.boom.gdp, step:0.25, min:0.08, good:1, say:d=>"Growth "+_fxP(d,1)+" points"},
   {v:p=>p.pull.unemployment+p.boom.unemployment, step:0.25, min:0.08, good:-1, say:d=>"Unemployment "+_fxP(d,1)+" points"},
   {v:p=>p.mood, step:0.7, min:0.2, good:1, say:d=>"Every group's mood "+_fxP(d,1)},
@@ -19532,29 +19643,30 @@ function rbPrioHTML(){
 /* where the displaced live: a bar, and the two choices */
 function rbHousingHTML(R){
   const h=rbHousing(R), left=Math.max(0,(R.left||0)), all=h.D+left, aid=!!GAME.activeSituations.fedDisasterAid, q=rbQ(), base=rbProjNow(), cur=rbSpendSet(R);
-  const seg=[["S","In shelters, motels and cars",h.S,"var(--clay)"],["T","In temporary units",h.T,"var(--slate-blue)"],["F","With family or friends",h.F,"var(--gold)"],["L","Have left Oregon",left,"#9a948a"]];
+  const seg=[["S","In shelters, motels and cars",h.S,"var(--clay)"],["T",rbSpecOn("east",R)?"In temporary units or the host towns":"In temporary units",h.T,"var(--slate-blue)"],["F","With family or friends",h.F,"var(--gold)"],["L","Have left Oregon",left,"#9a948a"]];
   const bar=all>0?seg.filter(s=>s[2]>0).map(s=>`<i style="flex:${s[2]};background:${s[3]}" title="${s[1]}: ${s[2].toLocaleString("en-US")}"></i>`).join(""):"";
   const key=seg.map(s=>`<span><i style="background:${s[3]}"></i>${s[1]} <b>${s[2].toLocaleString("en-US")}</b></span>`).join("");
-  const lv=R.unitLv||0, built=R.unitCap||0;
-  const units=RB_UNIT_LV.map((n,i)=>{ const c=n/10000*RB_UNIT_COST*(aid?1:RB_UNIT_NOAID);
-    return `<button class="rb-p${lv===i?" on":""}" data-rbunits="${i}" aria-pressed="${lv===i}"><b>${i?n.toLocaleString("en-US")+" places":"None"}</b><span class="rb-pc">${i?"$"+c.toFixed(2)+"B a year"+(aid?", $"+(c*RB_UNIT_NOAID).toFixed(2)+"B once FEMA stops paying":""):"Nothing to run"}</span>${lv===i?rbFxNow(base):rbFxHTML(base,rbProject(cur,null,false,null,{unitLv:i}))}</button>`; }).join("");
+  const lv=R.unitAt?-1:R.unitLv||0, built=R.unitCap||0, where=Object.keys(RB_UNIT_REG).map(r=>rbRegShort(r).replace(/^The /,"the ")+" "+RB_UNIT_REG[r][rbUnitAt(r,R)].toLocaleString("en-US")).join(", ");
+  const units=RB_UNIT_LV.map((n,i)=>{ let c=0; for(const r in RB_UNIT_REG)c+=RB_UNIT_REG[r][i]*RB_UNIT_COSTX[r]/10000*RB_UNIT_COST*(aid?1:RB_UNIT_NOAID);
+    return `<button class="rb-p${lv===i?" on":""}" data-rbunits="${i}" aria-pressed="${lv===i}"><b>${i?n.toLocaleString("en-US")+" places":"None"}</b><span class="rb-pc">${i?"$"+c.toFixed(2)+"B a year"+(aid?", $"+(c*RB_UNIT_NOAID).toFixed(2)+"B once FEMA stops paying":""):"Nothing to run"}</span>${lv===i?rbFxNow(base):rbFxHTML(base,rbProject(cur,null,false,null,{unitLv:i,unitAt:null}))}</button>`; }).join("");
   const famNow=Math.round(rbFamilyShare(R,q)*100), stipC=rbStipCost(Object.assign({},R,{stipend:true}),q);
   return `<div class="rb-how">Everyone still out of their home, and those who have left the state.</div>
     ${bar?`<div class="rb-hbar">${bar}</div>`:""}<div class="rb-hkey">${key}</div>
     <div class="rb-how">Those in shelters, motels and cars are the likeliest to leave Oregon, and they push homelessness up and public health down. Units keep people in the state and healthier, at a cost. Staying with family is free, but the arrangements wear out: ${famNow}% of the displaced are with family or friends now, and fewer each quarter.</div>
     <div class="rb-ph">Temporary units <span>${built.toLocaleString("en-US")} places built. Sites go up at ${RB_UNIT_BUILD.toLocaleString("en-US")} places a quarter and close as people move home</span></div>
+    <div class="rb-how">These set every region at once, in line with its share of the displaced. Open a region on the map to place them there alone.${lv<0?" Set region by region now: "+where+".":""}</div>
     <div class="rb-pace rb-units">${units}</div>
     <button class="rb-p rb-train${R.stipend?" on":""}" data-rbstip="${R.stipend?0:1}" aria-pressed="${!!R.stipend}"><b>Pay families who host: ${R.stipend?"on":"off"}</b><span class="rb-pc">$${stipC.toFixed(2)}B a year at today's numbers, $${RB_STIP_COST.toFixed(2)}B for each 10,000 hosted</span><span class="rb-px">Arrangements with family and friends last about three times as long</span>${R.stipend?"":rbFxHTML(base,rbProject(cur,null,false,null,{stipend:true}))}</button>`;
 }
 /* THE MAP. The whole board hangs off it: RB_VIEW.lens is what it is shaded
    by, RB_VIEW.reg the part of the state whose card is open, and RB_VIEW.sec
-   the statewide decision open in the card for all of Oregon. None of the
-   three is part of the game, so they are not saved. The three regions' counties shade together, because
+   the statewide decision open in the card for all of Oregon (RB_VIEW.act is
+   the one open in a region's card). None of them is part of the game, so they are not saved. The three regions' counties shade together, because
    the rebuild is kept by region; "left" and "standing" are county by county.
    A pin is one region's homes, bridges or hospitals, its ring as full as
    that track is rebuilt there; under the services it is a service, opening
    its page. */
-const RB_VIEW={lens:null, reg:"all", sec:null, turn:null, y:0};   // no lens chosen: the damage, or once it is repaired, who has left
+const RB_VIEW={lens:null, reg:"all", sec:null, act:null, turn:null, y:0};   // no lens chosen: the damage, or once it is repaired, who has left
 function rbLens(){ return RB_VIEW.lens||(rbDone()?"left":"rebuilt"); }
 const RB_LENSES={
   rebuilt:{name:"Damage", legend:["Rebuilt","Light damage","Heavy damage","In ruins"], ramp:["#3f8f8a","#a9c48a","#f0d06c","#ea9a42","#cc4d2e","#7c1f2e"], note:"How hard the quake hit each county, and how much of that is still down. Each pin is a region's homes, bridges or hospitals, and its ring fills as they are rebuilt."},
@@ -19644,6 +19756,42 @@ function rbLawStepHTML(id){
 const RB_REG_SVC={metro:["transit","schools"], valley:["universities","courts","humanServices"], coast:["parks"]};
 function rbSvcTileHTML(k,R){ const S=RB_SERVICES[k], v=rbServiceOpen(k,R), x=rbServiceX(k);
   return `<button class="rb-sv${v>=90?" open":v<RB_SVC_OPEN?" shut":""}" data-detail="rbs_${k}" title="${S.what}: ${Math.round(x*100)}% of its effect while ${Math.round(v)}% open. Open its page to see how to reopen it faster.">${ico(S.icon)} ${S.name}<b>${Math.round(v)}%</b><i><u style="width:${v}%"></u></i></button>`; }
+/* A REGION'S DECISIONS. Each is a row that says where it stands and opens in
+   place (RB_VIEW.act, the same row in every region, so they can be compared):
+   whether the crews come here first, what they fix first, the temporary
+   units that stand here, and the region's special project. */
+const RB_FIRST_SAY={homes:"The displaced come home sooner, so fewer leave Oregon.",
+  bridges:{metro:"Most of Oregon's businesses wait on these bridges.",valley:"Oregon is reconnected sooner.",coast:"The coast's homes and hospitals go faster once its bridges are back."},
+  hospitals:{metro:"The state's largest hospitals are here, and the region thanks you.",valley:"Fewer people leave for care elsewhere, and the region thanks you.",coast:"Its people are the oldest in the state: fewer are gone for good, and the region thanks you."}};
+const RB_UNIT_SAY={metro:"The metro's shelters weigh most on homelessness, so units do the most for it here.",valley:"Fairgrounds and campuses make these the cheapest places in the state.",
+  coast:"The costliest places in the state, with so little flat ground outside the tsunami zone. They keep people who would be gone for good."};
+function rbRegActs(r,R){
+  const A=[], base=rbProjNow(), sp=rbSpendSet(R), aid=!!GAME.activeSituations.fedDisasterAid, name=rbRegShort(r), usd=v=>"$"+v.toFixed(2)+"B";
+  const btn=(attr,on,t,sub,set)=>`<button class="rb-p${on?" on":""}" ${attr} aria-pressed="${!!on}"><b>${t}</b>${sub?`<span class="rb-pc">${sub}</span>`:""}${on?rbFxNow(base):rbFxHTML(base,rbProject(sp,null,false,null,set))}</button>`;
+  if(RB_REGIONS[r]){
+    A.push(["prio","map","Where crews go first",RB_PRIORITY[rbPrio(R)].name,`<div class="rb-pace rb-one">${rbPrioBtn(r,true)}${rbPrio(R)===r?rbPrioBtn("even"):""}</div>`]);
+    const f=rbFirst(r,R), cut=(k,x)=>Math.round(RB_FIRST_TAKE[k][x]*100)+"%", low=k=>RB_TRACKS[k].name.toLowerCase(), setF=k=>{ const o=Object.assign({},R.first); if(k)o[r]=k; else delete o[r]; return {first:o}; };
+    A.push(["first","wrench","What to fix first here",f?RB_TRACKS[f].name:"Everything at the same pace",`<div class="rb-pace rb-prio">${btn(`data-rbfirst="${r}:"`,!f,"Everything at the same pace","No track waits for another",setF(null))}`
+      +Object.keys(RB_TRACKS).filter(k=>rbRegVal(r,k,R)<100||f===k).map(k=>{ const o=Object.keys(RB_FIRST_TAKE[k]), say=RB_FIRST_SAY[k]; let up=0; for(const x of o)if(rbRegVal(r,x,R)<100)up+=RB_FIRST_TAKE[k][x];
+        const slow=cut(k,o[0])===cut(k,o[1])?`the other two ${cut(k,o[0])} slower`:`${low(o[0])} ${cut(k,o[0])} slower and ${low(o[1])} ${cut(k,o[1])}`;
+        return btn(`data-rbfirst="${r}:${k}"`,f===k,RB_TRACKS[k].name+" first",`${Math.round(RB_FIRST_KEEP*up*100)}% faster here, ${slow}. ${typeof say==="string"?say:say[r]}`,setF(k)); }).join("")+"</div>"]);
+    const lv=rbUnitAt(r,R), built=Math.round(rbUnitCaps(R)[r]), L=RB_UNIT_REG[r];
+    A.push(["units","tent","Temporary housing here",lv||built?L[lv].toLocaleString("en-US")+" places, "+built.toLocaleString("en-US")+" built":"None",`<div class="rb-how">${RB_UNIT_SAY[r]} Sites go up at ${RB_UNIT_BUILD.toLocaleString("en-US")} places a quarter across the state.</div><div class="rb-pace rb-units">`
+      +L.map((n,i)=>{ const c=n/10000*RB_UNIT_COST*RB_UNIT_COSTX[r]*(aid?1:RB_UNIT_NOAID), at={}; for(const x in RB_UNIT_REG)at[x]=x===r?i:rbUnitAt(x,R);
+        return btn(`data-rbunitat="${r}:${i}"`,lv===i,i?n.toLocaleString("en-US")+" places":"None",i?usd(c)+" a year"+(aid?", "+usd(c*RB_UNIT_NOAID)+" once FEMA stops paying":""):"Nothing to run",{unitAt:at}); }).join("")+"</div>"]); }
+  const P=RB_SPECIAL[r], st=rbSpecState(r,R), lock=st?"":rbSpecLock(r,R), sum=usd(P.cost*P.len/4), end=st?R.spec[r].t+P.len-1:0;
+  const line=st==="done"?"Finished "+turnLabel(R.spec[r].done):st==="on"?"Under way, done as "+turnLabel(end)+" ends":lock||sum+", "+P.len+" quarters";
+  const does={metro:"The port reopens, and about "+Math.round(RB_SPEC_BIZ*(1-rbRegVal("metro","bridges",R)/100))+" points more of Oregon's businesses, fading as the metro's own bridges come back.",
+    valley:"Oregon counts as "+RB_SPEC_LINK+" points more reconnected, so laws and agencies deliver more, and homes and hospitals rebuild faster.",
+    coast:"The coast's bridges and roads gain "+RB_SPEC_101+" points each quarter it runs, on top of the crews' other work.",
+    east:"The towns house "+RB_SPEC_HOST.toLocaleString("en-US")+" of the displaced while it lasts and resent them half as much. More of them settle there for good."}[r];
+  const pay=(P.crew?"Until it is done, every other repair in the state goes "+Math.round(RB_SPEC_CREW*100)+"% slower, and no other crew project can start. ":"It takes no crews. ")+"Washington does not pay for it.";
+  A.push(["spec",P.icon,P.name,line,`<div class="rb-how">${P.say}</div><div class="rb-how"><b>What it does.</b> ${does}</div><div class="rb-how">${sum} over ${P.len} quarters. ${pay}</div>`
+    +(st||lock?"":rbFxHTML(base,rbProject(sp,null,false,null,{spec:Object.assign({},R.spec,{[r]:{t:GAME.turn}})}))+`<button class="rb-go" data-rbspec="${r}">Start the project</button>`)]);
+  return A;
+}
+function rbRegActsHTML(r,R){ return `<div class="rb-steps">${rbRegActs(r,R).map(a=>{ const on=RB_VIEW.act===a[0];
+  return `<button class="rb-step" data-rbact="${a[0]}" aria-expanded="${on}">${ico(a[1])}<span><b>${a[2]}</b><i>${a[3]}</i></span>${ico('chev')}</button><div class="rb-actp" data-rbactp="${a[0]}"${on?"":" hidden"}>${a[4]}</div>`; }).join("")}</div>`; }
 function rbRegHeadHTML(t,sub){ return `<div class="rb-ch"><div><h4>${t}</h4>${sub?`<div class="rb-s">${sub}</div>`:""}</div><button class="rb-x" data-rbreg="all" aria-label="Close, and go back to all of Oregon">${ico('x')}</button></div>`; }
 function rbRegPanelHTML(r,R){
   const done=rbDone(R), box=h=>`<section class="rb-panel rb-card${r==="all"?"":" rb-pop"}" data-rbpanel="${r}" aria-label="${rbRegShort(r)}"${RB_VIEW.reg===r?"":" hidden"}>${h}</section>`;
@@ -19653,7 +19801,7 @@ function rbRegPanelHTML(r,R){
   if(r==="east"){ const h=rbEastNow(R), st=R.eastStay||0;
     return box(rbRegHeadHTML("The rest of Oregon","Barely touched by the quake")
       +`<div class="rb-ph">How it is doing</div><div class="rb-rec">${tile(h.toLocaleString("en-US"),"Displaced Oregonians hosted")}${tile(st.toLocaleString("en-US"),"Have settled there for good")}${tile(stand,"Your standing there",low)}</div>
-      <div class="rb-how">The towns east of the Cascades took in the displaced. Those who settle there for good shift how the host counties vote.</div>${laws?`<div class="rb-ph">What you can do here</div>${laws}`:""}`); }
+      <div class="rb-how">The towns east of the Cascades took in the displaced. Those who settle there for good shift how the host counties vote.</div>${done?"":`<div class="rb-ph">What you can do here</div>${rbRegActsHTML(r,R)}${laws}`}`); }
   const D=rbRegDisplaced(R), lag=rbAvg(R)-rbRegAvg(r,R), avg=rbRegAvg(r,R), p=done?null:rbProjNow(), at=p&&p.regAt?p.regAt[r]:null, gone=rbRegFig("left",r,R).replace(" gone","");
   const rows=Object.keys(RB_TRACKS).map(k=>{ const v=rbRegVal(r,k,R); return `<div class="rb-row${v>=RB_GOAL?" ok":""}" style="--tk:var(${RB_TRACKS[k].col})"><span class="rb-n">${ico(RB_TRACKS[k].icon)} ${RB_TRACKS[k].name}</span><b class="rb-v">${Math.round(v)}%</b><span class="rb-bar"><i style="width:${clamp(v,0,100)}%"></i><u style="left:${clamp(R[k],0,100)}%" title="The state's average"></u></span></div>`; }).join("");
   const say=[]; if(r==="metro"&&rbTaxLost()>0.005)say.push("Those who have left Oregon take $"+rbTaxLost().toFixed(2)+"B a year in taxes with them.");
@@ -19666,17 +19814,17 @@ function rbRegPanelHTML(r,R){
     <div class="rb-rec">${done?"":tile(D[r].toLocaleString("en-US"),"Displaced")+tile(avg>=RB_GOAL?"Now":at!=null?turnLabel(at):"Not by "+turnLabel(rbEndTurn()),"At "+RB_GOAL+"% rebuilt",avg>=RB_GOAL?"ok":at==null?"bad":"")}${tile(gone,"Of its voters gone",parseFloat(gone)>=10?"bad":"")}${tile(stand,"Your standing there",low)}${own}</div>
     <div class="rb-svc">${RB_REG_SVC[r].map(k=>rbSvcTileHTML(k,R)).join("")}</div>
     ${say.length?`<div class="rb-how">${say.join(" ")}</div>`:""}`
-    +(done?"":`<div class="rb-ph">What you can do here</div><div class="rb-pace rb-one">${rbPrioBtn(r,true)}${rbPrio()===r?rbPrioBtn("even"):""}</div>${laws}`));
+    +(done?"":`<div class="rb-ph">What you can do here</div>${rbRegActsHTML(r,R)}${laws}`));
 }
 /* the decisions that belong to the whole state: key, name, where it stands, and what opens */
 function rbSecs(R){
   const done=rbDone(R), on=rbBackOn(R), T=[], usd=v=>"$"+v.toFixed(1)+"B", p=done?null:rbProjNow();
   const chart=(()=>{ const c=rbChartHTML(R,560); return c?`<div class="rb-ph">Since the quake <span>Each track against what voters expect, through ${turnLabel(rbEndTurn())}</span></div>`+c:""; })();
-  if(!done){ const pk=rbPreset(R), lv=R.unitLv||0;
+  if(!done){ const pk=rbPreset(R), lv=rbUnitTotal(R);
     T.push(["pace","cash","Pace and dollars",(pk?RB_PACE[pk].name:"Your own pace")+", "+usd(rbSpend())+" a year",rbPaceHTML()]);
     T.push(["prio","map","Where crews go first",RB_PRIORITY[rbPrio()].name,rbPrioHTML()]);
     T.push(["crews","wrench","Crews","Up to "+usd(rbCap(R))+" of work a year"+(R.train?", training more":"")+(rbGuestOn(R)?", out-of-state crews here":""),rbCrewHTML()+`<div class="rb-ph">Speeding or slowing the work this quarter</div><ul class="rb-notes">${rbNotes().filter(t=>t!==scenLawNewsText()).map(t=>`<li>${t}</li>`).join("")}</ul>`]);
-    T.push(["homes","tent","Where people live",lv?RB_UNIT_LV[lv].toLocaleString("en-US")+" places in temporary units":"No temporary units",rbHousingHTML(R)]); }
+    T.push(["homes","tent","Where people live",lv?lv.toLocaleString("en-US")+" places in temporary units":"No temporary units",rbHousingHTML(R)]); }
   const fed=fedAidRevenue()+rbMedRevenue()+rbLoanRevenue()+rbPkgYear(R);
   if(!done||rbLoanOwed()>0.005||fed>0.005)T.push(["fed","columns","Federal Assistance",fed>0.005?"$"+fed.toFixed(1)+"B a year"+(rbLoanOwed()>0.005?", and $"+rbLoanOwed().toFixed(1)+"B owed on loans":""):rbLoanOwed()>0.005?"$"+rbLoanOwed().toFixed(1)+"B owed on loans":"Starts next quarter",rbFedHTML(R)]);
   T.push(["goals","star","Goals",on?rbBackCount(R)+" of "+RB_MARKS.length+" marks hold":R.met!=null?"Met in "+turnLabel(R.met):p&&p.met!=null?"Met in "+turnLabel(p.met)+" at these settings":"Missed at these settings",(done?"":rbGoalHTML(R)+rbBackHTML(R))+rbExcuseHTML()+rbMilesHTML()+chart]);
@@ -19758,13 +19906,15 @@ function rbWire(root){
   const look=()=>{ if(mapEl)mapEl.innerHTML=rbRegMapHTML(R0);
     const ln=root.querySelector(".rb-lens"), rg=root.querySelector(".rb-regs"); if(ln)ln.innerHTML=rbLensBtnsHTML(); if(rg)rg.innerHTML=rbRegBtnsHTML(R0);
     root.querySelectorAll("[data-rbpanel]").forEach(x=>{ x.hidden=x.dataset.rbpanel!==RB_VIEW.reg; x.classList.remove("rb-open"); }); };
+  const acts=()=>{ root.querySelectorAll("[data-rbact]").forEach(x=>x.setAttribute("aria-expanded",x.dataset.rbact===RB_VIEW.act)); root.querySelectorAll("[data-rbactp]").forEach(x=>{ x.hidden=x.dataset.rbactp!==RB_VIEW.act; }); };
   const secs=()=>root.querySelectorAll("[data-rbsecp]").forEach(x=>{ x.hidden=x.dataset.rbsecp!==(RB_VIEW.sec||""); });
   // a card opens at its top, and the top of it is on the screen
   const top=()=>{ const c=card(); RB_VIEW.y=0; if(!c)return; c.scrollTop=0; if(RB_VIEW.reg!=="all"&&rbNarrow())return; const b=c.getBoundingClientRect(); if(b.top<0||b.top>innerHeight*0.8)c.scrollIntoView({block:"start"}); };
   const open=r=>{ RB_VIEW.reg=r; look(); const c=card(); if(c&&r!=="all")c.classList.add("rb-open"); top(); };
-  root.addEventListener('click',e=>{ const x=e.target.closest("[data-rblens],[data-rbsvc],[data-rbreg],[data-rbsec],[data-rbenact]"); if(!x)return; const d=x.dataset;
+  root.addEventListener('click',e=>{ const x=e.target.closest("[data-rblens],[data-rbsvc],[data-rbreg],[data-rbsec],[data-rbenact],[data-rbact]"); if(!x)return; const d=x.dataset;
     if(d.rbsvc){ window._openFrom="rebuild"; openDetail(d.rbsvc); return; }
     if(d.rbenact){ enactPolicy(d.rbenact); return; }
+    if(d.rbact){ RB_VIEW.act=RB_VIEW.act===d.rbact?null:d.rbact; acts(); return; }
     if(d.rbsec!=null){ const was=RB_VIEW.sec; RB_VIEW.sec=d.rbsec||null; secs(); if(RB_VIEW.reg!=="all")open("all"); else top();
       const f=RB_VIEW.sec?root.querySelector("#rbp_"+RB_VIEW.sec+" .rb-back"):root.querySelector('.rb-step[data-rbsec="'+was+'"]'); if(f)f.focus({preventScroll:true}); return; }
     if(d.rblens){ RB_VIEW.lens=d.rblens; look(); const f=root.querySelector('[data-rblens="'+d.rblens+'"]'); if(f)f.focus({preventScroll:true}); return; }
@@ -19785,6 +19935,9 @@ function rbWire(root){
     sps.forEach(x=>{ x.addEventListener('input',()=>{ cur=rbSplitMove(cur,x.dataset.rbsplit,+x.value/100); show(); });
       x.addEventListener('change',()=>{ rbSetSplit(cur); renderInPlace(); }); }); }
   root.querySelectorAll('[data-rbunits]').forEach(b=>b.addEventListener('click',()=>{ rbSetUnits(+b.dataset.rbunits); renderInPlace(); }));
+  root.querySelectorAll('[data-rbunitat]').forEach(b=>b.addEventListener('click',()=>{ const [r,i]=b.dataset.rbunitat.split(":"); rbSetUnitAt(r,+i); renderInPlace(); }));
+  root.querySelectorAll('[data-rbfirst]').forEach(b=>b.addEventListener('click',()=>{ const [r,k]=b.dataset.rbfirst.split(":"); rbSetFirst(r,k); renderInPlace(); }));
+  root.querySelectorAll('[data-rbspec]').forEach(b=>b.addEventListener('click',()=>{ rbSpecStart(b.dataset.rbspec); renderInPlace(); }));
   root.querySelectorAll('[data-rbstip]').forEach(b=>b.addEventListener('click',()=>{ rbSetStipend(b.dataset.rbstip==="1"); renderInPlace(); }));
   root.querySelectorAll('[data-rbtrain]').forEach(b=>b.addEventListener('click',()=>{ rbSetTrain(b.dataset.rbtrain==="1"); renderInPlace(); }));
   root.querySelectorAll('[data-rbspliteven]').forEach(b=>b.addEventListener('click',()=>{ rbSetSplit({homes:1/3,bridges:1/3,hospitals:1/3}); renderInPlace(); }));
@@ -19916,9 +20069,9 @@ function rbProject(spend,split,guest,prio,set){
   const P=JSON.parse(JSON.stringify(R)); P.spend=rbSnap(+spend,R); P.pace=rbPaceKey(P.spend,R);
   if(rbPaceCost(P.pace,R)===P.spend)delete P.spend;   // a preset moves with the crews
   if(guest){ P.guest=T0+RB_GUEST_LEN; P.pace="allOut"; delete P.spend; }
-  if(prio)P.prio=prio; if(split)P.split=split; if(set)Object.assign(P,set);
+  if(prio)P.prio=prio; if(split)P.split=split; if(set)Object.assign(P,JSON.parse(JSON.stringify(set)));   // a copy, so trying a project never moves the real one on
   const svcK=Object.keys(RB_SERVICES);
-  const o={spend:rbSpendSet(P), cost:0, other:0, bonds:0, dispYears:0, schShut:0, mandate:0, met:R.met, done:R.done, emergEnd:quakeOn?null:"over",
+  const o={spend:rbSpendSet(P), cost:0, other:0, bonds:0, dispYears:0, schShut:0, home:0, mandate:0, met:R.met, done:R.done, emergEnd:quakeOn?null:"over",
     pull:{}, boom:{gdp:0, unemployment:0}, svcAt:{}, mile:{}, regAt:{}, n:0};
   for(const k of PULL)o.pull[k]=0;
   for(const k of svcK)o.svcAt[k]={};
@@ -19930,7 +20083,7 @@ function rbProject(spend,split,guest,prio,set){
       GAME.turn=t; o.n++;
       const q=t-qt, on=quakeOn&&o.emergEnd==null, done=rbDone(P), aid=on&&t>=aidA&&t<aidB;
       // this quarter's money, and the quake's drag where the rebuild stands
-      const sp=done?0:rbWorkCost(null,P)+rbGuestCost(P), share=sp*(aid||q>=2?1-RB_FED_SHARE:1)+(done?0:rbTrainCost(P))+rbHousingCost(P,aid,q);
+      const sp=done?0:rbWorkCost(null,P)+rbGuestCost(P), share=sp*(aid||q>=2?1-RB_FED_SHARE:1)+(done?0:rbTrainCost(P)+rbSpecCost(P))+rbHousingCost(P,aid,q);
       o.cost+=share/4; if(bonds)o.bonds+=RB_BOND_SHARE*share/4;
       if(on){ const sv=rbSeverity(); o.other+=qc0*(sev0>0?sv/sev0:1)*(1-(aid?FED_AID_SHARE*fi:0))/4;
         for(const k of PULL){ const i=rbIndSev(RB_METRIC_IND[k]); o.pull[k]+=pull0[k]*(ind0[k]>0?i/ind0[k]:1); } }
@@ -19939,9 +20092,10 @@ function rbProject(spend,split,guest,prio,set){
       if(q>=2&&!done&&!R.fraud)noFraud*=1-rbFraudP();
       if(t<=P.t0)continue;
       rbCapTick(P);
-      if(!done){ const st={}; for(const k in RB_TRACKS)st[k]=rbStep(k,P,t); for(const k in RB_TRACKS)P[k]=rbRegStep(P,k,st[k]); }
+      if(!done){ for(const r of rbSpecTick(P,t))if(r==="metro"&&!P.port)P.port=t;
+        const st={}; for(const k in RB_TRACKS)st[k]=rbStep(k,P,t); for(const k in RB_TRACKS)P[k]=rbRegStep(P,k,st[k]); }
       rbUnitTick(P); rbMigrateStep(P,q); rbEastSettleStep(P,q);
-      o.dispYears+=rbDisplaced(P)/4;
+      o.dispYears+=rbDisplaced(P)/4; o.home+=RB_SHELTER_HOME*rbShelterGap(P,q);
       // voters' patience, and the anniversaries
       mood*=RB_PATIENCE_DECAY;
       const gap=rbExpectAt(q)-rbAvg(P), g=clamp(gap,-25,25);
@@ -19962,7 +20116,7 @@ function rbProject(spend,split,guest,prio,set){
     if(typeof o.emergEnd==="number")o.mile.emerg=o.emergEnd; if(o.done!=null&&R.done==null)o.mile.done=o.done;
   } finally { GAME.rebuild=saveR; GAME.turn=saveT; }
   const n=Math.max(1,o.n);
-  for(const k of PULL)o.pull[k]/=n; o.boom.gdp/=n; o.boom.unemployment/=n;
+  for(const k of PULL)o.pull[k]/=n; o.home/=n; o.boom.gdp/=n; o.boom.unemployment/=n;
   o.mood=mood; o.fraud=1-noFraud;
   for(const k of svcK){ const v=rbServiceOpen(k,R); if(v>=50)o.svcAt[k][50]="now"; if(v>=90)o.svcAt[k][90]="now"; }
   return o;
@@ -32026,7 +32180,7 @@ function prPartyFull(pid){ return "the "+prParty(pid).name+" Party"; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.20";
+const GAME_VERSION="16.21";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -32161,6 +32315,7 @@ const VERSION_HISTORY=[
   ["16.18","January 1, 2027","Washington sends more after the Big One. It pays 75% of the rebuild until the work is finished, more of the Oregon Health Plan for two years, and lends the state half of the taxes the quake cost it. Congress also passes a recovery package you choose how to spend, and the Federal Assistance tab shows all of it."],
   ["16.19","January 1, 2027","The rebuild's map has a full range of colors: each county shades from ruins through heavy and light damage to rebuilt, by how hard it was hit, and the displaced have a scale of their own. Its icons are redrawn, each track in its own color, and Douglas, Josephine and Jackson counties are now part of the quake zone."],
   ["16.20","January 1, 2027","The Big One: click a region on the map and its card opens, with how it is recovering and what you can do there, including the laws that help it, sent to the floor from the card. The tabs are gone: the decisions for the whole state are listed in the card for all of Oregon."],
+  ["16.21","January 1, 2027","The Big One: each region has its own decisions. Choose what it fixes first, how much temporary housing stands there, and one special project: reopen the Port of Portland early, build a temporary I-5 crossing, reopen Highway 101, or pay the towns hosting the displaced."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
