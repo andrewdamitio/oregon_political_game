@@ -1492,7 +1492,7 @@
   .re{width:100%;max-width:940px;color:var(--ink)} .re-kick{font-family:var(--font-display);letter-spacing:2px;font-size:14px;color:var(--muted-1)}
   .egrand h2.re-head{font-family:var(--font-display);font-weight:700;letter-spacing:.5px;font-size:clamp(32px,5.4vw,58px);line-height:1.1;margin:8px 0 10px;color:var(--ink);text-wrap:balance} .egrand h2.re-head.good{color:var(--good)}
   .re-sub{font-size:16px;line-height:1.5;max-width:720px;margin:0 auto 16px} .re-h{font-family:var(--font-display);font-size:19px;font-weight:600;margin:14px 0 8px;text-align:left}
-  .re-cost{margin:6px 0 0;font-size:14.5px;line-height:1.5;text-align:left} .re-marks,.re-bill{text-align:left} .re-regs{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left}
+  .re-cost{margin:6px 0 0;font-size:14.5px;line-height:1.5;text-align:left} .re-marks,.re-bill{text-align:left} .rb-rec.re-marks{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))} .re-regs{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left}
   .re-reg{border:1px solid var(--line);border-radius:7px;padding:10px 13px;background:rgba(0,0,0,.03)} .re-t{display:flex;justify-content:space-between;gap:10px;font-size:15px} .re-t span{font-family:var(--font-data);font-size:13.5px} .re-reg p{margin:5px 0 0;font-size:13.5px;line-height:1.45}
   .re-reg ul{list-style:none;margin:7px 0 0;padding:0;font-size:13px} .re-reg li{display:flex;gap:7px;align-items:center;padding:1px 0} .re-reg li .ico{width:15px;height:15px;flex:none}
   .re-vote{width:100%;max-width:940px;border-top:2px solid var(--ink);margin-top:18px;padding-top:20px;font-family:var(--font-display);font-size:24px;font-weight:600} .egrand .eg-result.small{font-size:clamp(34px,6vw,54px)}
@@ -11224,7 +11224,7 @@ const DILEMMAS={
   rbLastPush:{title:"The Last Push", icon:"muscle", once:true,
     text:()=>{ if(!rbOn())return ""; const R=GAME.rebuild, miss=RB_MARKS.filter(M=>!rbBackOk(M,R)), n=RB_MARKS.length-miss.length;
       return "The rebuild is "+(rbDone()?"finished":Math.round(rbAvg())+"% done")+", and Oregon holds "+(n?n+" of the "+RB_MARKS.length+" marks you set for bringing the state back":"none of the "+RB_MARKS.length+" marks you set for bringing the state back")+". "
-        +miss.map(M=>M.k==="away"?M.fmt(rbBackNow(M,R))+" people are still away, and the mark is "+M.fmt(M.goal())+".":({jobs:"Unemployment",homeless:"Homelessness",health:"Public health"})[M.k]+" stands at "+M.fmt(rbBackNow(M,R))+", and the mark is "+M.fmt(M.goal())+".").join(" ")+"\n\n"
+        +miss.map(M=>M.k==="away"?M.fmt(rbBackNow(M,R))+" people are still away, and the mark is "+M.fmt(M.goal())+".":M.k==="books"?"The state owes "+M.fmt(rbBackNow(M,R))+", and the mark is "+M.fmt(M.goal())+".":({jobs:"Unemployment",homeless:"Homelessness",health:"Public health"})[M.k]+" stands at "+M.fmt(rbBackNow(M,R))+", and the mark is "+M.fmt(M.goal())+".").join(" ")+"\n\n"
         +"There is money and time for one big effort before "+(scenEnds()&&GAME.term>=2?"you leave office":"voters move on to other things")+". Your budget office says to pick one thing and do it properly."; },
     influence:()=>-1,
     options:[
@@ -15995,8 +15995,8 @@ const SITUATIONS={
     groupMood:{timber:-9,rural:-8,blueCollar:-2}},
   fiscalCrisis:{name:"Structural Deficit Crisis", kind:"bad", category:"condition",
     desc:"Oregon's reserves are depleted and the state is carrying structural debt from consecutive unbalanced budgets. Borrowing costs are rising, agency heads are quietly rationing, and the bond market is watching. A reckoning is coming, and every month it waits the cuts get deeper.",
-    trigger:()=>(GAME.structuralDebt||0)>fiscalCrisisThreshold() || (GAME.deficitStreak||0)>=4,
-    clear:()=>(GAME.structuralDebt||0)<fiscalCrisisThreshold()*0.375 && (GAME.deficitStreak||0)===0, onClear:{capital:4},
+    trigger:()=>(GAME.structuralDebt||0)>fiscalCrisisThreshold() || fiscalStreakBad(),
+    clear:()=>(GAME.structuralDebt||0)<fiscalClearLine() && ((GAME.deficitStreak||0)===0||fiscalEndRoom()>0), onClear:{capital:4},
     watch:{metric:"balance", startAt:-0.5, clearAt:0.5, badHigh:false},
     // No cost of its own: the crisis ends when the debt comes down, and a
     // standing +$0.45B on the books deepened the deficit that built the debt.
@@ -16303,12 +16303,12 @@ function _sitAge(sid){ return (GAME.situationAge&&GAME.situationAge[sid])||0; }
 
   S.fiscalCrisis.feeds=()=>{
     const line=fiscalCrisisThreshold(), debt=GAME.structuralDebt||0;
-    const streak=GAME.deficitStreak||0, bal=GAME.lastBalance||0;
+    const streak=GAME.deficitStreak||0, bal=GAME.lastBalance||0, room=fiscalQuakeRoom(), endRoom=fiscalEndRoom(), out=fiscalClearLine();
     return {
-      begin:[[ fc("Accumulated debt above $"+line.toFixed(2)+"B", fmtB(debt,2)+"", debt>line, "budget") ],
-             [ fc("Four straight quarters of deficit", streak+" in a row", streak>=4, "budget") ]],
-      end:[[ fc("Debt back under $"+(line*0.375).toFixed(2)+"B", fmtB(debt,2)+"", debt<line*0.375, "budget"),
-             fc("AND not running a deficit", streak?("deficit, "+streak+" quarters running"):"balanced or better", streak===0, "budget") ]],
+      begin:[[ fc("Accumulated debt above $"+line.toFixed(2)+"B"+(room>0?", a line the quake has raised":""), fmtB(debt,2)+"", debt>line, "budget") ],
+             [ fc("Four straight quarters of deficit"+(room>0?", with debt above $"+room.toFixed(2)+"B":""), streak+" in a row", fiscalStreakBad(), "budget") ]],
+      end:[[ fc("Debt back under $"+out.toFixed(2)+"B", fmtB(debt,2)+"", debt<out, "budget") ].concat(endRoom>0?[]:[
+             fc("AND not running a deficit", streak?("deficit, "+streak+" quarters running"):"balanced or better", streak===0, "budget") ])],
       noProgress:true,
       note:"Your budget is running "+(bal>=0
         ?("a $"+bal.toFixed(2)+"B surplus, and a surplus pays the debt down before it does anything else")
@@ -18095,7 +18095,7 @@ const RB_CARDS=[["rbPowers",1],["rbShelter",2],
   // the second term
   ["rbHomecoming",16,()=>(GAME.rebuild.left||0)>=RB_HOME_MIN],["rbCapitol",17],["rbMemorial",18],["rbCoast",19,()=>(GAME.rebuild.perm||0)>=RB_LOST_TOWNS[0][0]],["rbLawsuits",20],["rbNextOne",22],
   // two years from the end, while a mark of Bring Oregon Back is still missing
-  ["rbLastPush",24,()=>rbBackOn()&&rbBackCount(GAME.rebuild)<RB_MARKS.length,true],
+  ["rbLastPush",24,()=>rbBackOn()&&RB_MARKS.some(M=>M.k!=="books"&&!rbBackOk(M,GAME.rebuild)),true],
   // the last two years: what was owed to others, what it all cost, and what is left for the next governor
   ["rbTheirTurn",25,()=>GAME.rebuild.emergEnd!=null],["rbBillDue",27,()=>{ const X=rbLedger(); return rbAvg()>=95&&!!X&&X.state>=1&&X.debt>=1; }],
   ["rbLetter",29,()=>rbScen()&&termLimited(),true]];
@@ -18572,9 +18572,11 @@ function rbFireX(){ return rbOn()&&GAME.activeSituations.wildfireSeason?RB_FIRE_
 function rbVerdict(R){ const V=rbVerdictText(R); return V?`<div class="rb-verdict"><b>${V.head}</b><span>${V.tail}</span></div>`:""; }
 function rbVerdictText(R){ R=R||GAME.rebuild; if(!R)return null;
   const left=R.left||0;
-  const nb=rbBackOn(R)?rbBackCount(R):1;
+  const nb=rbBackOn(R)?rbBackCount(R):1, owing=rbBackOn(R)&&nb===RB_MARKS.length-1&&!rbBackOk(RB_MARKS.find(M=>M.k==="books"),R),   // only the books are missing
+    back=rbBackOn(R)?RB_MARKS.filter(M=>M.k!=="books"&&rbBackOk(M,R)).length:1;   // the books alone are not the state coming back
   const head=R.done!=null&&nb===RB_MARKS.length?"The governor who brought Oregon back"
-    :R.done!=null&&nb===0?"The buildings came back, and the state did not"
+    :R.done!=null&&owing?"Oregon came back on borrowed money"
+    :R.done!=null&&back===0?"The buildings came back, and the state did not"
     :R.done!=null&&left>=100000?"Oregon was rebuilt, too late for many"
     :R.done!=null?"The governor who rebuilt Oregon"
     :R.met!=null?"A rebuild that kept its promise"
@@ -18586,7 +18588,7 @@ function rbVerdictText(R){ R=R||GAME.rebuild; if(!R)return null;
     :left>=40000?" "+left.toLocaleString("en-US")+" Oregonians left along the way."
     :" Most Oregonians stayed and saw it through.";
   const nx=rbNextDoneCount(R), np=nx?" "+(nx===1?"One region":["","","Two","Three","Four","Five","Six","Seven","Eight"][nx]+" plans")+(nx===1?"'s plan for what comes next was":" for what comes next were")+" finished before you left.":"";
-  return {head, tail:(tail+np).trim(), good:R.done!=null&&nb>0&&(left<100000||nb===RB_MARKS.length)}; }
+  return {head, tail:(tail+np).trim(), good:R.done!=null&&back>0&&(left<100000||nb===RB_MARKS.length||owing)}; }
 function rbClawback(R){ R=R||GAME.rebuild; if(!R)return 0;
   let x=RB_CLAW_BASE+(R.fraud?RB_CLAW_FRAUD:0)+(R.powers?RB_CLAW_POWERS:0);
   if(R.fedRules)x*=RB_CLAW_FEDRULES;
@@ -19269,7 +19271,7 @@ function rbStart(){
   // what the retrofits kept standing: 12% of each with the Preparedness Act fully built
   const head=Math.max(0,Math.round((1-mit)*60));
   GAME.rebuild={homes:head, bridges:head, hospitals:head, d0:Math.round(RB_DISPLACED0*mit/1000)*1000,
-    pace:"steady", prio:"even", mods:{homes:1, bridges:1, hospitals:1}, surcharge:[], met:null, t0:GAME.turn,
+    debt0:GAME.structuralDebt||0, pace:"steady", prio:"even", mods:{homes:1, bridges:1, hospitals:1}, surcharge:[], met:null, t0:GAME.turn,
     left:0, leftQ:0, backQ:0, leaveX:1, fuelLen:RB_FUEL_LEN, powerBoost:0};
   const R=GAME.rebuild;
   R.hist=[{t:GAME.turn, h:R.homes, b:R.bridges, p:R.hospitals}];
@@ -19617,27 +19619,50 @@ const RB_BILL=[["first","The first weekend","The reserves the quake emptied and 
 function rbBillOf(R){ R=R||GAME.rebuild; if(!R)return null; if(!R.bill){ R.bill={t:GAME.turn}; for(const r of RB_BILL)R.bill[r[0]]=0; R.bill.fed=0; } return R.bill; }
 function rbBillAdd(k,v){ const B=rbBillOf(); if(B&&v>0)B[k]=+((B[k]||0)+v).toFixed(4); }
 function rbRecoveryLawCost(){ let t=0; for(const id in POLICIES){ const p=POLICIES[id]; if(p.scen==="bigOne"&&p.enacted!==false&&id!=="rebuildBonds")t+=Math.max(0,policyNetCost(p)); } return t*govOpsEffMult(); }
-function rbBillTick(){
-  const R=GAME.rebuild; if(!R)return;
+/* what the quake costs a year as things stand, and what Washington pays of it */
+function rbBillYear(R){
   const crews=Math.max(0,rbPkgYear(R)-rbPkgRevenue());   // the package's part that goes to the crews is on top of the budget's line
-  rbBillAdd("em",quakeBudgetCost()/4); rbBillAdd("work",(rbSpend()+crews)/4); rbBillAdd("laws",rbRecoveryLawCost()/4); rbBillAdd("next",rbNextCost(R)/4);
-  rbBillAdd("tax",(rbDone(R)?rbTaxLost():rbTaxGap())/4);
-  rbBillAdd("fed",(fedEmergRevenue()+rbFedMatch()+rbMedRevenue()+rbPkgYear(R))/4);
+  return {em:quakeBudgetCost(), work:rbSpend()+crews, laws:rbRecoveryLawCost(), next:rbNextCost(R), tax:rbDone(R)?rbTaxLost():rbTaxGap(), fed:fedEmergRevenue()+rbFedMatch()+rbMedRevenue()+rbPkgYear(R)};
 }
+function rbShareYear(R){ const Y=rbBillYear(R); return Y.em+Y.work+Y.laws+Y.next+Y.tax-Y.fed; }
+function rbBillTick(){
+  const R=GAME.rebuild; if(!R)return; rbDebt0(R);
+  const Y=rbBillYear(R); for(const k in Y)rbBillAdd(k,Y[k]/4);
+  (R.bill.h=R.bill.h||[]).push({t:GAME.turn+1, v:+rbDebtMark(R).toFixed(2)});   // the mark moves with the bill, and its chart follows it
+}
+/* ROOM TO BORROW. A state in a disaster has to be able to owe more than in an
+   ordinary year. What the quake left to Oregon is excused, and RB_BOOKS_ROOM
+   on top of it, because the ordinary budget runs short too while the economy
+   is down. Within that room there is no Structural Deficit Crisis
+   (fiscalCrisisThreshold), and the fifth mark of Bring Oregon Back holds
+   (rbDebtMark, which also allows what the state owed before the quake,
+   R.debt0). Outside the scenario the crisis's room closes over RB_ROOM_FADE
+   quarters once the rebuild is finished. A flat sum, so that spending more on
+   the recovery never buys room for anything else. */
+const RB_BOOKS_ROOM=15, RB_ROOM_FADE=40;
+function rbDebt0(R){
+  if(R.debt0==null){ const X=rbLedger(R), late=!X||X.since!=null; R.debt0=late?+Math.max(0,(GAME.structuralDebt||0)-(X?X.state:0)).toFixed(3):0; }   // a save from before the account: what it owed then is not held against it
+  return R.debt0; }
+function rbBooksRoom(R){ return RB_BOOKS_ROOM*clamp((R.d0||0)/RB_DISPLACED0,0.3,1); }
+function rbDebtRoom(R){ const X=rbLedger(R); return (X?X.state:0)+rbBooksRoom(R); }
+/* what the line is made of, in words */
+function rbMarkWhy(R){ const X=rbLedger(R), u=v=>"$"+v.toFixed(1)+"B", d0=rbDebt0(R), A=[], r1=v=>+v.toFixed(1); let rest=r1(rbDebtMark(R)); if(X&&X.state>=0.05){ A.push(u(X.state)+" the quake left to Oregon"); rest-=r1(X.state); } if(d0>=0.05){ rest-=r1(d0); A.push(u(d0)+" it owed "+(X&&X.since==null?"before the quake":"when this save began counting")); } A.push(u(rest)+" more, because a state in a disaster has to borrow to get by"); return rbAnd(A); }
+function rbDebtMark(R){ R=R||GAME.rebuild; return rbDebt0(R)+rbDebtRoom(R); }
+function fiscalQuakeRoom(){ const R=GAME.rebuild; if(!R||!rbOn())return 0; return rbDebtRoom(R)*(rbScen()||R.done==null?1:clamp(1-(GAME.turn-R.done)/RB_ROOM_FADE,0,1)); }
 function rbLedger(R){ R=R||GAME.rebuild; const B=R&&R.bill; if(!B)return null;
   const rows=RB_BILL.map(r=>({k:r[0],n:r[1],d:r[2],v:B[r[0]]||0})).filter(r=>r.v>=0.05), total=rows.reduce((a,r)=>a+r.v,0), fed=Math.min(B.fed||0,total), debt=GAME.structuralDebt||0;
   return {rows, total, fed, state:total-fed, debt, interest:debt*creditDebtRate(), since:B.t>(GAME.quakeTurn||0)+1?B.t:null}; }
 function rbBillDebtText(X){ const u=v=>"$"+v.toFixed(1)+"B";
   return (X.debt<0.05?"The state owes nothing today, so the bill is paid."
     :X.debt<=X.state?"The state still owes "+u(X.debt)+". The budget has already covered the rest of Oregon's share."
-    :"The state owes "+u(X.debt)+" today. The quake explains at most "+u(X.state)+" of that, and the other "+u(X.debt-X.state)+" comes from ordinary budgets that did not balance, and from interest.")
+    :"The state owes "+u(X.debt)+" today. The quake explains at most "+u(X.state)+" of that, and the other "+u(+X.debt.toFixed(1)-+X.state.toFixed(1))+" comes from ordinary budgets that did not balance, and from interest.")
     +(X.interest>=0.05?" Interest on the debt costs "+u(X.interest)+" a year.":""); }
 function rbBillTiles(X){ const u=v=>"$"+v.toFixed(1)+"B", t=(v,l,s,c)=>`<div class="rb-t${c?" "+c:""}"><b>${v}</b><span>${l}</span>${s?`<i>${s}</i>`:""}</div>`;
   return t(u(X.total),"The quake's bill","$"+(Math.round(X.total*1e9/RB_OR_POP/100)*100).toLocaleString("en-US")+" for each Oregonian")+t(u(X.fed),"Paid by Washington",Math.round(X.fed/Math.max(0.01,X.total)*100)+"% of it")
     +t(u(X.state),"Left to Oregon","")+t(u(X.debt),"The state's debt today","",X.debt>=0.05?"bad":"ok"); }
 function rbBillHTML(R){ const X=rbLedger(R); if(!X)return ""; const mx=Math.max(0.01,...X.rows.map(r=>r.v));
   return `<div class="rb-sum">Everything the quake has cost since it struck, and who paid.${X.since!=null?" This save began counting in "+turnLabel(X.since)+", so what came before is not in it.":""}</div>
-    <div class="rb-rec rb-bt">${rbBillTiles(X)}</div><div class="rb-how">${rbBillDebtText(X)}</div>
+    <div class="rb-rec rb-bt">${rbBillTiles(X)}</div><div class="rb-how">${rbBillDebtText(X)}</div><div class="rb-how">The state can owe up to $${rbDebtMark(R).toFixed(1)}B before the debt is its own doing and not the quake's: ${rbMarkWhy(R)}.</div>
     <div class="rb-ph">Where it went</div><ul class="rb-bill">${X.rows.map(r=>`<li><b>${r.n}</b><span class="rb-bb"><i style="width:${(r.v/mx*100).toFixed(1)}%"></i></span><em>$${r.v.toFixed(1)}B</em><p>${r.d}</p></li>`).join("")}</ul>`; }
 /* what each way of paying raises: a share of what was left to Oregon, within limits ($B) */
 const RB_PAY={tax:[0.1,1,3], firms:[0.05,0.5,1.5], sale:[0.03,0.3,0.8]};
@@ -19649,13 +19674,13 @@ function rbPayText(){ const p=GAME._rbPaid; GAME._rbPaid=null; if(!p)return ""; 
 const RB_LETTERS=["Your letter to the next governor listed everything that went wrong, and you published it.","You left the next governor a plan for the next disaster, with money behind it.","Your letter asked the next governor for one thing, which was to finish what you started.","You left the next governor a desk with nothing on it."];
 /* THE ENDING. After the Big One closes with your second term, and its last
    screen is about Oregon before it is about the vote: the verdict, the
-   rebuild played back, the four marks, and what you leave in each part of the
+   rebuild played back, the five marks, and what you leave in each part of the
    state. The race for your successor follows. */
 function rbEnding(r){ return !!(r&&r.successor&&rbScen()&&GAME.rebuild); }
 function rbEndingHTML(){
   const R=GAME.rebuild, V=rbVerdictText(R), n=x=>x.toLocaleString("en-US"), D=rbRegDisplaced(R);
   const tile=(v,lab,sub,ok)=>`<div class="rb-t ${ok?"ok":"bad"}"><b>${v}</b><span>${lab}</span><i>${sub}</i></div>`;
-  const marks=rbBackOn(R)?RB_MARKS.map(M=>{ const ok=rbBackOk(M,R); return tile(M.fmt(rbBackNow(M,R)),M.m==="unemployment"?"Unemployment":M.name,(ok?"Won back":"Not won back")+": the mark was "+M.fmt(M.goal()),ok); })
+  const marks=rbBackOn(R)?RB_MARKS.map(M=>{ const ok=rbBackOk(M,R); return tile(M.fmt(rbBackNow(M,R)),M.m==="unemployment"?"Unemployment":M.name,(M.k==="books"?(ok?"Held":"Not held"):ok?"Won back":"Not won back")+": the mark was "+M.fmt(M.goal()),ok); })
     :Object.keys(RB_TRACKS).map(k=>tile(Math.round(R[k])+"%",RB_TRACKS[k].name,"The goal was "+RB_GOAL+"%",R[k]>=RB_GOAL)).concat(tile(n(rbDisplaced(R)),"Still displaced","The goal was fewer than "+n(RB_DISPLACED_GOAL),rbDisplaced(R)<RB_DISPLACED_GOAL));
   const regs=["metro","valley","coast","east"].map(r=>{ const v=r==="east"?100:rbRegAvg(r,R), done=v>=99.95, lost=r==="coast"?(R.lost||[]):[];
     const head=r==="east"?((R.eastStay||0)>=100?n(R.eastStay)+" newcomers stayed":"The hosts"):done?"Rebuilt":Math.round(v)+"% rebuilt";
@@ -19813,9 +19838,10 @@ function rbSetSpend(v){
   GAME.log.push(ico('wrench')+" The rebuild's pace is set to $"+(v*rbCostX()).toFixed(1)+"B a year");
 }
 /* BRING OREGON BACK. The buildings come back years before the state does, so
-   once the emergency is over the rebuild has a second goal: four marks, each
-   read against the quarter the quake struck (rbBefore). The first time one is
-   won back (a mark the quake never took pays nothing) it pays RB_BACK_MANDATE and RB_BACK_CAPITAL, all four pay
+   once the emergency is over the rebuild has a second goal: five marks. Four
+   are read against the quarter the quake struck (rbBefore), and the fifth,
+   the state's books, against what the quake can explain (rbDebtMark). The first time one is
+   won back (a mark the quake never took pays nothing) it pays RB_BACK_MANDATE and RB_BACK_CAPITAL, all five pay
    RB_BACKALL_MANDATE and RB_BACKALL_CAPITAL more, and the record counts the
    marks that hold as you leave office. R.worst keeps the worst each has been
    since the quake, which is where its bar starts. People settled away for
@@ -19826,14 +19852,23 @@ const RB_MARKS=[
     say:"away from Oregon"},
   {k:"jobs", name:"Jobs", icon:"briefcase", m:"unemployment", low:true, goal:()=>rbBefore("unemployment")+RB_BACK_JOBS, fmt:v=>v.toFixed(1)+"%", say:"unemployment"},
   {k:"homeless", name:"Homelessness", icon:"tent", m:"homelessness", low:true, goal:()=>rbBefore("homelessness")+RB_BACK_HOMELESS, fmt:v=>String(Math.round(v)), say:"on the homelessness score"},
-  {k:"health", name:"Public health", icon:"hospital", m:"health", low:false, goal:()=>rbBefore("health")-RB_BACK_HEALTH, fmt:v=>String(Math.round(v)), say:"on the public health score"}
+  {k:"health", name:"Public health", icon:"hospital", m:"health", low:false, goal:()=>rbBefore("health")-RB_BACK_HEALTH, fmt:v=>String(Math.round(v)), say:"on the public health score"},
+  {k:"books", name:"The state's books", icon:"bank", low:true, now:()=>GAME.structuralDebt||0, goal:()=>rbDebtMark(), fmt:v=>"$"+v.toFixed(1)+"B", say:"of debt"}
 ];
+/* how fast the debt gains on its mark, $B a year: the deficit, less what the quake itself is adding to the bill */
+function rbBooksDrift(R){ return -budgetBalance().balance-rbShareYear(R); }
+function rbBooksWhy(R,ok,v,g){
+  const b=budgetBalance().balance, d=rbBooksDrift(R), u=x=>"$"+x.toFixed(1)+"B", end=SCENARIOS.bigOne.endsAfter*GAME.termLengthTurns-1, by=GAME.turn+Math.ceil(Math.abs(v-g)/Math.max(0.01,Math.abs(d)/4)), out=R.goalT==null&&by>end;
+  const bal=b>=0.05?"The budget has a surplus of "+u(b)+" a year":b<=-0.05?"The budget is short "+u(-b)+" a year":"The budget balances";
+  if(ok&&g-v<0.05)return "No room is left. "+bal;
+  if(ok)return "Room for "+u(g-v)+" more. "+bal+(d<=0.05?"":out?", and the room lasts until you leave office":", and at that pace the room runs out in "+turnLabel(by));
+  return bal+(d>=-0.05?", so the debt is not coming back to the mark":out?". At that pace the mark comes after the scenario ends":". At that pace the mark comes in "+turnLabel(by)); }
 function rbBackNow(M,R){ return M.now?M.now(R||GAME.rebuild):METRICS[M.m].value; }
 function rbBackOk(M,R,v){ if(v==null)v=rbBackNow(M,R); const g=M.goal(); return M.low?v<=g:v>=g; }
 /* where a mark stands: "ok", "slip" (held now, but the statistic is heading past it), "no" or "gone" */
-function rbBackState(M,R){ R=R||GAME.rebuild; if(M.k==="away"&&rbBackLost(R))return "gone"; if(!rbBackOk(M,R))return "no"; return M.m&&!rbBackOk(M,R,rbBackHeading(M))?"slip":"ok"; }
+function rbBackState(M,R){ R=R||GAME.rebuild; if(M.k==="away"&&rbBackLost(R))return "gone"; if(!rbBackOk(M,R))return "no"; return (M.m||M.k==="books")&&!rbBackOk(M,R,rbBackHeading(M))?"slip":"ok"; }
 function rbBackTitle(M){ return M.k==="jobs"?"Unemployment":M.name; }
-function rbBackSlipText(R){ const A=RB_MARKS.filter(M=>rbBackState(M,R)==="slip").map((M,i)=>i?rbBackTitle(M).toLowerCase():rbBackTitle(M)); return A.length?" "+rbAnd(A)+(A.length>1?" are":" is")+" slipping.":""; }
+function rbBackSlipText(R){ const A=RB_MARKS.filter(M=>rbBackState(M,R)==="slip").map((M,i)=>i?rbBackTitle(M).toLowerCase():rbBackTitle(M)); return A.length?" "+rbAnd(A)+(A.length>1||rbBackState(RB_MARKS.find(M=>M.k==="books"),R)==="slip"?" are":" is")+" slipping.":""; }
 function rbBackCount(R){ return RB_MARKS.filter(M=>rbBackOk(M,R)).length; }
 /* the second goal is on once the emergency is over */
 function rbBackOn(R){ R=R||GAME.rebuild; return !!R&&R.emergEnd!=null; }
@@ -19842,14 +19877,14 @@ function rbBackTick(){
   const R=GAME.rebuild; R.worst=R.worst||{};
   for(const M of RB_MARKS){ const v=rbBackNow(M,R), w=R.worst[M.k]; R.worst[M.k]=w==null?v:M.low?Math.max(w,v):Math.min(w,v); }
   if(!rbBackOn(R))return;
-  R.back=R.back||{};
-  for(const M of RB_MARKS){ if(R.back[M.k]!=null||!rbBackOk(M,R)||rbBackOk(M,R,R.worst[M.k]))continue;   // a mark never lost is not won back
+  R.back=R.back||{}; if((GAME.structuralDebt||0)>rbDebtMark(R))R.booksLost=true;   // its mark moves, so the worst debt says nothing
+  for(const M of RB_MARKS){ if(R.back[M.k]!=null||!rbBackOk(M,R)||(M.k==="books"?!R.booksLost:rbBackOk(M,R,R.worst[M.k])))continue;   // a mark never lost is not won back
     R.back[M.k]=GAME.turn;
     GAME.mandateShock=(GAME.mandateShock||0)+RB_BACK_MANDATE; GAME.capital=clamp(GAME.capital+RB_BACK_CAPITAL,0,100);
     GAME.log.push(ico(M.icon)+" Bringing Oregon back: "+M.name.toLowerCase()+" has reached its mark. +"+RB_BACK_MANDATE+" mandate, +"+RB_BACK_CAPITAL+" political capital"); }
   // after the first time, a mark lost or won again is news without a reward
   { const was=R.held||{}; R.held={}; for(const M of RB_MARKS){ const ok=rbBackOk(M,R); R.held[M.k]=ok; if(was[M.k]==null||was[M.k]===ok||R.back[M.k]===GAME.turn)continue;
-    GAME.log.push(ico(M.icon)+" Bringing Oregon back: "+rbBackTitle(M).toLowerCase()+(ok?" is back at its mark":" has slipped past its mark, at "+M.fmt(rbBackNow(M,R)))); } }
+    GAME.log.push(ico(M.icon)+" Bringing Oregon back: "+rbBackTitle(M).toLowerCase()+(M.k==="books"?(ok?" are back within their mark":" have slipped past their mark, with "+M.fmt(rbBackNow(M,R))+" owed"):ok?" is back at its mark":" has slipped past its mark, at "+M.fmt(rbBackNow(M,R)))); } }
   if(R.backAll==null&&rbDone(R)&&Object.keys(R.back).length&&rbBackCount(R)===RB_MARKS.length){
     R.backAll=GAME.turn;
     GAME.mandateShock=(GAME.mandateShock||0)+RB_BACKALL_MANDATE; GAME.capital=clamp(GAME.capital+RB_BACKALL_CAPITAL,0,100);
@@ -19857,7 +19892,7 @@ function rbBackTick(){
     recordEvent("bright","rbBackAll","Oregon came back from the quake",{link:"s_cascadiaQuake"});
     pushSplash({title:"Oregon Is Back", icon:"sparkle", choice:"No decision: good news", noChoice:true,
       fx:[{who:"Your mandate",val:RB_BACKALL_MANDATE,kind:"mand"},{who:"Political Capital",val:RB_BACKALL_CAPITAL,kind:"cap"}],
-      desc:rbSinceText(rbQ())+" after the quake, the state has caught up with its buildings. Unemployment is "+METRICS.unemployment.value.toFixed(1)+"%, homelessness and public health are close to where they stood before the fault broke, and fewer than "+RB_BACK_AWAY.toLocaleString("en-US")+" of the Oregonians who left are still away.\n\nYour mandate rises by "+RB_BACKALL_MANDATE+", and you gain "+RB_BACKALL_CAPITAL+" political capital. Your record counts the marks that still hold when you leave office."});
+      desc:rbSinceText(rbQ())+" after the quake, the state has caught up with its buildings. Unemployment is "+METRICS.unemployment.value.toFixed(1)+"%, homelessness and public health are close to where they stood before the fault broke, the state owes no more than the quake can explain, and fewer than "+RB_BACK_AWAY.toLocaleString("en-US")+" of the Oregonians who left are still away.\n\nYour mandate rises by "+RB_BACKALL_MANDATE+", and you gain "+RB_BACKALL_CAPITAL+" political capital. Your record counts the marks that still hold when you leave office."});
   }
 }
 function rbPushPay(){ GAME.capital=clamp(GAME.capital-3,0,100); GAME.structuralDebt=+((GAME.structuralDebt||0)+RB_PUSH_DEBT).toFixed(3); }
@@ -19866,7 +19901,8 @@ function rbPushPay(){ GAME.capital=clamp(GAME.capital-3,0,100); GAME.structuralD
    tick in by the same inertia. The causes are metricContributors' own
    rows, the ones pushing the wrong way, largest first, each a link. */
 const RB_BACK_CAUSES=3, RB_BACK_CAUSE_MIN=0.03;
-function rbBackHeading(M){ const m=METRICS[M.m]; return clamp(metricTarget(M.m)+(GAME.grudges||[]).reduce((s,g)=>s+(g.target==="m_"+M.m?g.value:0),0),m.min,m.max); }
+function rbBackHeading(M){ if(M.k==="books")return Math.max(0,(GAME.structuralDebt||0)+rbBooksDrift(GAME.rebuild));   // a year on, against the mark as it stands
+  const m=METRICS[M.m]; return clamp(metricTarget(M.m)+(GAME.grudges||[]).reduce((s,g)=>s+(g.target==="m_"+M.m?g.value:0),0),m.min,m.max); }
 function rbBackCauses(M){
   const min=Math.abs(M.goal())*RB_BACK_CAUSE_MIN, rows=metricContributors(M.m).filter(c=>!c.base).map(c=>({n:c.name.replace(/<span[^>]*>.*?<\/span>/g,"").replace(/<[^>]*>/g,"").replace(/↪/g,"").split(" — ")[0].replace(/\s*\([^()]*\)\s*$/,"").trim(), v:c.v, link:c.link}));
   for(const g of GAME.grudges||[])if(g.target==="m_"+M.m)rows.push({n:g.label||"Lingering effects", v:g.value});
@@ -19884,6 +19920,7 @@ function rbBackWhy(M,R){
     if(ok||rbBackLost(R))return "";
     const net=(R.backQ||0)-(R.leftQ||0), by=rbBackHomeBy(R), end=SCENARIOS.bigOne.endsAfter*GAME.termLengthTurns-1;
     return net<=0?"No more are coming home than are leaving":net.toLocaleString("en-US")+" more came home than left last quarter"+(by==null?"":R.goalT==null&&by>end?". At that pace the mark comes after the scenario ends":". At that pace the mark comes in "+turnLabel(by)); }
+  if(M.k==="books")return rbBooksWhy(R,ok,rbBackNow(M,R),M.goal());
   const t=rbBackHeading(M), will=rbBackOk(M,R,t);
   if(ok&&will)return "";
   const cs=rbBackCauses(M).map(c=>c.link?`<span class="sf-l" data-detail="${c.link}">${c.n}</span>`:c.n);
@@ -19892,12 +19929,12 @@ function rbBackWhy(M,R){
 }
 function rbBackRowsHTML(R,why){
   return RB_MARKS.map(M=>{ const v=rbBackNow(M,R), g=M.goal(), ok=rbBackOk(M,R), w=(R.worst&&R.worst[M.k]!=null)?R.worst[M.k]:v, span=w-g,
-      pct=ok?100:Math.abs(span)<1e-6?0:clamp((w-v)/span*100,0,100), gone=M.k==="away"&&rbBackLost(R), law=M.k==="away"?rbLawRef("rightToReturn"):null;
-    const need=(M.low?M.fmt(g)+" or fewer":M.fmt(g)+" or more").replace("% or fewer","% or lower"), was=M.m?" · "+M.fmt(rbBefore(M.m))+" before the quake":"";
+      pct=ok?100:M.k==="books"?g/Math.max(0.01,v)*100:Math.abs(span)<1e-6?0:clamp((w-v)/span*100,0,100), gone=M.k==="away"&&rbBackLost(R), law=M.k==="away"?rbLawRef("rightToReturn"):null;
+    const need=(M.low?M.fmt(g)+" or fewer":M.fmt(g)+" or more").replace("% or fewer","% or lower").replace("B or fewer","B or less"), was=M.m?" · "+M.fmt(rbBefore(M.m))+" before the quake":"";
     const note=gone?`${M.fmt(R.perm)} have settled elsewhere for good, so this mark is out of reach`:ok?(R.back&&R.back[M.k]!=null?"Reached in "+turnLabel(R.back[M.k])+", and holding":"At the mark"):R.back&&R.back[M.k]!=null?"Reached in "+turnLabel(R.back[M.k])+", and since lost":"";
-    return `<div class="rb-row${ok?" ok":""}"><span class="rb-n">${ico(M.icon)} ${M.m?`<span class="sf-l" data-detail="m_${M.m}">${M.name}</span>`:M.name}</span><b class="rb-v">${M.fmt(v)}</b>
+    return `<div class="rb-row${ok?" ok":""}"><span class="rb-n">${ico(M.icon)} ${M.m?`<span class="sf-l" data-detail="m_${M.m}">${M.name}</span>`:M.k==="books"?`<span class="sf-l" data-detail="budget">${M.name}</span>`:M.name}</span><b class="rb-v">${M.fmt(v)}</b>
       <span class="rb-bar"><i style="width:${pct.toFixed(0)}%"></i></span>
-      <span class="rb-s">Mark: ${need}${M.m?"":" "+M.say}${was}${law&&!ok&&!gone&&rbLawOn("rightToReturn")<0.005?` · <span class="sf-l" data-detail="${law.link}">${law.p.name}</span> brings them home faster`:""}</span>${note?`<span class="rb-s">${note}</span>`:""}${(()=>{ const w=why?rbBackWhy(M,R):""; return w?`<span class="rb-s rb-why">${w}.</span>`:""; })()}${why&&!gone?rbNextHelpHTML(M,R):""}</div>`; }).join("");
+      <span class="rb-s">Mark: ${need}${M.m?"":" "+M.say}${M.k==="books"&&why?": "+rbMarkWhy(R):was}${law&&!ok&&!gone&&rbLawOn("rightToReturn")<0.005?` · <span class="sf-l" data-detail="${law.link}">${law.p.name}</span> brings them home faster`:""}</span>${note?`<span class="rb-s">${note}</span>`:""}${(()=>{ const w=why?rbBackWhy(M,R):""; return w?`<span class="rb-s rb-why">${w}.</span>`:""; })()}${why&&!gone?rbNextHelpHTML(M,R):""}</div>`; }).join("");
 }
 /* THE WAY BACK: a small chart for each mark since the quake, the side of its
    line that holds shaded. The statistics come from GAME.history, and the
@@ -19906,14 +19943,14 @@ function rbWayHTML(R){
   R=R||GAME.rebuild; if(!rbBackOn(R))return "";
   const qt=GAME.quakeTurn||0, W=300, H=112, L=6, RT=56, T=10, B=20;
   const A=RB_MARKS.map(M=>{
-    const P=M.m?(GAME.history["m_"+M.m]||[]).filter(h=>h.turn>=qt).map(h=>({t:h.turn,v:h.value})):rbFilm(R).filter(f=>f.a!=null).map(f=>({t:f.t+1,v:f.a}));
+    const P=M.m||M.k==="books"?(GAME.history[M.m?"m_"+M.m:"fund_debt"]||[]).filter(h=>h.turn>=qt).map(h=>({t:h.turn,v:h.value})):rbFilm(R).filter(f=>f.a!=null).map(f=>({t:f.t+1,v:f.a}));
     while(P.length&&P[P.length-1].t>=GAME.turn)P.pop();
     P.push({t:GAME.turn,v:rbBackNow(M,R)}); if(P.length<3)return "";
-    const g=M.goal(), st=rbBackState(M,R), ok=st==="ok", t0=P[0].t, tN=P[P.length-1].t, vs=P.map(p=>p.v).concat(g), sp=Math.max(1e-6,Math.max(...vs)-Math.min(...vs)), lo=Math.min(...vs)-sp*0.1, hi=Math.max(...vs)+sp*0.1;
+    const g=M.goal(), st=rbBackState(M,R), ok=st==="ok", t0=P[0].t, tN=P[P.length-1].t, BH=M.k==="books"&&R.bill&&R.bill.h||[], gAt=t=>{ let v=null; for(const h of BH)if(h.t<=t)v=h.v; return v!=null?v:BH.length?BH[0].v:g; }, GP=P.map(p=>({t:p.t,v:p.t>=GAME.turn?g:gAt(p.t)})), vs=P.map(p=>p.v).concat(GP.map(p=>p.v)), sp=Math.max(1e-6,Math.max(...vs)-Math.min(...vs)), lo=Math.min(...vs)-sp*0.1, hi=Math.max(...vs)+sp*0.1;
     const x=t=>L+(t-t0)/Math.max(1,tN-t0)*(W-L-RT), y=v=>T+(1-(v-lo)/(hi-lo))*(H-T-B), gy=y(g), e=P[P.length-1], ey=y(e.v), cw=(W-L-RT)/Math.max(1,tN-t0);
     const hit=P.map(p=>`<rect class="rbc-hit" x="${(x(p.t)-cw/2).toFixed(1)}" y="${T}" width="${cw.toFixed(1)}" height="${H-T-B}"><title>${turnLabel(p.t)}: ${M.fmt(p.v)}</title></rect>`).join("");
     return `<div class="rw"><div class="rw-t"><b>${M.m==="unemployment"?"Unemployment":M.name}</b><span class="${ok?"ok":st==="slip"?"bad":""}">${{ok:"Holding",slip:"Slipping",no:"Not there yet",gone:"Out of reach"}[st]}</span></div>
-      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${M.m==="unemployment"?"Unemployment":M.name} since the quake, now ${M.fmt(e.v)}. The mark is ${M.fmt(g)} or ${M.low?"lower":"higher"}"><rect class="rw-ok" x="${L}" width="${W-L-RT}" y="${(M.low?gy:T).toFixed(1)}" height="${Math.max(0,M.low?H-B-gy:gy-T).toFixed(1)}"/><line class="rw-g" x1="${L}" x2="${W-RT}" y1="${gy.toFixed(1)}" y2="${gy.toFixed(1)}"/>
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${M.m==="unemployment"?"Unemployment":M.name} since the quake, now ${M.fmt(e.v)}. The mark is ${M.fmt(g)} or ${M.low?"lower":"higher"}">${M.k==="books"?(()=>{ const q=GP.map(p=>x(p.t).toFixed(1)+","+y(p.v).toFixed(1)).join(" "); return `<polygon class="rw-ok" points="${L},${H-B} ${q} ${W-RT},${H-B}"/><polyline class="rw-g" fill="none" points="${q}"/>`; })():`<rect class="rw-ok" x="${L}" width="${W-L-RT}" y="${(M.low?gy:T).toFixed(1)}" height="${Math.max(0,M.low?H-B-gy:gy-T).toFixed(1)}"/><line class="rw-g" x1="${L}" x2="${W-RT}" y1="${gy.toFixed(1)}" y2="${gy.toFixed(1)}"/>`}
       <polyline class="rw-l" points="${P.map(p=>x(p.t).toFixed(1)+","+y(p.v).toFixed(1)).join(" ")}"/><circle class="rw-d" cx="${x(tN).toFixed(1)}" cy="${ey.toFixed(1)}" r="4"/><text class="rw-v" x="${W-RT+8}" y="${(ey+4.5).toFixed(1)}">${M.fmt(e.v)}</text>
       <text class="rbc-ax" x="${L}" y="${H-5}">The quake</text><text class="rbc-ax" x="${W-RT}" y="${H-5}" text-anchor="end">Now</text>${hit}</svg></div>`; }).join("");
   return A?`<div class="rb-way"><div class="rb-ph">The way back <span>Each mark since the quake. The shaded side of the line is where it holds</span></div><div class="rw-g4 rb-chart">${A}</div></div>`:"";
@@ -19921,7 +19958,7 @@ function rbWayHTML(R){
 function rbBackHTML(R){
   if(!rbBackOn(R))return "";
   return `<div class="rb-ph">Bring Oregon back <span>${rbBackCount(R)} of ${RB_MARKS.length} marks hold now</span></div>
-    <div class="rb-how">The buildings come back before the state does. ${R.goalT==null?`Your goal through the end of ${turnLabel(SCENARIOS.bigOne.endsAfter*GAME.termLengthTurns-1)}`:"Your goal for the rest of your time in office"}: reach these four marks and hold them. The first time you win one back adds ${RB_BACK_MANDATE} to your mandate and ${RB_BACK_CAPITAL} political capital, and all four together, with the rebuild finished, add ${RB_BACKALL_MANDATE} and ${RB_BACKALL_CAPITAL} more.</div>
+    <div class="rb-how">The buildings come back before the state does. ${R.goalT==null?`Your goal through the end of ${turnLabel(SCENARIOS.bigOne.endsAfter*GAME.termLengthTurns-1)}`:"Your goal for the rest of your time in office"}: reach these five marks and hold them. The first time you win one back adds ${RB_BACK_MANDATE} to your mandate and ${RB_BACK_CAPITAL} political capital, and all five together, with the rebuild finished, add ${RB_BACKALL_MANDATE} and ${RB_BACKALL_CAPITAL} more.</div>
     <div class="rb-rows rb-marks">${rbBackRowsHTML(R,true)}</div>`;
 }
 /* THE MILESTONES: named points on the way, each with the quarter it was
@@ -20532,13 +20569,13 @@ function rbRepBuild(){
     for(const r in RB_REGIONS)if(W.reg[r].a<99.95&&now.reg[r].a>=99.95&&!now.done)P.notes.push(["check",rbRegName(r)+(r==="valley"?" are":" is")+" fully rebuilt."]);
     for(const r in now.plan)if(now.plan[r].v>=100&&W.plan[r]&&W.plan[r].k===now.plan[r].k&&W.plan[r].v<100)P.notes.push(["sparkle",RB_NEXT[r].plans[now.plan[r].k].name+", the plan for "+rbRepName(r)+", is finished."]);
   }
-  if(now.marks&&W&&W.marks)P.marks=RB_MARKS.map(M=>({k:M.k, a:W.marks[M.k], b:now.marks[M.k], st:rbBackState(M,R), won:!rbBackOk(M,R,W.marks[M.k]), to:M.m?+rbBackHeading(M).toFixed(2):null}));
+  if(now.marks&&W&&W.marks)P.marks=RB_MARKS.filter(M=>W.marks[M.k]!=null).map(M=>({k:M.k, a:W.marks[M.k], b:now.marks[M.k], st:rbBackState(M,R), won:!rbBackOk(M,R,W.marks[M.k]), to:M.m||M.k==="books"?+rbBackHeading(M).toFixed(2):null}));
   GAME.rbRep=P;
 }
 /* the marks of Bring Oregon Back in the report: what each did this quarter */
 function rbRepMarksHTML(P){
   if(!P.marks)return ""; const n=P.marks.filter(x=>x.st==="ok"||x.st==="slip").length;
-  return `<div class="rsec-h${rbRepRows(P).length?" rq-h2":""}">${ico("sparkle")} Bringing Oregon back: ${n} of ${RB_MARKS.length} marks hold</div><div class="rq-marks">${P.marks.map(x=>{ const M=RB_MARKS.find(m=>m.k===x.k), a=M.fmt(x.a), b=M.fmt(x.b), in_=x.st==="ok"||x.st==="slip", g=M.fmt(M.goal());
+  return `<div class="rsec-h${rbRepRows(P).length?" rq-h2":""}">${ico("sparkle")} Bringing Oregon back: ${n} of ${P.marks.length} marks hold</div><div class="rq-marks">${P.marks.map(x=>{ const M=RB_MARKS.find(m=>m.k===x.k), a=M.fmt(x.a), b=M.fmt(x.b), in_=x.st==="ok"||x.st==="slip", g=M.fmt(M.goal());
     const say=x.st==="gone"?"Out of reach: too many have settled elsewhere":x.st==="slip"?"Slipping: heading for "+M.fmt(x.to)+", and the mark is "+g:in_?(x.won?"Reached this quarter":"Holding"):x.won?"The mark is "+g+" or "+(M.k==="away"?"fewer":M.low?"lower":"higher"):"Lost this quarter: the mark is "+g;
     return `<div class="rq-m"><b>${rbBackTitle(M)}</b><span>${a===b?b:a+" to "+b}</span><em class="${x.st==="slip"||x.st==="gone"||!in_&&!x.won?"bad":in_?"ok":""}">${say}</em></div>`; }).join("")}</div>`; }
 function rbRepName(r){ return rbRegShort(r).replace(/^The rest$/,"the rest of Oregon").replace(/^The /,"the ").replace(/^Portland/,"the Portland"); }
@@ -20670,8 +20707,8 @@ const QUAKE_SITS={
     card:"The container lines have left Terminal 6 since the quake, so Oregon's farms and mills truck their containers up I-5 to Seattle and Tacoma.",
     desc:t=>t.replace("The container lines have stopped calling at Terminal 6.","The container lines shifted to Puget Sound after the quake, and the last of them has stopped calling at Terminal 6.")},
   fiscalCrisis:{name:"Structural Deficit After the Quake",
-    card:"The quake emptied the reserves and the state has been borrowing since. Borrowing costs are rising and the bond market is watching.",
-    desc:"The quake emptied Oregon's reserves, and the state has been borrowing since. Borrowing costs are rising, agency heads are quietly rationing, and the bond market is watching. The longer the budget stays out of balance, the deeper the cuts that will close it."},
+    card:"Lenders gave Oregon room to borrow after the quake, and the state has used it up. Borrowing costs are rising and the bond market is watching.",
+    desc:"The quake emptied Oregon's reserves, and lenders gave the state room to borrow while it recovered. It has used that room up. Borrowing costs are rising, agency heads are quietly rationing, and the bond market is watching. The longer the budget stays out of balance, the deeper the cuts that will close it."},
   infraCrunch:{name:"The Patched-Up State Can't Keep Up",
     card:"Growth has returned to a state still running on what was patched after the quake: substations are at capacity and new homes cannot get hooked up.",
     desc:"Growth has returned to a state still running on what was patched after the quake. Substations brought back in a hurry are at capacity, the water and sewer lines were patched rather than replaced, and new homes that are ready to build cannot get hooked up. Power bills climb, and employers who were choosing Oregon start choosing elsewhere."},
@@ -23615,9 +23652,15 @@ function creditCardHTML(){
   return h;
 }
 function fiscalCrisisThreshold(){
-  const gsp=METRICS.gspLevel ? METRICS.gspLevel.value : 305;
-  return +clamp(gsp*0.0026, 0.5, 5).toFixed(2);
+  return +(fiscalCrisisBase()+fiscalQuakeRoom()).toFixed(2);
 }
+function fiscalCrisisBase(){ const gsp=METRICS.gspLevel ? METRICS.gspLevel.value : 305; return clamp(gsp*0.0026, 0.5, 5); }
+/* where the crisis ends. One that was already running when the quake struck ends by the ordinary rule */
+function fiscalEndRoom(){ return GAME.quakeTurn!=null&&(GAME.situationAge.fiscalCrisis||0)>GAME.turn-GAME.quakeTurn?0:fiscalQuakeRoom(); }
+function fiscalClearLine(){ return fiscalCrisisBase()*0.375+fiscalEndRoom()*0.9; }
+/* after a quake, four deficits in a row are no crisis while the debt is inside the room */
+function fiscalStreakBad(){ const r=fiscalQuakeRoom(); return (GAME.deficitStreak||0)>=4&&(r<=0||(GAME.structuralDebt||0)>r); }
+function fiscalLineSay(f){ const L="<b>\u2212$"+fiscalCrisisThreshold().toFixed(2)+"B</b>", r=fiscalQuakeRoom(); return r>0.05?f+" "+L+", a line the quake has raised by $"+r.toFixed(1)+"B":f+" "+L+" or after four straight deficit quarters"; }
 /* end-of-quarter fiscal settlement: the kicker drains surpluses above the
    2% line (research: entire surplus refunded, not just the excess), reform
    redirects it, and reserves/deficits are reconciled. */
@@ -26815,7 +26858,7 @@ function showShortfallChoice(next){
       +`<span class="do-sub">Pays down the shortfall first, then any remainder into the General Fund</span></button>`;
   };
   card.innerHTML=`<h2>${ico('warning')} Shortfall Building</h2>
-    <div class="sectionsub">Oregon carries <b>−$${debt.toFixed(2)}B</b> of accumulated shortfall${ds>=2?` after <b>${ds}</b> straight deficit quarters`:''}. A <b>Structural Deficit Crisis</b> starts past <b>−$${fiscalCrisisThreshold().toFixed(2)}B</b> or after four deficit quarters in a row, and deepens every quarter it runs. The Rainy Day Fund still holds <b>${fmtB(bal,2)}</b>. Drawing on it pays the shortfall down, for <b>◈${RESERVE_DRAW_CAPITAL}</b> political capital, and fiscal conservatives will call it raiding the savings account.</div>
+    <div class="sectionsub">Oregon carries <b>−$${debt.toFixed(2)}B</b> of accumulated shortfall${ds>=2?` after <b>${ds}</b> straight deficit quarters`:''}. A <b>Structural Deficit Crisis</b> ${fiscalLineSay("starts past")}, and it deepens every quarter it runs. The Rainy Day Fund still holds <b>${fmtB(bal,2)}</b>. Drawing on it pays the shortfall down, for <b>◈${RESERVE_DRAW_CAPITAL}</b> political capital, and fiscal conservatives will call it raiding the savings account.</div>
     ${potentialTaxesLine()?`<div class="fnote" style="margin-top:8px">A draw buys time. The gap closes for good with revenue or cuts: <span class="sf-l" data-potgo="1" style="cursor:pointer">${potentialTaxesLine()} →</span></div>`:""}
     <div class="dilemma-opts" style="margin-top:14px">
       ${opt(0.5,"Draw half")}
@@ -33144,7 +33187,7 @@ function prPartyFull(pid){ return "the "+prParty(pid).name+" Party"; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.34";
+const GAME_VERSION="16.35";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -33293,6 +33336,7 @@ const VERSION_HISTORY=[
   ["16.32","January 1, 2027","A promise to a coalition partner that is not true on the day they sign does not count against you for the first three quarters, and a bill opens on the floor at the strongest version that can pass. An opposition party's quarrels with its own members no longer stop the quarter with a popup."],
   ["16.33","January 1, 2027","Coalitions are harder to hold: a partner trusts you less the further its party is from yours, and every broken promise costs a fixed amount of trust. Partners now also judge the laws you pass, and the Legislators page shows what their trust is made of. Your departments no longer bring you proposals during the recovery from the quake, and a crisis the quake is feeding says how the rebuild helps end it."],
   ["16.34","January 1, 2027","After the Big One adds up its bill: what the quake has cost, what Washington paid and what the state still owes, on the rebuild's board and the last screen. Three new cards fill the last two years. Once the rebuild is finished, a crisis whose own numbers are back to where they stood before the quake goes back to its ordinary name."],
+  ["16.35","January 1, 2027","Bring Oregon Back has a fifth mark, the state's books: it holds while the state owes no more than its share of the quake's bill and up to $15B on top, depending on the damage. A disaster now gives the state the same room to borrow before a Structural Deficit Crisis begins, which used to start within months of the quake whatever you did."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -44931,7 +44975,7 @@ function renderBudget(){
           ${row('Shortfall',N.debt>0.005?'\u2212$'+N.debt.toFixed(2)+'B':'none','var(--'+(N.debt>0.005?'bad':'muted-2')+')')}
         </div>
         <div class="fnote">A deficit is met from the Rainy Day Fund first. Once that is empty the gap is carried as shortfall, and every surplus pays it down first. The schools reserve is the Education Stability Fund, which cushions school cuts but cannot close the general gap.${N.debt>0.005
-          ? ` A <b>Structural Deficit Crisis</b> starts if the shortfall passes <b>\u2212$${thr.toFixed(2)}B</b> or after four straight deficit quarters${ds?` (now <b>${ds}</b>)`:''}.${(GAME.rainyDay||0)>0.3?' A deliberate draw on the Rainy Day Fund can pay it down.':''}`
+          ? ` A <b>Structural Deficit Crisis</b> ${fiscalLineSay("starts if the shortfall passes")}${ds?` (now <b>${ds}</b>)`:''}.${(GAME.rainyDay||0)>0.3?' A deliberate draw on the Rainy Day Fund can pay it down.':''}`
           : ''}</div>${N.debt>0.005?`<button class="fcard-btn" data-fund="debt">${ico('wrench')} Shortfall \u2192</button>`:''}</div>`;
     }
     {
