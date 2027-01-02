@@ -9191,17 +9191,20 @@ function apptScandalPick(){
   return Object.assign({},pool[pool.length-1],{total});
 }
 /* WHAT A DIRECTOR BRINGS YOU. Legislation is the governor's to propose, so a
-   director comes to you about a disaster and nothing else: a law for the
-   quake or for wildfire, from the chair here that would run it, or more
-   money for one already on the books. Each is brought once
+   director comes to you about getting ready for a disaster and nothing else:
+   a law against the next quake or wildfire, from the chair here that would
+   run it, or more money for one already on the books. Once the quake has
+   struck nobody brings you anything until the recovery is over: its laws are
+   yours to find under New Policies. Each is brought once
    (GAME.disasterAsked). The chair is only who brings it: these are not in
    POLICY_DEPT, so who holds it does not change what the law delivers. */
 const DISASTER_LAWS={
-  tempHousing:"ohcs", quakeRentFreeze:"ohcs", rightToReturn:"ohcs", ugbRebuild:"ohcs",
-  cascadiaAuthority:"das", rebuildBonds:"das", fastContracts:"das", seismicCode:"das", retrofitProgram:"das", cascadiaPrep:"das",
-  rebuildJobs:"bizOregon", rebuildCredit:"bizOregon", coastComeback:"bizOregon", reopenGrants:"bizOregon",
-  hostFund:"dhs", mobileServices:"dhs", schoolsFirst:"ode", campusRecovery:"hecc",
-  tempBridges:"odot", rebuildFuelTax:"odot", wildfireResilience:"forestry"};
+  cascadiaPrep:"das", wildfireResilience:"forestry"};
+/* From the quake until the rebuild is finished; in After the Big One, for the
+   rest of the game. */
+function proposalsShut(){ return rbOn()&&(rbScen()||!rbDone()); }
+/* one waiting when the quake struck, or in an older save, is dropped */
+function proposalSettle(){ if(GAME.pendingProposal&&!proposalLive(GAME.pendingProposal))GAME.pendingProposal=null; }
 function apptProposalPick(){
   let best=null, bestW=0;
   for(const id in APPT_POSTS){
@@ -14180,7 +14183,7 @@ function proposalPolicy(c){
 /* Still something that can be answered: the director is still in the chair
    and the thing they asked for has not been done, or undone, meanwhile. */
 function proposalLive(c){
-  if(!c||!c.ppost||!APPT_POSTS[c.ppost])return false;
+  if(!c||!c.ppost||!APPT_POSTS[c.ppost]||proposalsShut())return false;
   const h=apptHolder(c.ppost); if(!h||h.name!==c.pname)return false;
   const pol=proposalPolicy(c); if(!pol)return false;
   if(!DISASTER_LAWS[c.ppolicy])return false;   // one waiting in an older save
@@ -14206,7 +14209,8 @@ function proposalCosts(c){
     why:floorFrozen()?floorShutWhy().charAt(0).toUpperCase()+floorShutWhy().slice(1)+".":(!w||!w.possible)?"The votes are not there at any price.":"You cannot afford the whip: ◈ "+w.cost+"."};
 }
 function maybeFireProposal(){
-  if(GAME.pendingProposal)return;
+  proposalSettle();
+  if(GAME.pendingProposal||proposalsShut())return;
   if(GAME.turn-(GAME.lastProposalTurn??-9)<PROPOSAL_GAP)return;
   const p=apptProposalPick(); if(!p)return;
   // a new bill needs a floor; with the floor shut only a change made inside
@@ -14299,7 +14303,7 @@ function proposalCardHTML(c,attr){
     <button class="dilemma-opt" ${attr}="0"><span class="do-label">${adjusting?"Tell them to leave it alone":"Leave it in the drawer"}</span>
       <span class="do-sub">You tell them it is good work and that this is not the quarter. Nothing is spent.</span></button>
   </div>
-  <div class="dilemma-foot">Your departments bring you proposals only about disasters, and each one once. Declining costs nothing.</div>`;
+  <div class="dilemma-foot">Your departments bring you proposals only about preparing for disasters, and each one once. Declining costs nothing.</div>`;
   return h;
 }
 function renderProposal(){
@@ -25318,7 +25322,7 @@ function howToPlayHTML(){
 
         <p class="wg-h">Reading the state</p>
         <p>The Governing Board maps how everything connects. Click any statistic to see what pushes it up, what pulls it down, and what it feeds. Cut corrections and property crime rises. Let public school enrollment fall and attainment follows.</p>
-        <p><b>Crises</b> start when a number crosses a line and cost you until it crosses back, and each one says what clears it. <b>Dilemmas</b> are one-off choices with no clean answer. Your departments bring you <b>proposals</b> only about disasters.</p>
+        <p><b>Crises</b> start when a number crosses a line and cost you until it crosses back, and each one says what clears it. <b>Dilemmas</b> are one-off choices with no clean answer. Your departments bring you <b>proposals</b> only about preparing for disasters, and none while the state recovers from one.</p>
 
         <p class="wg-h">Things that are not yours to decide</p>
         <p>Only the voters can pass a <b>constitutional amendment</b>. You ask the legislature to put it on the ballot. <b>Executive orders</b> need no one's permission and cost little, but do about a quarter of what a law would and can be struck down in court. If you lose the legislature, <b>bills reach your desk</b> to sign or veto, and two-thirds of both chambers can override a veto.</p>
@@ -25674,6 +25678,7 @@ function briefCollect(){
     const d=DILEMMAS[GAME.pendingDilemma]||{}; let t=d.title; try{ if(typeof t==="function")t=t(); }catch(e){}
     items.push({kind:"dilemma", decision:true, id:GAME.pendingDilemma, icon:d.icon||"warning", title:t||"A decision is waiting"});
   }
+  proposalSettle();
   if(GAME.pendingProposal){
     const c=GAME.pendingProposal, pol=proposalPolicy(c);
     items.push({kind:"proposal", decision:true, key:c.turn+"|"+c.ppost, icon:"doc", title:c.pname+" ("+APPT_POSTS[c.ppost].name+") has a proposal"+(pol?": "+pol.name:"")});
@@ -33126,7 +33131,7 @@ const VERSION_HISTORY=[
   ["16.30","January 1, 2027","After the Big One: a crisis that starts once the quake has hit now has a name, a cause and a story from the disaster, and is listed on the rebuild's board. Major aftershocks are gone, and the three choices about building codes move Infrastructure Strain further instead. The quarterly report no longer warns of crises that cannot start yet. Severe Recession is closed while it is being worked on, though a saved game in it still opens, and both it and After the Big One are stamped as works in progress."],
   ["16.31","January 1, 2027","Coalition talks say what a promise that is not true today would do: where that party's trust in you would start and settle, and whether they would leave over it. \"See their members\" on a party's profile now works during the talks."],
   ["16.32","January 1, 2027","A promise to a coalition partner that is not true on the day they sign does not count against you for the first three quarters, and a bill opens on the floor at the strongest version that can pass. An opposition party's quarrels with its own members no longer stop the quarter with a popup."],
-  ["16.33","January 1, 2027","Coalitions are harder to hold: a partner trusts you less the further its party is from yours, and every broken promise costs a fixed amount of trust. Partners now also judge the laws you pass, and the Legislators page shows what their trust is made of."],
+  ["16.33","January 1, 2027","Coalitions are harder to hold: a partner trusts you less the further its party is from yours, and every broken promise costs a fixed amount of trust. Partners now also judge the laws you pass, and the Legislators page shows what their trust is made of. Your departments no longer bring you proposals during the recovery from the quake."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -39447,6 +39452,7 @@ function endTurn(){
   if(GAME.pendingAusterity){ drawAusterity(); return; }
   // the briefing's decisions come first: End Quarter opens it until they are made
   if(GAME.pendingDilemma){GAME.log.push("❖ Resolve the dilemma before ending the quarter");GAME._openDilemma=true;render();return;}
+  proposalSettle();
   if(GAME.pendingProposal){GAME.log.push(ico('doc')+" Answer your director's proposal before ending the quarter");GAME._openProposal=true;render();return;}
   GAME.briefing=null;   // a new quarter, a new briefing
   GAME._briefPending=true; GAME._openDilemma=false; GAME._openProposal=false;   // nothing the quarter raises draws itself until the briefing lists it

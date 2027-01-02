@@ -102,18 +102,21 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   GAME.turn=30; GAME.pendingProposal=null; GAME.disasterAsked={};
   for(var pp in APPT_POSTS){ GAME.apptVacancies&&delete GAME.apptVacancies[pp]; if(!apptHolder(pp))GAME.appointments[pp]={name:"T "+pp,trait:"reformer",group:"moderate",since:0}; apptHolder(pp).since=0; }
   ok(Object.keys(DISASTER_LAWS).every(function(k){ return APPT_POSTS[DISASTER_LAWS[k]]&&(CATALOG[k]||POLICIES[k]||SCEN_LAWS[k]); }),"a disaster law names no law or no chair");
-  ok(SCENARIOS.bigOne.laws.add.every(function(k){ return DISASTER_LAWS[k]; }),"one of the quake's laws has no chair to bring it");
+  ok(SCENARIOS.bigOne.laws.add.every(function(k){ return !DISASTER_LAWS[k]; }),"a department would bring one of the quake's laws");
   var seen={}, i, pk; for(i=0;i<300;i++){ pk=apptProposalPick(); if(pk)seen[pk.policy]=1; }
   ok(Object.keys(seen).every(function(k){ return DISASTER_LAWS[k]; }),"a director brings a law that is not about a disaster: "+Object.keys(seen).join(" "));
-  ok(!seen.tempHousing,"a director brings a quake law before the quake");
-  GAME.turn=28; startSituation("cascadiaQuake"); scenLawSitSync(); GAME.turn=30; var seen2={}; for(i=0;i<300;i++){ pk=apptProposalPick(); if(pk)seen2[pk.policy]=1; }
-  ok(["tempHousing","tempBridges","fastContracts","schoolsFirst"].filter(function(k){ return seen2[k]; }).length>=2&&!seen2.cascadiaPrep,"after the quake directors do not bring its laws: "+Object.keys(seen2).join(" "));
-  out.push("brought before the quake: "+Object.keys(seen).join(" ")+" | after: "+Object.keys(seen2).join(" "));
-  var hd=apptHolder("ohcs"), other=Object.keys(CATALOG).filter(function(k){ return !DISASTER_LAWS[k]; })[0];
-  ok(!proposalLive({ppost:"ohcs",pname:hd.name,ppolicy:other,pkind:"enact"})&&proposalLive({ppost:"ohcs",pname:hd.name,ppolicy:"tempHousing",pkind:"enact"}),"an older save's proposal still stands, or a quake law's does not");
-  Math.random=function(){ return 0.01; }; GAME.lastProposalTurn=-9; maybeFireProposal(); Math.random=kr; var c1=GAME.pendingProposal;
-  ok(c1&&DISASTER_LAWS[c1.ppolicy]===c1.ppost&&GAME.disasterAsked[c1.ppolicy]===30&&/only about disasters/.test(proposalCardHTML(c1,"data-prop")),"the proposal does not fire or draw");
+  out.push("brought before the quake: "+Object.keys(seen).join(" "));
+  var other=Object.keys(CATALOG).filter(function(k){ return !DISASTER_LAWS[k]; })[0], hd=apptHolder("das");
+  ok(!proposalLive({ppost:"das",pname:hd.name,ppolicy:other,pkind:"enact"}),"an older save's proposal still stands");
+  GAME.rebuild=null; Math.random=function(){ return 0.01; }; GAME.lastProposalTurn=-9; maybeFireProposal(); Math.random=kr; var c1=GAME.pendingProposal;
+  ok(c1&&DISASTER_LAWS[c1.ppolicy]===c1.ppost&&GAME.disasterAsked[c1.ppolicy]===30&&/only about preparing for disasters/.test(proposalCardHTML(c1,"data-prop")),"the proposal does not fire or draw");
   GAME.pendingProposal=null; var again=false; for(i=0;i<200;i++){ pk=apptProposalPick(); if(pk&&c1&&pk.policy===c1.ppolicy)again=true; } ok(!again,"the same law is brought twice");
+  // the quake drops one already waiting, and nobody brings another until the rebuild is done
+  GAME.pendingProposal=c1; ok(proposalLive(c1),"a proposal is not live before the quake");
+  GAME.turn=28; startSituation("cascadiaQuake"); scenLawSitSync(); ok(rbOn()&&!rbDone()&&!proposalLive(c1),"a proposal stands in the quarter of the quake"); proposalSettle(); ok(!GAME.pendingProposal,"a waiting proposal outlives the quake");
+  var fire=function(){ GAME.disasterAsked={}; GAME.lastProposalTurn=-9; Math.random=function(){ return 0.01; }; maybeFireProposal(); Math.random=kr; var g=!!GAME.pendingProposal; GAME.pendingProposal=null; return g; };
+  GAME.turn=30; ok(!fire(),"a proposal is announced during the recovery"); var R0=GAME.rebuild, h0=[R0.homes,R0.bridges,R0.hospitals], sc0=GAME.scenario;
+  R0.homes=R0.bridges=R0.hospitals=100; GAME.scenario="bigOne"; ok(!fire(),"a proposal is announced in After the Big One"); GAME.scenario=null; apptHolder("forestry").group="moderate"; ok(fire(),"no proposal ever comes again once the rebuild is done"); GAME.scenario=sc0; R0.homes=h0[0]; R0.bridges=h0[1]; R0.hospitals=h0[2]; GAME.turn=30;
   // every department is on the rebuild until it is done
   GAME.agencyEventsDone={}; for(var ap in APPT_POSTS)apptHolder(ap).group="publicUnions"; apptHolder("forestry").group="liberal"; apptHolder("oha").group="poor";
   var RR=GAME.rebuild; ok(RR&&!rbDone()&&agencyEventPick()===null&&DILEMMAS.agencyInitiative.influence()===-1,"a department goes ahead on its own during the rebuild");
