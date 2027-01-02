@@ -548,7 +548,7 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   delete POLICIES.rebuildCredit; scenLaws();
   // the laws for the recovery's second act: on offer, each page matches what it does
   var nlK=JSON.stringify({g:GAME.grudges,cap:GAME.capital,sd:GAME.structuralDebt||0}), nlR=JSON.stringify(R), nlT=GAME.turn;
-  var nlOn=function(i){ _applyEnact(i); POLICIES[i].eff=1; }, nlOff=function(i){ delete POLICIES[i]; scenLaws(); };
+  var nlOn=function(i){ if(!CATALOG[i]&&!POLICIES[i]){ GAME.scenLawSpent={}; scenLaws(); } _applyEnact(i); POLICIES[i].eff=1; }, nlOff=function(i){ delete POLICIES[i]; scenLaws(); };
   var nlG=function(tg){ return GAME.grudges.filter(function(g){ return g.target===tg; }).reduce(function(s,g){ return s+g.value; },0); };
   ["hostFund","coastComeback","retrofitProgram","ugbRebuild"].forEach(function(i){ var p=CATALOG[i];
     ok(p&&p.scen==="bigOne"&&SCENARIOS.bigOne.laws.add.indexOf(i)>=0&&SECTION_OF[i]&&!/NaN|undefined|—.*—/.test(p.desc),i+" is not on offer in the Big One, or its page reads badly"); });
@@ -712,9 +712,9 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   // finished: the line comes off the budget
   R.homes=R.bridges=R.hospitals=100; ok(rbSpend()===0&&!(spendingByArea().rebuild>0),"a finished rebuild still costs money");
   currentView="board"; detailKey=null; render(); ok(/rebuild is finished/.test(($(".rbdesk")||{}).textContent||""),"the card does not say the rebuild is finished");
-  ok(rbLawsLeftText()===""||/you passed after the quake/.test(rbLawsLeftText()),"the finished board misstates the laws still costing money");
+  ok(rbLawsLeftText()===""||/still at work/.test(rbLawsLeftText()),"the finished board misstates the laws still costing money");
   { var thHad=!!POLICIES.tempHousing; if(!thHad)_applyEnact("tempHousing"); POLICIES.tempHousing.eff=1; render();
-    ok(/you passed after the quake still cost/.test(($(".rbdesk")||{}).textContent||"")&&!!$('.rbdesk [data-detail="p_tempHousing"]'),"the finished board does not name a quake law still on the budget"); if(!thHad)delete POLICIES.tempHousing; }
+    ok(/still at work, at \$[\d.]+B a year/.test(($(".rbdesk")||{}).textContent||"")&&!!$('.rbdesk [data-detail="p_tempHousing"]'),"the finished board does not name a quake law still on the budget"); if(!thHad)delete POLICIES.tempHousing; }
   R.homes=30; R.bridges=40; R.hospitals=40; R.met=null;
   // the Rebuilding Authority speeds every track once it is running; the bonds borrow 60% of the state's share
   var st0=rbStep("homes"); _applyEnact("cascadiaAuthority"); POLICIES.cascadiaAuthority.eff=1;
@@ -854,6 +854,9 @@ setTimeout(function(){ var out=[], bad=0, n=0;
   ok(GAME.scenario===""&&CATALOG.highSpeedRail&&!CATALOG.cascadiaAuthority&&!POLICIES.cascadiaAuthority&&!CATALOG.rebuildBonds,"a regular game keeps another scenario's laws");
   resumeSave(svb);
   ok(GAME.scenario==="bigOne"&&POLICIES.cascadiaAuthority&&POLICIES.cascadiaAuthority.enacted&&CATALOG.rebuildBonds&&!CATALOG.highSpeedRail&&!CATALOG.jordanCoveLNG,"a resumed After the Big One save does not have its laws: "+[GAME.scenario,!!POLICIES.cascadiaAuthority,!!CATALOG.rebuildBonds,!!CATALOG.highSpeedRail].join(" "));
+  // a save from before the recovery's laws expired, with one still on after the rebuild: it ends as the save loads
+  if(!GAME.rebuild)rbStart(); GAME.rebuild.homes=GAME.rebuild.bridges=GAME.rebuild.hospitals=100; GAME.rebuild.done=GAME.turn; POLICIES.cascadiaAuthority.eff=1; GAME.scenLawSpent=null; GAME.log=[]; saveGame(); resumeSave(saveSlotRead(1));
+  ok(GAME.rebuild&&GAME.rebuild.done!=null&&!POLICIES.cascadiaAuthority&&!CATALOG.cascadiaAuthority&&scenLawSpent("cascadiaAuthority")&&/Cascadia Rebuilding Authority expires now that the rebuild is finished/.test(GAME.log.join(" ")),"an older save keeps a law whose work is done, or loses it without a word: "+[!!POLICIES.cascadiaAuthority,!!CATALOG.cascadiaAuthority,GAME.log.join(" ").slice(0,200)]);
   // the rebuild's history, its chart and the record of choices
   localStorage.setItem("sc_scenario","bigOne"); bootWorld("liberal"); GAME.lastDilemmaResult=null; GAME.splashNext=null; GAME.splashLater=null;
   GAME.turn=0; rollEvents(); var Rh=GAME.rebuild; rbHourPick(0,0);

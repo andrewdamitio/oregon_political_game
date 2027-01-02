@@ -4341,6 +4341,8 @@ function applySave(sv){
     for(const id in sv.policies){
       const st=sv.policies[id];
       if(st.on){
+        // a recovery law still on from before they expired: back in first, so it ends the ordinary way below
+        if(!CATALOG[id]&&!POLICIES[id]&&SCEN_LAWS[id]&&scenLawEnded(SCEN_LAWS[id]))CATALOG[id]=JSON.parse(JSON.stringify(SCEN_LAWS[id]));
         if(CATALOG[id]){ POLICIES[id]=CATALOG[id]; delete CATALOG[id]; }
         const p=POLICIES[id]; if(p){ p.enacted=true; if(st.v!=null)p.value=st.v; if(st.eff!=null)p.eff=st.eff; if(st.ti!=null)p.tierIndex=st.ti; if(st.en!=null)p.enabled=st.en;
           if(st.it!=null)p.intensity=st.it; if(st.nw!=null)p.narrowed=st.nw; if(st.pf!=null)p.phaseFrom=st.pf; if(st.pt!=null)p.phaseTo=st.pt;
@@ -4365,6 +4367,7 @@ function applySave(sv){
         const p=CATALOG[id]; if(st.v!=null)p.value=st.v; if(st.ti!=null)p.tierIndex=st.ti; if(st.en!=null)p.enabled=st.en;
       }
     }
+    scenLawsEnd();
     for(const id in POLICIES)POLICIES[id]._id=id;
     for(const id in CATALOG)CATALOG[id]._id=id;
     GAME.nuclearOpened=GAME.nuclearOpened||moratoriumRepealed();   // no news for an old repeal
@@ -19702,24 +19705,27 @@ function rbShortHTML(R){
     <ul class="rb-bill">${L.map(l=>`<li class="${l[1]<0?"less":""}"><b>${l[0]}</b><span class="rb-bb"><i style="width:${(Math.abs(l[1])/mx*100).toFixed(1)}%"></i></span><em>${u(l[1])}</em><p>${l[2]}</p></li>`).join("")}</ul>`; }
 /* what will move the shortfall, and when: [turn, what, $B a year (more of it is worse)] */
 function rbShortAhead(R){
-  const A=[], qt=GAME.quakeTurn||0, fed=qt+RB_FED_Q+2, md=rbMedRevenue(), ln=rbLoanRevenue(), pk=rbPkgRevenue(), add=(t,n,v)=>{ if(t>GAME.turn&&Math.abs(v)>=0.05)A.push([t,n,v]); };
+  const A=[], qt=GAME.quakeTurn||0, fed=qt+RB_FED_Q+2, md=rbMedRevenue(), ln=rbLoanRevenue(), pk=rbPkgRevenue(), add=(t,n,v)=>{ if(t>GAME.turn&&Math.abs(v)>=0.05)A.push([t,n,v]); }, lawsOf=e=>Object.keys(POLICIES).filter(id=>POLICIES[id].ends===e&&POLICIES[id].enacted!==false), costOf=L=>L.reduce((a,id)=>{ const c=policyNetCost(POLICIES[id]); return a+(c>0?c*govOpsEffMult():c); },0);
+  let dn=R.done;
   add(fed,"Washington stops paying extra toward the Oregon Health Plan",md); add(fed,"Washington's loans against lost taxes stop",ln); if(R.pkg)add(R.pkg.until,"The recovery package runs out",pk);
-  if(!rbDone(R)){ const p=rbProjNow(), v=rbSpend()-rbFedMatch()-rbBondRevenue(); if(p&&p.done!=null)add(p.done+1,"The rebuild is finished, at today's settings",-v); }
+  if(!rbDone(R)){ const p=rbProjNow(), L=lawsOf("rebuild"), v=rbSpend()-rbFedMatch()-rbBondRevenue()+costOf(L); dn=p?p.done:null; if(dn!=null)add(dn+1,"The rebuild is finished, at today's settings"+(L.length?", and "+(L.length>1?L.length+" recovery laws end":"the "+POLICIES[L[0]].name+" ends")+" with it":""),-v); }
+  if(dn!=null){ const H=lawsOf("home"), T=lawsOf("retro"), by=R.done!=null?rbBackHomeBy(R):null, say=L=>"The "+rbAnd(L.map(id=>POLICIES[id].name))+(L.length>1?" expire":" expires");
+    if(H.length)add(Math.min(dn+RB_LAW_AFTER,Math.max(dn+RB_LAW_HOME_MIN,by==null?Infinity:by)),say(H)+(by==null?" at the latest":""),-costOf(H)); if(T.length)add(dn+RB_LAW_AFTER,say(T),-costOf(T)); }
   for(const r in RB_NEXT){ const k=rbNextOn(r,R), N=rbNextOf(r,R); if(!k)continue; const t=rbNextBy(r,k,N.pace,R); if(t!=null)add(t+1,rbNextName(r)+(r==="valley"||r==="east"?" finish":" finishes")+" \u201c"+RB_NEXT[r].plans[k].name+"\u201d",-rbNextCostAt(r,N.pace)); }
   for(const id in POLICIES){ const p=POLICIES[id], at=(GAME.enactedAt||{})[id]; if(p.scen==="bigOne"&&p.sunsetAfter&&at!=null)add(at+p.sunsetAfter,p.name+" expires",-policyNetCost(p)); }
   const end=rbNextEnd(); return A.filter(a=>end==null||a[0]<=end).sort((a,b)=>a[0]-b[0]); }
 function rbShortAheadHTML(R){
   const A=rbShortAhead(R), due=(GAME.quakeTurn||0)+RB_LOAN_DUE+1, L=rbLoanOwed();
-  if(!A.length&&L<0.05)return "";
-  return `<div class="rb-ph">What will change it <span>A year, at today's numbers</span></div><ul class="rb-ahead">${A.map(a=>`<li><i>${turnLabel(a[0])}</i><span>${a[1]}</span><em class="${a[2]>0?"bad":"ok"}">$${Math.abs(a[2]).toFixed(1)}B ${a[2]>0?"worse":"better"}</em></li>`).join("")}${L>=0.05&&due>=GAME.turn?`<li><i>${turnLabel(due)}</i><span>Washington's loans come due, and what Congress does not forgive joins the debt</span><em>$${L.toFixed(1)}B owed</em></li>`:""}</ul>`; }
-/* what would close it: the recovery's own laws first, then the largest taxes Oregon does not levy, then the recovery laws whose work is done */
+  if(L>=0.05&&due>=GAME.turn){ A.push([due,"Washington's loans come due, and what Congress does not forgive joins the debt",0,"$"+L.toFixed(1)+"B owed"]); A.sort((a,b)=>a[0]-b[0]); }
+  if(!A.length)return "";
+  return `<div class="rb-ph">What will change it <span>A year, at today's numbers</span></div><ul class="rb-ahead">${A.map(a=>`<li><i>${turnLabel(a[0])}</i><span>${a[1]}</span>${a[3]?`<em>${a[3]}</em>`:`<em class="${a[2]>0?"bad":"ok"}">$${Math.abs(a[2]).toFixed(1)}B ${a[2]>0?"worse":"better"}</em>`}</li>`).join("")}</ul>`; }
+/* what would close it: the recovery's own laws first, then the largest taxes Oregon does not levy */
 const RB_SHORT_LAWS=["recoverySurcharge","recoveryBudget","rebuildFuelTax"];
 function rbShortWays(R,pre){
   const A=[], row=(id,c,y)=>({link:pre+id, n:c.name, scen:!!c.scen, y, d:(isReferral(c)?"An amendment to the constitution":billNeedsSuper(c)?"Needs three-fifths of each chamber":"Needs a simple majority")+(c.sunsetAfter?", and lasts "+c.sunsetAfter/4+" years":c.mechanic==="slider"?". The sum is at its highest setting":"")});
   for(const id of RB_SHORT_LAWS)if(CATALOG[id]&&!POLICIES[id])A.push(row(id,CATALOG[id],lawYield(CATALOG[id]).yr));
   const T=Object.keys(CATALOG).filter(id=>!CATALOG[id].scen&&!CATALOG[id].oneTime&&!CATALOG[id].saves&&!REVENUE_REFORM_NOTE[id]).map(id=>row(id,CATALOG[id],lawYield(CATALOG[id]).yr)).filter(x=>x.y>=0.25).sort((a,b)=>b.y-a.y).slice(0,2);
   A.push(...T);
-  if(rbDone(R))for(const id in POLICIES){ const p=POLICIES[id], c=p.scen==="bigOne"&&p.enacted!==false?policyNetCost(p)*govOpsEffMult():0; if(c>=0.05)A.push({link:"p_"+id, n:p.name, scen:true, y:c, d:"Repeal it, now that the rebuild is finished"}); }
   return A; }
 function rbShortWaysHTML(R,pre){
   const b=budgetBalance().balance, A=b<=-0.05?rbShortWays(R,pre):[]; if(!A.length)return "";
@@ -20069,7 +20075,7 @@ function rbTick(){
   if(GAME.turn<=R.t0)return;
   rbCapTick(R); rbGuestTick(R); rbLoanTick(R);
   rbOldProblems(); rbBoomTick();
-  if(rbDone()){ if(R.done==null)rbFinished(); rbMigrate(); rbNextTick(); rbBackTick(); rbFilmMark(R); sitQuakeSettle(); return; }
+  if(rbDone()){ if(R.done==null)rbFinished(); rbMigrate(); rbNextTick(); rbBackTick(); rbFilmMark(R); sitQuakeSettle(); if(R.homeAt==null&&rbHomeNow(R))R.homeAt=GAME.turn; scenLawSitSync(); return; }
   const portWas=R.bridges, specs=rbSpecTick(R,GAME.turn);
   const steps={}; for(const k in RB_TRACKS)steps[k]=rbStep(k);
   for(const k in RB_TRACKS){
@@ -20119,6 +20125,7 @@ function rbFinished(){
     fx:[{who:"Your mandate",val:RB_DONE_MANDATE,kind:"mand"},{who:"Political Capital",val:RB_DONE_CAPITAL,kind:"cap"}],
     desc:rbSinceText(rbQ())+" after the quake, the last family has moved into a rebuilt home, and every bridge, road, hospital and clinic the quake brought down is standing again. "
       +((R.left||0)>0?(R.left||0).toLocaleString("en-US")+" Oregonians who left have not come back, but the ones who stayed have a state that is built to take the next one.":"The ones who stayed have a state that is built to take the next one.")
+      +(()=>{ const L=Object.keys(POLICIES).filter(id=>POLICIES[id].ends==="rebuild"&&POLICIES[id].enacted!==false).map(id=>POLICIES[id].name); return L.length?"\n\nThe laws written for the rebuild end with it: the "+rbAnd(L)+".":""; })()
       +"\n\nYour mandate rises by "+RB_DONE_MANDATE+", and you gain "+RB_DONE_CAPITAL+" political capital."});
 }
 /* THE REBUILD ON THE GOVERNING BOARD (rbPageHTML). The figures and the goal
@@ -20591,8 +20598,8 @@ function rbFedHTML(R){
 function rbLawsLeftText(){
   const L=Object.keys(POLICIES).filter(id=>POLICIES[id].scen==="bigOne"&&POLICIES[id].enacted!==false&&policyNetCost(POLICIES[id])>0.005);
   if(!L.length)return "";
-  const t=L.reduce((a,id)=>a+policyNetCost(POLICIES[id])*govOpsEffMult(),0), N=L.map(id=>`<span class="sf-l" data-detail="p_${id}">${POLICIES[id].name}</span>`);
-  return ` ${L.length===1?"One law":L.length+" laws"} you passed after the quake still cost${L.length===1?"s":""} $${t.toFixed(2)}B a year until repealed: ${N.length>1?N.slice(0,-1).join(", ")+" and "+N[N.length-1]:N[0]}.`;
+  const t=L.reduce((a,id)=>a+policyNetCost(POLICIES[id])*govOpsEffMult(),0), by={}; for(const id of L){ const w=scenLawEndSay(POLICIES[id],id); (by[w]=by[w]||[]).push(`<span class="sf-l" data-detail="p_${id}">${POLICIES[id].name}</span>`); }
+  return ` ${L.length===1?"One recovery law is":L.length+" recovery laws are"} still at work, at $${t.toFixed(2)}B a year.`+Object.keys(by).map(w=>` The ${rbAnd(by[w])}${w?(by[w].length>1?" expire ":" expires ")+w:(by[w].length>1?" stay":" stays")+" until repealed"}.`).join("");
 }
 /* the line under the figures: the goal in force, and how it stands */
 function rbGoalLine(R){
@@ -28489,6 +28496,7 @@ function recordTimeline(){
   const ev=[];
   for(const id in (GAME.enactedAt||{})){ const t=GAME.enactedAt[id], p=POLICIES[id]||CATALOG[id]; if(!(t>0)||!p)continue;
     const via=(GAME.enactedVia||{})[id]==="ballot"; ev.push({t, kind:"law", text:(via?"Enacted by the voters: ":"Passed: ")+p.name+(POLICIES[id]?"":" (since repealed)"), link:"p_"+id}); }
+  for(const id in (GAME.lawsRun||{})){ const L=GAME.lawsRun[id]; if(L.t>0&&SCEN_LAWS[id]&&!POLICIES[id])ev.push({t:L.t, kind:"law", text:"Passed: "+SCEN_LAWS[id].name+" (ended "+turnLabel(L.end)+")"}); }
   for(const id in (GAME.execOrders||{})){ const o=GAME.execOrders[id]; if(!EXEC_ORDERS[id]||o.signed==null||!(o.signed>0))continue;
     ev.push({t:o.signed, kind:"order", text:"Signed executive order: "+EXEC_ORDERS[id].name}); }
   for(const m of ((GAME.ballot&&GAME.ballot.history)||[])){ if(m.turn==null)continue;
@@ -28521,7 +28529,7 @@ function recordTimeline(){
   return ev.sort((a,b)=>a.t-b.t||(order[a.kind]??6)-(order[b.kind]??6));
 }
 function recordTallies(){
-  const laws=Object.keys(GAME.enactedAt||{}).filter(id=>(GAME.enactedAt[id]||0)>0&&(POLICIES[id]||CATALOG[id])).length;
+  const laws=Object.keys(GAME.enactedAt||{}).filter(id=>(GAME.enactedAt[id]||0)>0&&(POLICIES[id]||CATALOG[id])).length+Object.keys(GAME.lawsRun||{}).filter(id=>GAME.lawsRun[id].t>0&&!POLICIES[id]).length;
   const R=GAME.termRecord||[], reps=R.filter(e=>e.kind==="repeal").length;
   const orders=Object.values(GAME.execOrders||{}).filter(o=>o&&o.signed>0).length;
   const mine=((GAME.ballot&&GAME.ballot.history)||[]).filter(m=>m.source!=="citizen"), won=mine.filter(m=>m.passed).length;
@@ -33254,7 +33262,7 @@ function prPartyFull(pid){ return "the "+prParty(pid).name+" Party"; }
 /* THE VERSION. A major number for each new system of the game, a minor one
    for each batch of work built on it. Raise it with the work, and add the
    line to the history below. */
-const GAME_VERSION="16.36";
+const GAME_VERSION="16.37";
 const VERSION_HISTORY=[
   ["1.0","June 21, 2026","The first playable game: a term as governor, platform promises, a ground game, the budget, and an election at the end."],
   ["1.1","June 22–24, 2026","Debt, interest and the fiscal crisis; walkouts; the issue web and ripple pages; administrative overhead; the justice pipeline."],
@@ -33404,7 +33412,8 @@ const VERSION_HISTORY=[
   ["16.33","January 1, 2027","Coalitions are harder to hold: a partner trusts you less the further its party is from yours, and every broken promise costs a fixed amount of trust. Partners now also judge the laws you pass, and the Legislators page shows what their trust is made of. Your departments no longer bring you proposals during the recovery from the quake, and a crisis the quake is feeding says how the rebuild helps end it."],
   ["16.34","January 1, 2027","After the Big One adds up its bill: what the quake has cost, what Washington paid and what the state still owes, on the rebuild's board and the last screen. Three new cards fill the last two years. Once the rebuild is finished, a crisis whose own numbers are back to where they stood before the quake goes back to its ordinary name."],
   ["16.35","January 1, 2027","Bring Oregon Back has a fifth mark, the state's books: it holds while the state owes no more than its share of the quake's bill and up to $15B on top, depending on the damage. A disaster now gives the state the same room to borrow before a Structural Deficit Crisis begins, which used to start within months of the quake whatever you did."],
-  ["16.36","January 2, 2027","After the quake, the rebuild board and the State Budget page show why the budget is short, what will change it and when, and what would close it. Two recovery laws go on the table once the state owes $10B: a three-year income tax surcharge, or a three-year hold on other agencies' budgets."]
+  ["16.36","January 2, 2027","After the quake, the rebuild board and the State Budget page show why the budget is short, what will change it and when, and what would close it. Two recovery laws go on the table once the state owes $10B: a three-year income tax surcharge, or a three-year hold on other agencies' budgets."],
+  ["16.37","January 2, 2027","After the Big One's recovery laws expire on their own once their work is done, with no repeal: most when the rebuild is finished, the ones for people who left once most are home, and the retrofits three years after the rebuild. What they did winds down over a year, and they stay on your record."]
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -41896,7 +41905,7 @@ function renderDetail(){
       capPillTxt=minC<maxC?`◈ ${minC}–${maxC} capital by change size`:`◈ ${maxC} capital`;
     }
     const phaseQtrs=policyPhaseQuarters(p);
-    const phasePill=`<span class="pill" title="How long before changes reach full effect">⏱ ${phaseQtrs}q to take effect</span>`;
+    const phasePill=`<span class="pill" title="How long before changes reach full effect">⏱ ${phaseQtrs}q to take effect</span>`+(scenLawEndSay(p,id)?`<span class="pill" title="It needs no repeal">Expires ${scenLawEndSay(p,id)}</span>`:"");
     const isRevPol=p.revenueFull!==undefined||p.revenue!==undefined||net<0;
     h+=`<div class="detailrow">
       <span class="pill ${isRevPol?'rev':'spend'}">${isRevPol?'+$'+Math.max(0,-net).toFixed(2)+'B/yr '+(p.saves?'saved':'revenue'):'$'+net.toFixed(2)+'B/yr cost'}</span>
@@ -42668,7 +42677,7 @@ function renderPolicies(){
       ${beaten?`<div class="cat-beaten">${ico('ban')} Defeated on the floor — it cannot be brought back for ${back} more quarter${back===1?'':'s'}.</div>`:''}
       <div class="cat-desc">${descHTML(p.desc)}</div>${rbHoldNote(p)}
       ${MEASURE_VARIANTS[id]?`<div class="prv-note">${ico('columns')} Comes in ${Object.keys(MEASURE_VARIANTS[id]).length} forms: you choose which on the floor.</div>`:""}
-      ${p.scen&&SCENARIOS[p.scen]?`<div class="prv-note cat-scen">${ico('star')} Only ${scenLawWhere(p)}.</div>`:""}
+      ${p.scen&&SCENARIOS[p.scen]?`<div class="prv-note cat-scen">${ico('star')} Only ${scenLawWhere(p)}.${scenLawEndSay(p,id)?" Expires "+scenLawEndSay(p,id)+".":""}</div>`:""}
       <div class="cat-meta"><span class="pill ${isRevPol?'rev':'spend'}">${costLabel}</span>${publicSupportPill(publicSupport(id,"enact"))}
         ${floorPol
           ? `<span class="pill cap">${floorMin===null?'No version of this can pass the floor'
@@ -46418,16 +46427,16 @@ const SCEN_LAWS={
     effects:{homelessness:-2}, indicatorEffects:{housingAffordability:3},
     blocEffect:{renters:6, poor:3, liberal:3, socialist:4, homeowners:-3, businessClass:-4, libertarian:-5, conservative:-2},
     ideology:{economic:-0.5, govSize:-0.2}},
-  tempHousing:{name:"Temporary Housing Sites Act", domain:"social", icon:"tent", binary:true, mechanic:"law", scen:"bigOne",
+  tempHousing:{name:"Temporary Housing Sites Act", domain:"social", icon:"tent", binary:true, mechanic:"law", scen:"bigOne", ends:"rebuild",
     blurb:"State-run sites of modular homes for the displaced: a safer winter, and fewer give up and leave.",
-    desc:"The state builds and runs sites of modular homes and trailers for the displaced on public land, with water, power and buses, until their own homes are rebuilt.\n\nWhile it is law, winter in the shelters is half as bad and 20% fewer of the displaced give up and leave Oregon. It costs $0.3B a year. Renters, poor and parent voters approve; the suburbs near the sites object.",
+    desc:"The state builds and runs sites of modular homes and trailers for the displaced on public land, with water, power and buses, until their own homes are rebuilt.\n\nWhile it is law, winter in the shelters is half as bad and 20% fewer of the displaced give up and leave Oregon. It costs $0.3B a year. It expires when the rebuild is finished. Renters, poor and parent voters approve; the suburbs near the sites object.",
     costFull:0.3, capital:5, enactCapital:8, repealCost:4,
     effects:{homelessness:-3, health:0.5},
     blocEffect:{renters:3, poor:4, parents:2, liberal:2, moderate:2, suburban:-2, homeowners:-1, libertarian:-2},
     ideology:{economic:-0.1, govSize:-0.2}},
   seismicCode:{name:"Resilient Oregon Building Code", domain:"envInfra", icon:"shield", binary:true, mechanic:"law", scen:"bigOne",
     blurb:"Every new building in Oregon built to be lived in after the next quake: safer, and dearer.",
-    desc:"Every new building and major renovation in Oregon must meet a seismic standard above the national code, so that it can be lived in after the next quake and not only survive it.\n\nWhile it is law, Infrastructure Strain runs 5 points lower. Building costs more, so the rebuild line costs 5% more. College-educated and liberal voters approve; business, rural and libertarian voters object to the cost.",
+    desc:"Every new building and major renovation in Oregon must meet a seismic standard above the national code, so that it can be lived in after the next quake and not only survive it.\n\nWhile it is law, Infrastructure Strain runs 5 points lower. Building costs more, so the rebuild line costs 5% more. It is a building standard and not a recovery program, so it stays law after the rebuild, at no cost to the state. College-educated and liberal voters approve; business, rural and libertarian voters object to the cost.",
     costFull:0, capital:5, enactCapital:8, repealCost:4,
     effects:{}, indicatorEffects:{infraStrain:-5},
     blocEffect:{collegeEducated:3, liberal:2, moderate:1, homeowners:-1, businessClass:-3, rural:-2, libertarian:-3},
@@ -46486,66 +46495,66 @@ const SCEN_LAWS={
     effects:{unemployment:-0.7, gdp:0.3}, indicatorEffects:{businessClimate:4, infraStrain:-3},
     blocEffect:{blueCollar:5, publicUnions:3, businessClass:2, moderate:1, conservative:-3, libertarian:-4, wealthy:-1},
     ideology:{economic:-0.3, govSize:-0.3}},
-  cascadiaAuthority:{name:"Cascadia Rebuilding Authority", domain:"envInfra", icon:"wrench", binary:true, mechanic:"law", phaseIn:2, scen:"bigOne",
+  cascadiaAuthority:{name:"Cascadia Rebuilding Authority", domain:"envInfra", icon:"wrench", binary:true, mechanic:"law", phaseIn:2, scen:"bigOne", ends:"rebuild",
     blurb:"A state authority that runs the rebuild over local permitting: every track faster, and rural counties resent it.",
-    desc:"Create a state authority with the power to run the Cascadia rebuild: it can override local permitting, contract directly and move crews between counties as the work needs them.\n\nOnce it is running, two quarters after it passes, every rebuild track goes 15% faster. It costs $0.25B a year, on the Cascadia Rebuild line. Counties lose the final say over what is rebuilt where, which rural voters resent.",
+    desc:"Create a state authority with the power to run the Cascadia rebuild: it can override local permitting, contract directly and move crews between counties as the work needs them.\n\nOnce it is running, two quarters after it passes, every rebuild track goes 15% faster. It costs $0.25B a year, on the Cascadia Rebuild line. It expires when the rebuild is finished. Counties lose the final say over what is rebuilt where, which rural voters resent.",
     costFull:0.25, capital:8, enactCapital:12, repealCost:8,
     effects:{homelessness:-1},
     indicatorEffects:{ruralAlienation:4},
     blocEffect:{homeowners:4, moderate:2, businessClass:2, blueCollar:2, renters:2, rural:-5, libertarian:-5, conservative:-3},
     ideology:{govSize:-0.4}},
-  rebuildJobs:{name:"Rebuild Oregon Jobs Corps", domain:"economy", icon:"hammer", binary:true, mechanic:"law", phaseIn:1, scen:"bigOne",
+  rebuildJobs:{name:"Rebuild Oregon Jobs Corps", domain:"economy", icon:"hammer", binary:true, mechanic:"law", phaseIn:1, scen:"bigOne", ends:"rebuild",
     blurb:"Hire displaced and laid-off Oregonians onto the rebuild crews: faster rebuilding, fewer leaving for work elsewhere.",
-    desc:"Pay displaced and laid-off Oregonians union wages to clear debris, frame houses and rebuild roads, with training on the job.\n\nOnce it is running, a quarter after it passes, every rebuild track goes 5% faster and 30% fewer workers leave the state for jobs elsewhere. It costs $0.4B a year, on the Cascadia Rebuild line. Contractors who would rather hire their own crews object.",
+    desc:"Pay displaced and laid-off Oregonians union wages to clear debris, frame houses and rebuild roads, with training on the job.\n\nOnce it is running, a quarter after it passes, every rebuild track goes 5% faster and 30% fewer workers leave the state for jobs elsewhere. It costs $0.4B a year, on the Cascadia Rebuild line. It expires when the rebuild is finished. Contractors who would rather hire their own crews object.",
     costFull:0.4, capital:6, enactCapital:10, repealCost:6,
     effects:{unemployment:-0.4},
     blocEffect:{blueCollar:4, publicUnions:4, poor:2, renters:2, liberal:2, moderate:1, businessClass:-2, libertarian:-4, conservative:-2},
     ideology:{economic:-0.2, govSize:-0.15}},
-  rightToReturn:{name:"Right to Return Act", domain:"social", icon:"house", binary:true, mechanic:"law", scen:"bigOne",
+  rightToReturn:{name:"Right to Return Act", domain:"social", icon:"house", binary:true, mechanic:"law", scen:"bigOne", ends:"home",
     blurb:"Moving costs and first claim on rebuilt housing for Oregonians who left after the quake.",
-    desc:"Pay the moving costs of Oregonians who left after the quake and give them first claim on rebuilt and publicly funded housing in the places they left.\n\nWhile it is law, people who left start coming home sooner, once homes and businesses are 45% back instead of 55%, and 75% more come home each quarter. It costs $0.2B a year. Renters and poor voters approve; libertarians and fiscal hawks object to paying people to move.",
+    desc:"Pay the moving costs of Oregonians who left after the quake and give them first claim on rebuilt and publicly funded housing in the places they left.\n\nWhile it is law, people who left start coming home sooner, once homes and businesses are 45% back instead of 55%, and 75% more come home each quarter. It costs $0.2B a year. It expires once most of the people who left are home, or three years after the rebuild is finished at the latest. Renters and poor voters approve; libertarians and fiscal hawks object to paying people to move.",
     costFull:0.2, capital:5, enactCapital:8, repealCost:5,
     effects:{},
     blocEffect:{renters:3, poor:3, minorities:3, liberal:3, parents:1, homeowners:-1, conservative:-1, libertarian:-3},
     ideology:{economic:-0.2, govSize:-0.1}},
-  rebuildBonds:{name:"Cascadia Recovery Bonds", domain:"economy", icon:"bank", binary:true, mechanic:"law", scen:"bigOne",
+  rebuildBonds:{name:"Cascadia Recovery Bonds", domain:"economy", icon:"bank", binary:true, mechanic:"law", scen:"bigOne", ends:"rebuild",
     blurb:"Borrow most of the state's share of the rebuild: easier budgets now, more debt and a weaker credit rating later.",
-    desc:"Sell general obligation bonds to pay for the rebuild over thirty years instead of out of this year's budget.\n\nWhile it is law, bonds pay 60% of the state's share of the Cascadia Rebuild line (what is left after Washington's half), shown as Recovery Bond Proceeds on the revenue side. Every dollar borrowed is added to the state's debt, where it costs interest every year and counts against the credit rating. Most Republicans would rather borrow for the rebuild than raise taxes for it: homeowner, business and moderate voters approve, and libertarians and fiscal hawks object to the debt.",
+    desc:"Sell general obligation bonds to pay for the rebuild over thirty years instead of out of this year's budget.\n\nWhile it is law, bonds pay 60% of the state's share of the Cascadia Rebuild line (what is left after Washington's half), shown as Recovery Bond Proceeds on the revenue side. Every dollar borrowed is added to the state's debt, where it costs interest every year and counts against the credit rating. It expires when the rebuild is finished. Most Republicans would rather borrow for the rebuild than raise taxes for it: homeowner, business and moderate voters approve, and libertarians and fiscal hawks object to the debt.",
     costFull:0, capital:6, enactCapital:10, repealCost:6,
     effects:{},
     blocEffect:{homeowners:3, businessClass:3, moderate:3, suburban:2, middleIncome:2, publicUnions:2, blueCollar:2, conservative:1, wealthy:1, libertarian:-3, socialist:-1},
     ideology:{govSize:-0.1}},
-  rebuildCredit:{name:"Rebuild Oregon Tax Credit", domain:"economy", icon:"receipt", binary:true, mechanic:"law", scen:"bigOne",
+  rebuildCredit:{name:"Rebuild Oregon Tax Credit", domain:"economy", icon:"receipt", binary:true, mechanic:"law", scen:"bigOne", ends:"rebuild",
     blurb:"A tax credit for owners who rebuild on their own: homes come back sooner, and fewer owners give up and leave.",
-    desc:"Owners who rebuild a home or business damaged in the quake take half of what they spend off their state income tax, and pay no property tax on it until it is rebuilt.\n\nWhile it is law, homes rebuild 6% faster and 10% fewer of the displaced give up and leave Oregon. It costs $0.3B a year in taxes not collected. Homeowner, conservative and business voters approve; renters own nothing to rebuild and get nothing from it, and socialist voters call it a break for the owners.",
+    desc:"Owners who rebuild a home or business damaged in the quake take half of what they spend off their state income tax, and pay no property tax on it until it is rebuilt.\n\nWhile it is law, homes rebuild 6% faster and 10% fewer of the displaced give up and leave Oregon. It costs $0.3B a year in taxes not collected. It expires when the rebuild is finished. Homeowner, conservative and business voters approve; renters own nothing to rebuild and get nothing from it, and socialist voters call it a break for the owners.",
     costFull:0.3, capital:5, enactCapital:8, repealCost:5,
     effects:{}, indicatorEffects:{businessClimate:1},
     blocEffect:{homeowners:4, conservative:3, businessClass:3, middleIncome:2, rural:2, suburban:1, renters:-2, poor:-1, socialist:-3},
     ideology:{economic:0.3, govSize:0.2}},
-  hostFund:{name:"Host Counties Fund", domain:"social", icon:"tractor", binary:true, mechanic:"law", scen:"bigOne",
+  hostFund:{name:"Host Counties Fund", domain:"social", icon:"tractor", binary:true, mechanic:"law", scen:"bigOne", ends:"home",
     blurb:"Money for the eastern counties that took in the displaced: schools, clinics and deputies for their new residents, and less resentment.",
-    desc:"Pay the counties east of the Cascades that have taken in the displaced for the classrooms, clinics, water lines and deputies their new residents need.\n\nWhile it is law, the host counties resent the westerners who settle there for good half as much, and Rural Alienation eases. It costs $0.2B a year. Rural and moderate voters approve; libertarians object to the spending.",
+    desc:"Pay the counties east of the Cascades that have taken in the displaced for the classrooms, clinics, water lines and deputies their new residents need.\n\nWhile it is law, the host counties resent the westerners who settle there for good half as much, and Rural Alienation eases. It costs $0.2B a year. It expires once most of the people who left are home, or three years after the rebuild is finished at the latest. Rural and moderate voters approve; libertarians object to the spending.",
     costFull:0.2, capital:4, enactCapital:6, repealCost:3,
     effects:{}, indicatorEffects:{ruralAlienation:-1},
     blocEffect:{rural:4, moderate:2, conservative:1, blueCollar:1, parents:1, suburban:-1, wealthy:-1, libertarian:-2},
     ideology:{economic:-0.1, govSize:-0.1}},
-  coastComeback:{name:"Coastal Communities Recovery Act", domain:"economy", icon:"wave", binary:true, mechanic:"law", scen:"bigOne",
+  coastComeback:{name:"Coastal Communities Recovery Act", domain:"economy", icon:"wave", binary:true, mechanic:"law", scen:"bigOne", ends:"home",
     blurb:"Reopen the coast's harbors, schools and main streets first, so the families who left have something to come back to.",
-    desc:"State grants to reopen the coast's harbors, schools, clinics and main streets, and to rebuild the coast towns' water and sewer systems ahead of their homes, so the families who left have something to come back to.\n\nWhile it is law, 30% fewer of the coast's people settle out of state for good, so fewer coast towns are lost. It costs $0.3B a year. Rural, business and moderate voters approve; libertarians object, and the suburbs ask why the coast comes first.",
+    desc:"State grants to reopen the coast's harbors, schools, clinics and main streets, and to rebuild the coast towns' water and sewer systems ahead of their homes, so the families who left have something to come back to.\n\nWhile it is law, 30% fewer of the coast's people settle out of state for good, so fewer coast towns are lost. It costs $0.3B a year. It expires once most of the people who left are home, or three years after the rebuild is finished at the latest. Rural, business and moderate voters approve; libertarians object, and the suburbs ask why the coast comes first.",
     costFull:0.3, capital:5, enactCapital:8, repealCost:4,
     effects:{},
     blocEffect:{rural:3, businessClass:2, moderate:2, homeowners:1, blueCollar:1, suburban:-1, libertarian:-3},
     ideology:{economic:-0.1, govSize:-0.15}},
-  retrofitProgram:{name:"Older Buildings Retrofit Program", domain:"envInfra", icon:"shield", binary:true, mechanic:"law", scen:"bigOne",
+  retrofitProgram:{name:"Older Buildings Retrofit Program", domain:"envInfra", icon:"shield", binary:true, mechanic:"law", scen:"bigOne", ends:"retro",
     blurb:"After the rebuild, the crews retrofit the buildings that came through cracked: work for the trades, and a softer end to the boom.",
-    desc:"Once the quake's own damage is repaired, the crews move on to the buildings that came through it cracked: the brick storefronts, the older schools and the 1960s apartment blocks, retrofitted at state cost before the next quake.\n\nWhile it is law, Infrastructure Strain eases. Once the rebuild is done, the program keeps 35% of the rebuild's lift on jobs and growth for as long as it stays law, and the layoffs when the rebuild's work runs out are 40% smaller. It costs $0.4B a year. Blue-collar, union and college-educated voters approve; conservative and libertarian voters object to the cost.",
+    desc:"Once the quake's own damage is repaired, the crews move on to the buildings that came through it cracked: the brick storefronts, the older schools and the 1960s apartment blocks, retrofitted at state cost before the next quake.\n\nWhile it is law, Infrastructure Strain eases. Once the rebuild is done, the program keeps 35% of the rebuild's lift on jobs and growth for three years, and the layoffs when the rebuild's work runs out are 40% smaller. It costs $0.4B a year. It expires three years after the rebuild is finished, and the buildings stay retrofitted. Blue-collar, union and college-educated voters approve; conservative and libertarian voters object to the cost.",
     costFull:0.4, capital:5, enactCapital:8, repealCost:4,
     effects:{}, indicatorEffects:{infraStrain:-3},
     blocEffect:{blueCollar:3, publicUnions:3, collegeEducated:2, parents:1, liberal:1, businessClass:-1, conservative:-2, libertarian:-3},
     ideology:{economic:-0.1, govSize:-0.2}},
-  ugbRebuild:{name:"Rebuild Beyond the Growth Boundaries Act", domain:"envInfra", icon:"house", binary:true, mechanic:"law", scen:"bigOne",
+  ugbRebuild:{name:"Rebuild Beyond the Growth Boundaries Act", domain:"envInfra", icon:"house", binary:true, mechanic:"law", scen:"bigOne", ends:"rebuild",
     blurb:"Build homes for the displaced on farm and forest land outside the cities' growth boundaries: faster rebuilding, and less open land.",
-    desc:"Let homes for the displaced be built on farm and forest land just outside the cities' urban growth boundaries, without the usual land-use review.\n\nWhile it is law, homes rebuild 8% faster and housing grows more affordable. Farms and forest are paved over, so Environmental Quality falls. It costs nothing. Business, libertarian and conservative voters approve; liberal and college-educated voters object to giving up the boundaries Oregon has kept since 1973.",
+    desc:"Let homes for the displaced be built on farm and forest land just outside the cities' urban growth boundaries, without the usual land-use review.\n\nWhile it is law, homes rebuild 8% faster and housing grows more affordable. Farms and forest are paved over, so Environmental Quality falls. It costs nothing. It expires when the rebuild is finished. The homes built under it stay. Business, libertarian and conservative voters approve; liberal and college-educated voters object to giving up the boundaries Oregon has kept since 1973.",
     costFull:0, capital:6, enactCapital:9, repealCost:4,
     effects:{environment:-1.5}, indicatorEffects:{housingAffordability:2},
     blocEffect:{businessClass:4, libertarian:4, conservative:3, homeowners:1, renters:1, moderate:-1, socialist:-1, collegeEducated:-3, liberal:-3},
@@ -46598,9 +46607,9 @@ const SCEN_LAWS={
     effects:{},
     blocEffect:{businessClass:2, blueCollar:2, rural:2, moderate:2, suburban:1, homeowners:1, libertarian:-2},
     ideology:{govSize:-0.1}},
-  rebuildFuelTax:{name:"Rebuild Oregon Gas Tax", domain:"economy", icon:"fuel", binary:true, mechanic:"law", scen:"bigOne",
+  rebuildFuelTax:{name:"Rebuild Oregon Gas Tax", domain:"economy", icon:"fuel", binary:true, mechanic:"law", scen:"bigOne", ends:"rebuild",
     blurb:"Ten cents a gallon more at the pump for the bridges and highways the quake broke.",
-    desc:"Add ten cents a gallon to the state gas tax, which Oregon's constitution keeps for roads, to pay for the bridges and highways the quake broke.\n\nWhile it is law, it raises $0.4B a year and the bridges and roads rebuild 10% faster. Drivers pay it at every fill-up, rural Oregonians most of all. Liberal, business and moderate voters approve; rural, conservative and libertarian voters and drivers object.",
+    desc:"Add ten cents a gallon to the state gas tax, which Oregon's constitution keeps for roads, to pay for the bridges and highways the quake broke.\n\nWhile it is law, it raises $0.4B a year and the bridges and roads rebuild 10% faster. It expires when the rebuild is finished. Drivers pay it at every fill-up, rural Oregonians most of all. Liberal, business and moderate voters approve; rural, conservative and libertarian voters and drivers object.",
     revenue:0.4, capital:6, enactCapital:9, repealCost:2,
     effects:{},
     blocEffect:{liberal:2, businessClass:1, moderate:1, collegeEducated:1, motorists:-4, rural:-4, blueCollar:-2, conservative:-3, libertarian:-4},
@@ -46669,15 +46678,49 @@ function scenLaws(){
    enacted one expires when it ends, with no repeal and no backlash. */
 function scenLawSitSync(){
   const add=scenLawSpec().add||[], act=GAME.activeSituations||{};
-  for(const id of add){ const D=SCEN_LAWS[id]; if(!D)continue;
+  scenLawsEnd();
+  for(const id of add){ const D=SCEN_LAWS[id]; if(!D||scenLawEnded(D))continue;
     if(!scenLawOpen(id)){ if(CATALOG[id]&&!POLICIES[id])delete CATALOG[id]; continue; }
     if(!D.whileSit){ if(D.sunsetAfter&&scenLawSunset(id,D))continue; if(!CATALOG[id]&&!POLICIES[id]&&!(GAME.fading&&GAME.fading[id])&&!scenLawSpent(id)){ CATALOG[id]=JSON.parse(JSON.stringify(D)); CATALOG[id]._id=id; } continue; }
     if(act[D.whileSit]){ if(!CATALOG[id]&&!POLICIES[id]){ CATALOG[id]=JSON.parse(JSON.stringify(D)); CATALOG[id]._id=id; } continue; }
     if(CATALOG[id])delete CATALOG[id];
-    if(POLICIES[id]){ delete POLICIES[id]; if(GAME.enactedAt)delete GAME.enactedAt[id];
+    if(POLICIES[id]){ scenLawRan(id); delete POLICIES[id]; if(GAME.enactedAt)delete GAME.enactedAt[id];
       if(GAME.log)GAME.log.push(ico(D.icon)+" "+D.name+" expires now that "+D.sunset); }
   }
 }
+/* THE RECOVERY'S LAWS END WITH IT. A law made for the recovery expires on its
+   own when its job is done (ends), with no repeal and no backlash: most when
+   the rebuild is finished, the ones for the people who left once most of them
+   are home (R.homeAt), and the retrofits RB_LAW_AFTER quarters after the
+   rebuild. Once its end has come a law is off the table for good. What it
+   did for the statistics winds down over about a year (wind is how slowly),
+   and what it built lasts. The building code is a standard, and stays. */
+const RB_LAW_AFTER=12, RB_LAW_HOME_MIN=4, RB_LAW_HOME_LEFT=5000, RB_LAW_WIND={retrofitProgram:0.985, ugbRebuild:0.97};
+const RB_LAW_ENDS={
+  rebuild:{on:R=>R.done!=null, say:()=>"when the rebuild is finished", now:"the rebuild is finished"},
+  home:{on:R=>R.homeAt!=null, say:R=>"once most of the people who left are home"+(R&&R.done!=null?", or in "+turnLabel(R.done+RB_LAW_AFTER)+" at the latest":""), now:"most of the people who will come home have"},
+  retro:{on:R=>R.done!=null&&GAME.turn>=R.done+RB_LAW_AFTER, say:R=>R&&R.done!=null?"in "+turnLabel(R.done+RB_LAW_AFTER):"three years after the rebuild is finished", now:"its three years after the rebuild are up"}};
+function rbHomeNow(R){ if(!R||R.done==null)return false; const q=GAME.turn-R.done, L=R.left||0; return q>=RB_LAW_AFTER||q>=RB_LAW_HOME_MIN&&(L<=RB_BACK_AWAY||L-(R.perm||0)<=RB_LAW_HOME_LEFT); }
+function scenLawEnded(D){ const E=D&&D.ends&&RB_LAW_ENDS[D.ends], R=GAME.rebuild; return !!(E&&R&&E.on(R)); }
+/* when a law expires by itself, in words: "when the rebuild is finished" */
+function scenLawEndSay(p,id){ if(!p||!p.scen)return ""; const at=(GAME.enactedAt||{})[id];
+  if(p.ends&&RB_LAW_ENDS[p.ends])return RB_LAW_ENDS[p.ends].say(GAME.rebuild);
+  if(p.whileSit)return "when "+String(p.sunset||"").replace(/ is over$/," ends");
+  if(p.sunsetAfter)return POLICIES[id]&&at!=null?"in "+turnLabel(at+p.sunsetAfter):"after "+(p.sunsetAfter%4?p.sunsetAfter+" quarters":p.sunsetAfter/4+" years");
+  return ""; }
+/* a law that ran its course stays on your record (GAME.lawsRun) */
+function scenLawRan(id){ const t=(GAME.enactedAt||{})[id]; if(t!=null)(GAME.lawsRun=GAME.lawsRun||{})[id]={t, end:GAME.turn}; }
+/* the recovery laws whose end has come */
+function scenLawsEnd(){
+  const out=[]; if(!GAME.rebuild)return out;
+  for(const id of scenLawSpec().add||[]){ const D=SCEN_LAWS[id]; if(!scenLawEnded(D))continue;
+    if(POLICIES[id]){ const x=rbLawOn(id), w=RB_LAW_WIND[id]||0.75, n=D.name+(w>0.9?": what it built":" winding down");
+      for(const [o,pre] of [[D.effects,"m_"],[D.indicatorEffects,"i_"]])for(const k in o||{})if(typeof o[k]==="number"&&Math.abs(o[k]*x)>=0.1)createGrudge(pre+k,+(o[k]*x).toFixed(2),w,n);
+      scenLawRetire(id); out.push(D); }
+    else if(CATALOG[id])delete CATALOG[id]; }
+  if(out.length){ const by={}; for(const D of out)(by[RB_LAW_ENDS[D.ends].now]=by[RB_LAW_ENDS[D.ends].now]||[]).push(D.name);
+    for(const k in by)GAME.log.push(ico('doc')+" "+rbAnd(by[k])+(by[k].length>1?" expire":" expires")+" now that "+k); }
+  return out; }
 /* A scenario law with a fixed life (sunsetAfter quarters from the day it
    passed) expires then, with no repeal and no backlash, and is spent: it is
    not offered again. A law the voters repeal is spent too. */
@@ -46697,6 +46740,7 @@ const SCEN_LAW_SUNSET={
     createGrudge("m_unemployment",SCEN_LAWS.srPublicWorks.effects.unemployment,0.75,"Accelerated Public Works winding down");
     srBuilt("Two years of public works finished",SR_BUILT_BC); }};
 function scenLawRetire(id){
+  scenLawRan(id);
   delete POLICIES[id]; if(GAME.enactedAt)delete GAME.enactedAt[id]; if(CATALOG[id])delete CATALOG[id];
   (GAME.scenLawSpent=GAME.scenLawSpent||{})[id]=GAME.turn;
 }
@@ -47291,7 +47335,7 @@ function bootWorld(startId){
   // ---- fields the GAME literal never declared, given their turn-zero value
   GAME.agendaBaseline=0; GAME.compassStart={ec:0,so:0}; GAME.compassEvents={ec:0,so:0};
   GAME.mandateShock=0; GAME.changeAppetite=0; GAME.uturnCount=0; GAME.protestCrackdowns=0;
-  GAME.scenario=activeScenario(); GAME.scenShift=null; GAME.scenLawSpent=null;
+  GAME.scenario=activeScenario(); GAME.scenShift=null; GAME.scenLawSpent=null; GAME.lawsRun=null;
   scenLaws();   // the scenario's own laws in, the ones it takes off out
   GAME.prepBuilt=0; GAME.quakeMit=null; GAME.quakeTurn=null; GAME.rebuild=null; GAME.quakeSits=null; GAME.rbRep=null; GAME.splashNext=null; GAME.rbChoices=null; GAME.sr=null; GAME.srChoices=null; GAME.idahoVotes=null; GAME._stimShown=false; GAME.credit=null; GAME.pendingCreditNews=[];
   GAME.floorFail={}; GAME.cmte={}; GAME.cmteHeld={}; GAME.cmtePaid={}; GAME.enactedAt={}; GAME.senateClass=0; GAME.serviceDisrupt=0;
