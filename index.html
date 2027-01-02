@@ -2638,6 +2638,7 @@
   .coal-btn{font-family:var(--font-display);font-size:12.5px;letter-spacing:.05em;text-transform:uppercase;
     border:1px solid var(--rule);border-radius:4px;padding:3px 8px;color:var(--muted-1)}
   .coal-p.on .coal-btn{border-color:var(--moss);color:var(--moss)}
+  .sit-rb p{margin:2px 0 8px;font-size:14.5px;line-height:1.5} .sit-rb .sit-bar-t{align-items:center}
   .coal-look{margin-top:7px;padding:7px 10px;font-size:13px;line-height:1.5;color:var(--muted-1);border:1px solid var(--rule);border-radius:5px;background:var(--paper)} .coal-look.bad{border-color:var(--clay)} .coal-look.bad b{color:var(--clay)}
   .coal-price{margin-top:7px;font-size:13.5px;color:var(--muted-1)}
   .coal-price ul{margin:4px 0 0;padding-left:16px}
@@ -33131,7 +33132,7 @@ const VERSION_HISTORY=[
   ["16.30","January 1, 2027","After the Big One: a crisis that starts once the quake has hit now has a name, a cause and a story from the disaster, and is listed on the rebuild's board. Major aftershocks are gone, and the three choices about building codes move Infrastructure Strain further instead. The quarterly report no longer warns of crises that cannot start yet. Severe Recession is closed while it is being worked on, though a saved game in it still opens, and both it and After the Big One are stamped as works in progress."],
   ["16.31","January 1, 2027","Coalition talks say what a promise that is not true today would do: where that party's trust in you would start and settle, and whether they would leave over it. \"See their members\" on a party's profile now works during the talks."],
   ["16.32","January 1, 2027","A promise to a coalition partner that is not true on the day they sign does not count against you for the first three quarters, and a bill opens on the floor at the strongest version that can pass. An opposition party's quarrels with its own members no longer stop the quarter with a popup."],
-  ["16.33","January 1, 2027","Coalitions are harder to hold: a partner trusts you less the further its party is from yours, and every broken promise costs a fixed amount of trust. Partners now also judge the laws you pass, and the Legislators page shows what their trust is made of. Your departments no longer bring you proposals during the recovery from the quake."],
+  ["16.33","January 1, 2027","Coalitions are harder to hold: a partner trusts you less the further its party is from yours, and every broken promise costs a fixed amount of trust. Partners now also judge the laws you pass, and the Legislators page shows what their trust is made of. Your departments no longer bring you proposals during the recovery from the quake, and a crisis the quake is feeding says how the rebuild helps end it."],
 ];
 function showVersionHistory(){
   const modal=document.getElementById("versionModal"), card=document.getElementById("versionCard"); if(!modal||!card)return;
@@ -39798,6 +39799,33 @@ function sitEndingScoreHTML(F){
     <div class="sit-bar"><div class="sit-bar-t"><span>${lbl} <b>${x.toFixed(1)}</b>, ${met?"past":"needs to fall below"} ${F.clear}</span></div>
     <div class="cm-bar" style="display:block;margin-top:4px"><i style="width:${pos(x)}%;background:${met?'var(--good)':'var(--clay)'}"></i><b class="cm-tick" style="left:${pos(F.clear)}%"></b></div></div></div>`;
 }
+/* WHAT THE REBUILD DOES FOR THIS CRISIS. While the emergency lasts the quake
+   holds the crisis's own statistic away from where it would settle, less as
+   the part of the rebuild that statistic follows comes back (RB_METRIC_IND;
+   the rebuild's average for the rest). null when the quake is not what is
+   holding this crisis open. */
+const SIT_RB_WORDS={homes:["Homes rebuilt","as homes are rebuilt"], hospitals:["Hospitals and clinics rebuilt","as hospitals and clinics are rebuilt"],
+  business:["Businesses open","as businesses reopen, which follows the roads, the homes and the power"], schools:["Schools open","as schools reopen"],
+  power:["Power and water back","as power and water come back"], avg:["The whole rebuild","as the rebuild moves along"]};
+function sitRebuild(sid){
+  const s=SITUATIONS[sid], w=s&&s.watch, Q=SITUATIONS.cascadiaQuake;
+  if(!w||w.metric==="balance"||s.kind==="good"||!rbOn()||!QUAKE_SITS[sid]||!sitQuake(sid)||!GAME.activeSituations.cascadiaQuake)return null;
+  const isInd=!!w.indicator, k=w.indicator||w.metric, m=isInd?INDICATORS[k]:METRICS[k]; if(!m)return null;
+  const pct=m.fmt==="pctRaw", pull=isInd?(Q.indicatorEffect[k]||0)*sitSeverity("cascadiaQuake"):rbQuakePull(k);
+  if(Math.abs(pull)<(pct?0.1:0.5)||(pull>0)!==!!w.badHigh)return null;
+  const by=(!isInd&&RB_METRIC_IND[k])||"avg", at=by==="avg"?rbAvg():rbMeasure(by);
+  // where it would settle with the quake's push gone, if that can be known
+  const free=isInd||m.selfManaged?null:clamp(metricTarget(k)-pull,m.min??0,m.max??100);
+  return {k, name:m.name, pull, by, at, free, pct, enough:free!=null&&(w.badHigh?free<w.clearAt:free>w.clearAt), clearAt:w.clearAt, badHigh:!!w.badHigh};
+}
+function sitRebuildHTML(X){
+  if(!X)return "";
+  const amt=X.pct?Math.abs(X.pull).toFixed(1)+" points":Math.max(1,Math.round(Math.abs(X.pull)))+" point"+(Math.round(Math.abs(X.pull))>1?"s":""), W=SIT_RB_WORDS[X.by], p=Math.round(X.at);
+  const nm=X.name.charAt(0).toLowerCase()+X.name.slice(1);
+  return `<div class="sitprog-sub">How the rebuild helps</div><div class="sit-rb">
+    <p>The quake is pushing ${nm} ${X.pull>0?"up":"down"}, enough to ${X.pull>0?"add":"take off"} about <b>${amt}</b> over time. The push eases ${W[1]}, and ends with the emergency once the rebuild averages ${RB_GOAL}%. ${X.enough?"That alone would end this crisis.":"The rebuild is not the only thing that moves it: what else does is listed below."}</p>
+    <div class="sit-bar"><div class="sit-bar-t"><span>${W[0]} <b>${p}%</b></span><button class="cf-chbtn" data-detail="rebuild">Go to the rebuild</button></div><div class="cm-bar" style="display:block;margin-top:4px"><i style="width:${clamp(p,0,100)}%;background:var(--good)"></i></div></div></div>`;
+}
 function situationProgressHTML(sid, routes){
   const s=SITUATIONS[sid]; if(!s||!s.watch)return "";
   // the crisis's full ways out (feeds().end), shown under the gauge in the
@@ -39827,7 +39855,7 @@ function situationProgressHTML(sid, routes){
 
   // A bright spot works the other way round: clearAt is the level at which you
   // LOSE it, so "moving toward the line" is bad news, not progress.
-  const sGood=s.kind==="good";
+  const sGood=s.kind==="good", rbX=sitRebuild(sid);
   let verdict,vcls;
   if(sGood){
     if(cleared){ verdict=`<b>Slipping away.</b> ${nm} has crossed ${fmt(w.clearAt)}, and this is about to lapse.`; vcls="bad"; }
@@ -39840,8 +39868,8 @@ function situationProgressHTML(sid, routes){
   else if(cleared||routeMet){ verdict=routeMet&&!cleared?"A way out is met. This should lift within a quarter or two.":`${nm} is already past the clearing line. This should lift within a quarter or two.`; vcls="good"; }
   else if(toward&&eta!==null&&eta<=16){ verdict=`Moving the right way — ${rate(slope)} a quarter. At this rate ${nm} reaches ${fmt(w.clearAt)} in about <b>${eta} quarter${eta===1?'':'s'}</b>.`; vcls="good"; }
   else if(toward){ verdict=`Moving the right way, but barely — at ${rate(slope)} a quarter this takes longer than your term. It needs a bigger lever.`; vcls="warn"; }
-  else if(away){ verdict=`<b>Going the wrong way.</b> ${nm} is moving ${rate(slope)} a quarter further from the ${fmt(w.clearAt)} it has to reach. Whatever you are doing is not touching this.`; vcls="bad"; }
-  else { verdict=`<b>Stalled.</b> ${nm} is flat at ${fmt(cur)} and needs to reach ${fmt(w.clearAt)}. Nothing currently in force is moving it.`; vcls="bad"; }
+  else if(away){ verdict=`<b>Going the wrong way.</b> ${nm} is moving ${rate(slope)} a quarter further from the ${fmt(w.clearAt)} it has to reach. ${rbX?"The quake is pushing it that way, and the rebuild is what eases the push.":"Whatever you are doing is not touching this."}`; vcls="bad"; }
+  else { verdict=`<b>Stalled.</b> ${nm} is flat at ${fmt(cur)} and needs to reach ${fmt(w.clearAt)}. ${rbX?"The quake is holding it there, and the rebuild is what eases that.":"Nothing currently in force is moving it."}`; vcls="bad"; }
 
   const hlines=[{value:w.clearAt,label:sGood?"lost here":"clears here",color:sGood?"var(--clay)":"var(--moss)"}];
   if(w.startAt!==null&&w.startAt!==undefined)hlines.push({value:w.startAt,label:"triggered here",color:"var(--clay)"});
@@ -39874,6 +39902,7 @@ function situationProgressHTML(sid, routes){
     <div class="sitprog ${vcls}">
       <div class="sitprog-v">${verdict}</div>
       ${sGood?"":sitClearBarsHTML(sid)}
+      ${sitRebuildHTML(rbX)}
       ${rts.length?"":also}
       ${rts.length?`<div class="sitprog-sub">${sGood?"What would end it":"Ways out"}</div>${sitRoutesInnerHTML(rts,sGood)}`:""}
       <div class="chartbox" style="margin:10px 0 0">
